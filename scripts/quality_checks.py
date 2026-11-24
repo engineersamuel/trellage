@@ -83,11 +83,29 @@ def git_local_variables() -> tuple[str, ...]:
     return tuple(result.stdout.splitlines())
 
 
+@lru_cache(maxsize=1)
+def git_for_windows() -> Path | None:
+    """Git for Windows' install root, whose bin holds bash.exe and sh.exe; None elsewhere."""
+    if os.name != "nt" or not (git := shutil.which("git")):
+        return None
+    # git.exe sits in <Git>\cmd, <Git>\bin, or (first on Git Bash's PATH) <Git>\<mingw>\bin.
+    return next((root for root in Path(git).resolve().parents if (root / "bin" / "bash.exe").is_file()), None)
+
+
 def command_environment(*, index: bool = False) -> dict[str, str]:
     env = os.environ.copy()
     for key in git_local_variables():
         if key != "GIT_INDEX_FILE" or not index:
             env.pop(key, None)
+    # System32 bash is WSL. Use Git Bash's login PATH (/etc/profile, profile.d/perlbin.sh) so make finds sh.exe for
+    # recipes, each `bash` they run is Git Bash, and its tools such as shasum (core_perl) resolve as in hooks.
+    if git_root := git_for_windows():
+        first = [*(git_root / name / "bin" for name in ("ucrt64", "mingw64", "clangarm64")), git_root / "usr" / "bin"]
+        last = [git_root / "usr" / "bin" / name for name in ("site_perl", "vendor_perl", "core_perl")]
+        first.append(git_root / "bin")
+        env["PATH"] = os.pathsep.join(
+            [*(str(p) for p in first if p.is_dir()), env.get("PATH", ""), *(str(p) for p in last if p.is_dir())]
+        )
     return env
 
 
@@ -312,14 +330,20 @@ def check_config(root: Path, paths: list[str]) -> None:
                     raise GateError(f"{path}: expected an mcpServers object")
 
 
+def shell_program(interpreter: str) -> str:
+    if git_root := git_for_windows():
+        return str(git_root / "bin" / f"{interpreter}.exe")
+    # Windows CreateProcess searches System32 (WSL bash) before PATH; which() follows PATH like a shell.
+    return shutil.which(interpreter) or interpreter
+
+
 def check_syntax(root: Path, paths: list[str]) -> list[dict]:
     results = []
     for interpreter in ("bash", "sh"):
         batch = [str(root / path) for path in paths if shell(root, path) == interpreter]
         if batch:
             script = f'for file; do {interpreter} -n -- "$file" || exit; done'
-            # Windows CreateProcess searches System32 (WSL bash) before PATH; which() follows PATH like a shell.
-            program = shutil.which(interpreter) or interpreter
+            program = shell_program(interpreter)
             results.append(run_command(f"syntax-{interpreter}", [program, "-c", script, "syntax", *batch], root))
     return results
 

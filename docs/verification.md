@@ -34,7 +34,11 @@ cache. Roots that are not a Git worktree top level use a temporary cache that
 preparation deletes after the install.
 
 `mise run rebuild-profiles` reinstalls the retained Native backends and `trx`;
-their installers manage separate installed runtimes.
+their installers manage separate installed runtimes. On native Windows, which
+has no private backends, it runs `scripts\rebuild-profiles-windows.ps1`: it
+reinstalls `trx.cmd` and requires `trx list` and `trx doctor claude default`
+to pass. On Windows, the quality gate runs make recipes and shell checks with
+Git for Windows' bash and its login `PATH`, not WSL's `System32\bash.exe`.
 
 ## Corporate and personal package feeds
 

@@ -201,6 +201,7 @@ rust = "1.96.0"
 [tasks."quality:setup"]
 description = "Install pinned quality tools and prepare the frozen workspace"
 run = "bash scripts/install-quality-tools.sh all && bash scripts/install-source-runtime.sh --prepare && bash scripts/install-lefthook-hook.sh"
+run_windows = "scripts\\git-bash.cmd scripts/install-quality-tools.sh all && scripts\\git-bash.cmd scripts/install-source-runtime.sh --prepare && scripts\\git-bash.cmd scripts/install-lefthook-hook.sh"
 
 [tasks."quality:staged"]
 description = "Check staged content without changing the index or working tree"
@@ -240,4 +241,4 @@ run = "uv run --offline --no-project python scripts/quality.py coverage"
 
 [tasks."quality:test"]
 description = "Test check selection, staged snapshots, baselines, and gate failures"
-run = "uv run --offline --no-project python -m unittest discover -s tests -p 'test_quality*.py'"
+run = "uv run --offline --no-project python -m unittest discover -s tests -p \"test_quality*.py\""
