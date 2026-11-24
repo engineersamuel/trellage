@@ -119,7 +119,9 @@ native_bin="$fixture_root/native-bin"
 mkdir -p "$native_home" "$native_bin" "$workspace/prototypes/trellage-router"
 printf '#!/bin/sh\nexit 0\n' >"$workspace/prototypes/trellage-router/install.sh"
 printf '#!/bin/sh\nexit 0\n' >"$native_bin/trx"
-chmod +x "$workspace/prototypes/trellage-router/install.sh" "$native_bin/trx"
+# The Unix backend path under test; Git Bash on Windows would otherwise take the PowerShell handoff.
+printf '#!/bin/sh\necho Linux\n' >"$native_bin/uname"
+chmod +x "$workspace/prototypes/trellage-router/install.sh" "$native_bin/trx" "$native_bin/uname"
 for record in 'cpx copilot v1' 'agx agency v1' 'cldx claude v1' \
   'jcx jcode v1' 'omp omp v2' 'prx prime v1'; do
   read -r backend package version <<<"$record"

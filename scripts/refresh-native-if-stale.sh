@@ -7,6 +7,14 @@ fail() {
 }
 
 repo_root="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+# Native Windows trx.cmd runs its checkout in place and prepares dependencies on launch, so nothing goes
+# stale. A commit or pull here must not repoint trx.cmd at this worktree; mise run rebuild-profiles does that.
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*)
+    printf 'refresh-native-if-stale: native Windows runs trx from its checkout; nothing to refresh\n' >&2
+    exit 0
+    ;;
+esac
 cd "$repo_root"
 prepare="$repo_root/scripts/build-profile-compiler.sh"
 refresh="$repo_root/scripts/rebuild-profile-images.sh"

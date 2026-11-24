@@ -16,6 +16,12 @@ elif ! "$refresh"; then
 fi
 
 router="$repo_root/prototypes/trellage-router/bin/trx"
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*)
+    printf 'upgrade-after-pull: trx upgrade is Unix-only; native Windows skips harness, skill, and plugin upgrades\n' >&2
+    exit "$status"
+    ;;
+esac
 [[ -x "$router" ]] || {
   printf 'upgrade-after-pull: trx router is missing or not executable: %s\n' "$router" >&2
   exit 1

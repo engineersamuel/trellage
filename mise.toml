@@ -11,6 +11,8 @@ TRELLAGE_DEV_SOURCES = "https://github.com/engineersamuel/trellage.git={{config_
 description = "Run the repository worktree trx router, including its native launchers"
 quiet = true
 run = "env TRELLAGE_TRX_SOURCE_ROOT=\"$MISE_PROJECT_ROOT/prototypes/trellage-router\" TRELLAGE_TRX_NATIVE_SOURCE=1 \"$MISE_PROJECT_ROOT/prototypes/trellage-router/bin/trx\""
+# Same command line as the trx.cmd that scripts/install-windows.ps1 writes, against this worktree.
+run_windows = "set \"BUN_RUNTIME_TRANSPILER_CACHE_PATH=0\" && bun --no-install --no-env-file \"--config={{config_root}}\\packages\\trellage-runtime\\bunfig.toml\" \"{{config_root}}\\bin\\trx.ts\" --"
 
 [tasks.trx-guide-test]
 description = "Run the offline trx guide UI integration matrix"
@@ -56,12 +58,16 @@ run = "./pocs/herdr-trx-guide/macos-overlay/scripts/uninstall.sh"
 [tasks.rebuild-profiles]
 description = "Refresh trx and launch-required Native backends from this worktree"
 run = "./scripts/rebuild-profile-images.sh"
+# Native Windows runs Claude from this checkout and has no private backends.
+run_windows = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\rebuild-profiles-windows.ps1"
 
 
 [tasks.pull]
 description = "git pull --rebase origin main, then always refresh Native backends and upgrade managed harnesses, skills, and plugins"
 # Hooks are off for the pull itself so the upgrade runs exactly once, even when already up to date.
 run = "git -c core.hooksPath=/dev/null pull --rebase origin main && ./scripts/upgrade-after-pull.sh"
+# trx upgrade is Unix-only, so native Windows refreshes and checks trx.cmd instead.
+run_windows = "git -c core.hooksPath=NUL pull --rebase origin main && powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\rebuild-profiles-windows.ps1"
 
 [tasks.azure-copilot-spike]
 description = "Eval prototype: up|run|down|status a Copilot profile on an ephemeral Azure ARM64 VM"
