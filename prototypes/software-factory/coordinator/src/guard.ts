@@ -134,4 +134,13 @@ const forbiddenWords = (words: string[], push?: PushRule): boolean =>
  * `--force-with-lease` when `push.forceWithLease`.
  */
 export const forbiddenCommand = (cmd: string, push?: PushRule): boolean =>
-  parse(cmd).some((words) => forbiddenWords(words, push) || words.some((w) => isLine(w) && forbiddenCommand(w, push)))
+  parse(withoutStreamMerges(cmd)).some(
+    (words) => forbiddenWords(words, push) || words.some((w) => isLine(w) && forbiddenCommand(w, push)),
+  )
+
+/**
+ * `2>&1`, `1>&2` and the like only merge output streams and run nothing, but their `&` would split the command (a
+ * `git push ... 2>&1` would read as `git push ... 2>` then `1`). Agents add them all the time, PowerShell ones above
+ * all. Redirections to a file stay words, so such a push is still refused.
+ */
+const withoutStreamMerges = (cmd: string): string => cmd.replace(/(^|[\s;|&(])\d*>&\d+(?=$|[\s;|&)])/g, "$1")

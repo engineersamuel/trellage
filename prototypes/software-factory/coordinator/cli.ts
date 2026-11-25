@@ -23,6 +23,7 @@
 //   sf accountability budgets                              recompute p90 worker budgets
 //   sf config sync [--dry-run]          add the shipped config's missing sections and keys to your config, commented
 //                                       out (works with the factory down; never changes a value)
+import "./src/windowsHome.ts"
 import { Console, Effect, Stream } from "effect"
 import { goalCommand } from "./goal-cli.ts"
 import { tournamentCommand } from "./tournament-cli.ts"

@@ -67,7 +67,7 @@ description = "git pull --rebase origin main, then always refresh Native backend
 # Hooks are off for the pull itself so the upgrade runs exactly once, even when already up to date.
 run = "git -c core.hooksPath=/dev/null pull --rebase origin main && ./scripts/upgrade-after-pull.sh"
 # trx upgrade is Unix-only, so native Windows refreshes and checks trx.cmd instead.
-run_windows = "git -c core.hooksPath=NUL pull --rebase origin main && powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\rebuild-profiles-windows.ps1"
+run_windows = "git -c core.hooksPath=NUL pull --rebase origin main && mise run rebuild-profiles"
 
 [tasks.azure-copilot-spike]
 description = "Eval prototype: up|run|down|status a Copilot profile on an ephemeral Azure ARM64 VM"
@@ -77,106 +77,56 @@ run = "./scripts/prototype-azure-copilot-spike.sh"
 description = "Create a fresh Azure ARM64 VM and prove Trellage Native installs"
 run = "./scripts/azure-fresh-install.sh"
 
-# Software factory (prototypes/software-factory): process-compose runs the services detached
-# (process-compose.yaml). Its API is a unix socket because copilot-proxy-rs uses port 8080.
-# Every process-compose call prints two "config home" debug lines when ~/.config/process-compose is
-# absent; the tasks drop them from stderr.
-# Which instance runs (ports, state dir) is decided by prototypes/software-factory/instance.sh: the main checkout
-# uses 7700/5174 and ~/.local/state/trellage/factory; a linked git worktree gets its own ports and state dir.
-[vars]
-sf_instance = 'source "{{config_root}}/prototypes/software-factory/instance.sh"'
+# Software factory (prototypes/software-factory): the factory:* tasks below run its factory.sh. Which instance runs
+# (ports, state dir) is decided by its instance.sh: the main checkout uses 7700/5174 and ~/.local/state/trellage/factory;
+# a linked git worktree gets its own ports and state dir.
 
+# Each factory task runs prototypes/software-factory/factory.sh; native Windows runs it under Git Bash, because a bare
+# `bash` there is WSL.
 [tasks."factory:up"]
 description = "Start the software factory detached: Copilot SDK on gh auth token, every other model call through copilot-proxy-rs"
-dir = "{{config_root}}/prototypes/software-factory"
-shell = "bash -c"
 quiet = true
-env = { PC_DISABLE_DOTENV = "1" }
-run = """
-set -euo pipefail
-exec 2> >(grep -v 'process compose config home' >&2)
-{{vars.sf_instance}}
-export SF_MODEL="${SF_MODEL:-claude-sonnet-5.5}"
-# Copilot SDK workers use gh auth token; Claude, Pi, routing, decisions and other model calls need copilot-proxy-rs.
-if ! curl -fsS -o /dev/null "${SF_PROXY_URL:-http://localhost:8080/v1}/models"; then
-  echo "copilot-proxy-rs is not reachable at ${SF_PROXY_URL:-http://localhost:8080/v1}" >&2; exit 1
-fi
-# The coordinator imports packages/trellage-runtime, which needs the root workspace deps.
-[[ -d ../../node_modules ]] || (cd ../.. && bun install --frozen-lockfile)
-[[ -d coordinator/node_modules ]] || (cd coordinator && bun install --frozen-lockfile)
-[[ -d web-foldkit/node_modules ]] || (cd web-foldkit && npm ci -q --legacy-peer-deps)
-# Move an old $TMPDIR/software-factory here once (before anything creates the new folder).
-[[ "$SF_INSTANCE" != main || "$SF_STATE_DIR" != "${XDG_STATE_HOME:-$HOME/.local/state}/trellage/factory" ]] || (cd coordinator && bun src/statedir.ts)
-# Coordinator reload on save (stops running workers): only with SF_WATCH=1.
-export SF_BUN_WATCH=$([[ "${SF_WATCH:-0}" == 1 ]] && echo --watch || true)
-mkdir -p "$SF_LOGS"
-process-compose process list >/dev/null 2>&1 && process-compose down && sleep 2
-rm -f "$PC_SOCKET_PATH"
-process-compose up -D -L "$SF_LOGS/process-compose.log" -f process-compose.yaml
-echo "copilot=gh-token other=${SF_PROXY_URL:-http://localhost:8080/v1} model=$SF_MODEL watch=${SF_WATCH:-0}  (mise run factory:tui | factory:logs | factory:down)"
-echo "  Instance           : $SF_INSTANCE (state $SF_STATE_DIR)"
-echo "  Factory UI         : $SF_UI_URL"
-echo "  Coordinator API     : $SF_URL/"
-"""
+run = "bash prototypes/software-factory/factory.sh up"
+run_windows = 'scripts\git-bash.cmd prototypes/software-factory/factory.sh up'
 
 [tasks."factory:down"]
 description = "Stop the software factory"
-shell = "bash -c"
 quiet = true
-run = """
-exec 2> >(grep -v 'process compose config home' >&2)
-{{vars.sf_instance}}
-process-compose process list >/dev/null 2>&1 && process-compose down && echo stopped || echo "not running"
-"""
+run = "bash prototypes/software-factory/factory.sh down"
+run_windows = 'scripts\git-bash.cmd prototypes/software-factory/factory.sh down'
 
 [tasks."factory:restart"]
 description = "Restart one software factory service, or all of them"
 usage = 'arg "[service]" help="coordinator or foldkit; none restarts all"'
-shell = "bash -c"
 quiet = true
-run = """
-set -euo pipefail
-exec 2> >(grep -v 'process compose config home' >&2)
-{{vars.sf_instance}}
-for s in ${usage_service:-coordinator foldkit}; do process-compose process restart "$s"; done
-"""
+run = "bash prototypes/software-factory/factory.sh restart {{usage.service}}"
+run_windows = 'scripts\git-bash.cmd prototypes/software-factory/factory.sh restart {{usage.service}}'
 
 [tasks."factory:status"]
 description = "Show software factory services and URL health"
-shell = "bash -c"
 quiet = true
-run = """
-exec 2> >(grep -v 'process compose config home' >&2)
-{{vars.sf_instance}}
-process-compose process list -o wide 2>/dev/null || echo "not running"
-echo "instance $SF_INSTANCE  state $SF_STATE_DIR"
-for u in "$SF_URL/api/info" "$SF_UI_URL" "${SF_PROXY_URL:-http://localhost:8080/v1}/models"; do
-  printf '%-42s %s\\n' "$u" "$(curl -s -o /dev/null -m 3 -w '%{http_code}' "$u" || true)"
-done
-"""
+run = "bash prototypes/software-factory/factory.sh status"
+run_windows = 'scripts\git-bash.cmd prototypes/software-factory/factory.sh status'
 
 [tasks."factory:tui"]
 description = "Open the process-compose TUI (status, live logs); q leaves it, the services keep running"
-shell = "bash -c"
 quiet = true
 raw = true
-run = '{{vars.sf_instance}}; process-compose attach 2> >(grep -v "process compose config home" >&2)'
+run = "bash prototypes/software-factory/factory.sh tui"
+run_windows = 'scripts\git-bash.cmd prototypes/software-factory/factory.sh tui'
 
 [tasks."factory:skill"]
 description = "Link the factory-loop skill into ~/.claude/skills (and ~/.agents/skills) so /factory-loop works"
 quiet = true
-run = """
-for d in "$HOME/.claude/skills" "$HOME/.agents/skills"; do
-  mkdir -p "$d" && ln -sfn "{{config_root}}/prototypes/software-factory/skills/factory-loop" "$d/factory-loop" && echo "linked $d/factory-loop"
-done
-"""
+run = "bash prototypes/software-factory/factory.sh skill"
+run_windows = 'scripts\git-bash.cmd prototypes/software-factory/factory.sh skill'
 
 [tasks."factory:logs"]
 description = "Follow the software factory service logs"
 quiet = true
 raw = true
-shell = "bash -c"
-run = '{{vars.sf_instance}}; tail -n 30 -F "$SF_LOGS"/{coordinator,foldkit}.log'
+run = "bash prototypes/software-factory/factory.sh logs"
+run_windows = 'scripts\git-bash.cmd prototypes/software-factory/factory.sh logs'
 
 [tools]
 bun = "1.4.4"

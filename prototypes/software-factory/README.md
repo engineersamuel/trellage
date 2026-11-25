@@ -20,7 +20,7 @@ SF_WATCH=1 mise run factory:up          # reload the coordinator on every save (
 mise run factory:status | factory:logs | factory:tui | factory:down
 ```
 
-The tasks are in the repository `mise.toml`. The services run detached under
+The tasks are in the repository `mise.toml` and run `factory.sh`. The services run detached under
 [process-compose](https://f1bonacc1.github.io/process-compose/) (`process-compose.yaml`; mise installs the pinned
 version). Each service restarts when it exits. The coordinator does not reload on save unless `SF_WATCH=1`, because a
 reload stops running workers. Only one coordinator may use a state folder: it writes `coordinator.lock` and a second one
@@ -28,6 +28,24 @@ exits. `factory:tui` attaches the process-compose TUI (status and live logs; `q`
 The API is the unix socket `$SF_STATE_DIR/pc.sock`, not TCP, because copilot-proxy-rs uses port 8080. Logs are in
 `$SF_STATE_DIR/logs`. The first start moves an old `$TMPDIR/software-factory` there, repairs its git worktrees, and
 leaves a link at the old path (`coordinator/src/statedir.ts`).
+
+### Native Windows
+
+The same `mise run factory:*` tasks work from PowerShell. They run `factory.sh` under Git for Windows' bash, because a
+bare `bash` there is WSL, and need Git for Windows, `curl`, and the copilot-proxy-rs proxy. The differences:
+
+- process-compose's Windows build has no unix socket API and no detached mode. Its API listens on `127.0.0.1:7701`
+  (`SF_PC_PORT` changes the port) behind a random token in `$SF_STATE_DIR/pc.token`, and `factory:up` starts it in a
+  hidden window.
+- The default state folder is `%USERPROFILE%\.local\state\trellage\factory`. The coordinator sets `HOME` from
+  `USERPROFILE` when it is missing.
+- Skill folders are linked with directory junctions, which need no Developer Mode or elevated shell.
+- Agent runtimes do not get their own process group: Windows has none for a tool tree to signal.
+- Keys in `~/.config/trellage/.env*` are read only when the NTFS owner and ACL keep other users out.
+- Run the `sf` CLI as `bun coordinator/cli.ts ...` from this folder; `sf` itself is a bash script.
+
+The coordinator's tests do not run on Windows yet: their fixtures assume POSIX paths and delete files that are
+still open. Copilot SDK and Claude workers were checked on Windows; Pi workers were not.
 
 | Service | URL |
 |---|---|

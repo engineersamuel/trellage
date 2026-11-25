@@ -116,8 +116,19 @@ test("with a push branch, only a plain push of that branch to origin is allowed"
     `git push origin ${b.branch}`,
     `git push --set-upstream origin HEAD:${b.branch}`,
     `git push origin HEAD:refs/heads/${b.branch}`,
+    // A merged stream (PowerShell agents add it) is not part of the push.
+    `git push -u origin ${b.branch} 2>&1`,
+    `git push -u origin ${b.branch} 2>&1 | Out-String`,
+    `git push -u origin ${b.branch} 1>&2; git status`,
   ])
     expect([cmd, forbiddenCommand(cmd, b)]).toEqual([cmd, false])
+  for (const cmd of [
+    `git push -u origin ${b.branch} 2>&1; git merge main`,
+    `git push -u origin main 2>&1`,
+    `git push -u origin ${b.branch} > out.txt`,
+    `git push -u origin ${b.branch} 2>&1 && git push origin --delete main`,
+  ])
+    expect([cmd, forbiddenCommand(cmd, b)]).toEqual([cmd, true])
   for (const cmd of [
     `git push --force origin ${b.branch}`,
     `git push -f origin ${b.branch}`,

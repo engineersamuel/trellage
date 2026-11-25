@@ -4,6 +4,18 @@
 import { lstatSync, readFileSync } from "node:fs"
 import path from "node:path"
 import { parseEnv } from "node:util"
+import { assertWindowsPermissions } from "../../../../packages/trellage-runtime/src/windows-permissions.ts"
+
+/** Only the owner may read or write it: Unix mode bits, or on Windows the NTFS owner and ACL (mode bits mean nothing). */
+const ownerOnly = (file: string, mode: number): boolean => {
+  if (process.platform !== "win32") return (mode & 0o077) === 0
+  try {
+    assertWindowsPermissions(file, true)
+    return true
+  } catch {
+    return false
+  }
+}
 
 /** A server ready to start: every value resolved. */
 export type McpServer =
@@ -22,7 +34,7 @@ export const userEnv = (name: string, env = process.env): string | undefined => 
   for (const file of [".env.local", ".env"].map((f) => path.join(dir, f))) {
     try {
       const st = lstatSync(file)
-      if (!st.isFile() || (st.mode & 0o077) !== 0) continue
+      if (!st.isFile() || !ownerOnly(file, st.mode)) continue
       const v = parseEnv(readFileSync(file, "utf8"))[name]?.trim()
       if (v) return v
     } catch {}

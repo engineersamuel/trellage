@@ -46,7 +46,8 @@ does the same. Commit and pull hooks have nothing to refresh, because
 `trx.cmd` runs its checkout in place. `trx upgrade` is Unix-only, so pulls on
 Windows skip harness, skill, and plugin upgrades and say so. Tasks that run
 shell scripts use Git for Windows' bash through `scripts\git-bash.cmd`,
-because a bare `bash` resolves to WSL.
+because a bare `bash` resolves to WSL. The software factory's `mise run
+factory:*` tasks work too; see `prototypes/software-factory/README.md`.
 
 Claude composed profiles, `default`, `clean`, `list`, and default Claude
 setup/doctor/repair are supported. Office plugin lifecycle, other harnesses,

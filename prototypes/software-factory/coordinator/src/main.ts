@@ -1,4 +1,5 @@
 // Software factory coordinator: HTTP API, raw feed, and AG-UI over SSE.
+import "./windowsHome.ts"
 import { KEEP_PER_WORKER } from "./events.ts"
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { execFileSync } from "node:child_process"
@@ -3579,13 +3580,14 @@ const shutdown = async (signal: string) => {
     .filter((w) => w.status === "running")
     .map((w) => ({ id: w.id, name: w.name, owner: w.owner, step: w.step, task: w.task }))
   // The log file is cleared at the next start, so the reason and the newest processes (the likely sender of a
-  // stray signal) go into the event store.
-  const ps = Bun.spawnSync(["ps", "-axo", "pid=,ppid=,etime=,command="])
+  // stray signal) go into the event store. Windows has no ps, and no process groups to send such a signal.
+  const ps =
+    process.platform === "win32" ? "" : Bun.spawnSync(["ps", "-axo", "pid=,ppid=,etime=,command="]).stdout.toString()
   factory.publish("coordinator", "factory.shutdown", null, now(), {
     at: Date.now(),
     running,
     reason: `${signal} (ppid ${process.ppid})`,
-    recent: recentProcesses(ps.stdout.toString()).slice(0, 40),
+    recent: recentProcesses(ps).slice(0, 40),
   } satisfies Shutdown)
   await stopLoops()
   await factory.stopAll()

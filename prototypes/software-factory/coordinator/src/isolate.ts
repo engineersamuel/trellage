@@ -4,11 +4,15 @@ import { spawn, type SpawnOptions as NodeSpawnOptions } from "node:child_process
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 
+const windows = process.platform === "win32"
+
 /**
  * A launcher that starts `binary` in a new session (perl's POSIX::setsid, present on macOS and Linux) and replaces
- * itself with it, so stdio, exit codes and signals from the SDK reach the runtime unchanged.
+ * itself with it, so stdio, exit codes and signals from the SDK reach the runtime unchanged. Windows has no process
+ * groups for a tool tree to signal (a worker's `kill 0` cannot reach a native process), so it runs `binary` itself.
  */
 export const isolatedLauncher = (dir: string, binary: string): string => {
+  if (windows) return binary
   mkdirSync(dir, { recursive: true })
   const file = path.join(dir, "isolated-runtime")
   const script = `#!/bin/sh\n# Start the runtime in its own process group (see coordinator/src/isolate.ts).\nexec perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die "exec: $!"' ${JSON.stringify(binary)} "$@"\n`
@@ -17,7 +21,10 @@ export const isolatedLauncher = (dir: string, binary: string): string => {
   return file
 }
 
-/** The Claude Agent SDK's spawn hook: the same process, detached into its own process group. */
+/**
+ * The Claude Agent SDK's spawn hook: the same process, detached into its own process group. On Windows, detached
+ * means a separate console window instead, so it stays attached and hidden.
+ */
 export const spawnIsolated = (o: {
   command: string
   args: string[]
@@ -29,7 +36,8 @@ export const spawnIsolated = (o: {
     cwd: o.cwd,
     env: o.env,
     signal: o.signal,
-    detached: true,
+    detached: !windows,
+    windowsHide: true,
     stdio: ["pipe", "pipe", "pipe"],
   } satisfies NodeSpawnOptions)
 
@@ -69,6 +77,17 @@ export const reapRuntimes = (root: string, command = (pid: number) => commandOf(
 
 /** The command line of a running pid, or null when it is gone. */
 const commandOf = (pid: number): string | null => {
-  const r = Bun.spawnSync(["ps", "-o", "command=", "-p", String(pid)])
-  return r.exitCode === 0 ? r.stdout.toString().trim() : null
+  const r = windows
+    ? Bun.spawnSync(
+        [
+          "powershell",
+          "-NoProfile",
+          "-Command",
+          `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`,
+        ],
+        { windowsHide: true },
+      )
+    : Bun.spawnSync(["ps", "-o", "command=", "-p", String(pid)])
+  const command = r.exitCode === 0 ? r.stdout.toString().trim() : ""
+  return command || null
 }
