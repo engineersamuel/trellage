@@ -14,7 +14,9 @@ Usage:
   scripts/rebuild-profile-images.sh
 
 Reinstall the six launch-required Native backends and trx from this worktree,
-then verify the public trx router and each owned backend.
+then verify the public trx router and each owned backend. On native Windows
+(Git Bash), which has no private backends, run
+scripts/rebuild-profiles-windows.ps1 instead: reinstall trx.cmd and check it.
 
 Examples:
   mise run rebuild-profiles
@@ -40,12 +42,10 @@ while (( $# > 0 )); do
 done
 
 # Native Windows (Git Bash) has no private backends; its refresh is PowerShell.
-case "$(uname -s)" in
-  MINGW* | MSYS* | CYGWIN*)
-    exec powershell -NoProfile -ExecutionPolicy Bypass \
-      -File "$(cygpath -w "$repo_root/scripts/rebuild-profiles-windows.ps1")"
-    ;;
-esac
+. "$repo_root/scripts/native-windows.sh"
+if trellage_native_windows; then
+  trellage_exec_powershell "$repo_root/scripts/rebuild-profiles-windows.ps1"
+fi
 
 [[ -d "$prototypes_dir" ]] || fail "prototypes directory missing: $prototypes_dir"
 

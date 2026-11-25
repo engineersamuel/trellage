@@ -98,6 +98,7 @@ workspace="$fixture_root/worktree"
 mkdir -p "$workspace/scripts"
 workspace="$(cd "$workspace" && pwd -P)"
 cp "$rebuild_script" "$workspace/scripts/rebuild-profile-images.sh"
+cp "$repo_root/scripts/native-windows.sh" "$workspace/scripts/native-windows.sh"
 
 cat >"$workspace/scripts/bun-runtime.sh" <<'EOF'
 trellage_ensure_bun_runtime() {

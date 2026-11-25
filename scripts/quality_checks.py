@@ -85,11 +85,29 @@ def git_local_variables() -> tuple[str, ...]:
 
 @lru_cache(maxsize=1)
 def git_for_windows() -> Path | None:
-    """Git for Windows' install root, whose bin holds bash.exe and sh.exe; None elsewhere."""
-    if os.name != "nt" or not (git := shutil.which("git")):
+    """Git for Windows' install root, whose bin holds bash.exe and sh.exe; None elsewhere.
+
+    Asks git for its exec path rather than walking up from git.exe, so shims (Scoop) resolve to the real install.
+    """
+    if os.name != "nt" or not shutil.which("git"):
         return None
-    # git.exe sits in <Git>\cmd, <Git>\bin, or (first on Git Bash's PATH) <Git>\<mingw>\bin.
-    return next((root for root in Path(git).resolve().parents if (root / "bin" / "bash.exe").is_file()), None)
+    try:
+        exec_path = subprocess.run(["git", "--exec-path"], capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return next((root for root in Path(exec_path).parents if (root / "bin" / "bash.exe").is_file()), None)
+
+
+def windows_shell_path(path: str, git_root: Path) -> str:
+    """PATH that makes `bash` and make's recipe shell Git Bash rather than WSL's System32 bash.exe.
+
+    Git's bin, first, holds only bash, sh and git. Git's usr\\bin and core_perl go last: make runs simple recipe
+    lines without a shell (echo.exe), and checks use shasum, while Windows tools such as find and sort keep priority.
+    The shells add usr\\bin in front by themselves.
+    """
+    usr = git_root / "usr" / "bin"
+    last = [str(p) for p in (usr, usr / "core_perl") if p.is_dir()]
+    return os.pathsep.join([str(git_root / "bin"), path, *last])
 
 
 def command_environment(*, index: bool = False) -> dict[str, str]:
@@ -97,15 +115,8 @@ def command_environment(*, index: bool = False) -> dict[str, str]:
     for key in git_local_variables():
         if key != "GIT_INDEX_FILE" or not index:
             env.pop(key, None)
-    # System32 bash is WSL. Use Git Bash's login PATH (/etc/profile, profile.d/perlbin.sh) so make finds sh.exe for
-    # recipes, each `bash` they run is Git Bash, and its tools such as shasum (core_perl) resolve as in hooks.
     if git_root := git_for_windows():
-        first = [*(git_root / name / "bin" for name in ("ucrt64", "mingw64", "clangarm64")), git_root / "usr" / "bin"]
-        last = [git_root / "usr" / "bin" / name for name in ("site_perl", "vendor_perl", "core_perl")]
-        first.append(git_root / "bin")
-        env["PATH"] = os.pathsep.join(
-            [*(str(p) for p in first if p.is_dir()), env.get("PATH", ""), *(str(p) for p in last if p.is_dir())]
-        )
+        env["PATH"] = windows_shell_path(env.get("PATH", ""), git_root)
     return env
 
 

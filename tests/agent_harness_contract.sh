@@ -257,6 +257,7 @@ EOF
 chmod +x "${lefthook_primary}/scripts/refresh-native-if-stale.sh"
 pull_upgrade_log="${lefthook_regression_root}/pull-upgrade-log"
 cp "${ROOT}/scripts/upgrade-after-pull.sh" "${lefthook_primary}/scripts/upgrade-after-pull.sh"
+cp "${ROOT}/scripts/native-windows.sh" "${lefthook_primary}/scripts/native-windows.sh"
 mkdir -p "${lefthook_primary}/prototypes/trellage-router/bin"
 cat >"${lefthook_primary}/prototypes/trellage-router/bin/trx" <<'EOF'
 #!/bin/sh
@@ -353,6 +354,7 @@ source_args="${lefthook_regression_root}/source-args"
 native_args="${lefthook_regression_root}/native-args"
 mkdir -p "${refresh_fixture}/scripts" "${refresh_home}/.local/share/trellage"
 cp "${ROOT}/scripts/refresh-native-if-stale.sh" "${refresh_fixture}/scripts/refresh-native-if-stale.sh"
+cp "${ROOT}/scripts/native-windows.sh" "${refresh_fixture}/scripts/native-windows.sh"
 cat >"${refresh_fixture}/scripts/build-profile-compiler.sh" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$PWD" "$@" >"${SOURCE_CONTRACT_ARGS:?}"

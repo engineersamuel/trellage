@@ -5,6 +5,7 @@ param()
 # Windows has no private backends: trx.cmd runs Claude from this checkout in place. Reinstall it,
 # then prove the installed command routes and that the default Claude profile is ready to launch.
 $ErrorActionPreference = 'Stop'
+# For the child processes: Trellage runtime code reads HOME, which Windows does not set.
 if (-not $env:HOME) { $env:HOME = $env:USERPROFILE }
 
 function Invoke-Step([string]$Label, [scriptblock]$Step) {
