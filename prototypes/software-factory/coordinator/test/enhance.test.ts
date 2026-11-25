@@ -1,6 +1,7 @@
+import { posix } from "./posix.ts"
 import { expect, test } from "bun:test"
 import { decodeCandidates, enhancePermissions, enhanceTask, enhanceWith } from "../src/enhance.ts"
-import type { Factory } from "../src/factory.ts"
+import type { Factory, SpawnSpec } from "../src/factory.ts"
 import { stepById, stepSetup } from "../src/steps.ts"
 
 const three = JSON.stringify([1, 2, 3].map((n) => ({ title: `t${n}`, prompt: `p${n}`, notes: "" })))
@@ -13,7 +14,12 @@ test("three candidates decode, fenced or not", () => {
 test("prose, two candidates, or empty prompt is an error", () => {
   expect(() => decodeCandidates("Here are some ideas")).toThrow("not JSON")
   expect(() =>
-    decodeCandidates(JSON.stringify([{ title: "a", prompt: "b", notes: "" }, { title: "a", prompt: "b", notes: "" }])),
+    decodeCandidates(
+      JSON.stringify([
+        { title: "a", prompt: "b", notes: "" },
+        { title: "a", prompt: "b", notes: "" },
+      ]),
+    ),
   ).toThrow("not 3 candidates")
   expect(() => decodeCandidates(JSON.stringify([1, 2, 3].map(() => ({ title: "a", prompt: "", notes: "" }))))).toThrow(
     "not 3 candidates",
@@ -35,13 +41,18 @@ test("enhance-prompt is factory-only and loads only prompt-master", () => {
   })
 })
 
-const fakeFactory = (opts: { idle: boolean; reply: string | null; stopFails?: boolean; workers?: { id: string; name: string; owner: string }[] }) => {
-  const calls = { spawned: [] as any[], stopped: [] as string[] }
+const fakeFactory = (opts: {
+  idle: boolean
+  reply: string | null
+  stopFails?: boolean
+  workers?: { id: string; name: string; owner: string }[]
+}) => {
+  const calls = { spawned: [] as SpawnSpec[], stopped: [] as string[] }
   const f = {
     root: "/state",
     workers: new Map((opts.workers ?? []).map((w) => [w.id, w])),
     settings: { agent: { model: "coord-model" } },
-    spawn: async (spec: any) => {
+    spawn: async (spec: SpawnSpec) => {
       calls.spawned.push(spec)
       return { id: "w1", waitIdle: async () => opts.idle, lastMessage: opts.reply }
     },
@@ -56,7 +67,7 @@ const fakeFactory = (opts: { idle: boolean; reply: string | null; stopFails?: bo
 test("enhanceWith spawns the enhance-prompt worker under the draft, decodes, and keeps it for its transcript", async () => {
   const { f, calls } = fakeFactory({ idle: true, reply: three })
   expect(await enhanceWith(f)("make it faster", "draft-abc")).toHaveLength(3)
-  expect(calls.spawned[0]).toMatchObject({
+  expect({ ...calls.spawned[0], workdir: posix(calls.spawned[0]!.workdir) }).toMatchObject({
     name: "enhance",
     owner: "draft-abc",
     role: "worker",
@@ -65,7 +76,7 @@ test("enhanceWith spawns the enhance-prompt worker under the draft, decodes, and
     workdir: "/state/enhance",
     permissions: enhancePermissions,
   })
-  expect(calls.spawned[0].task).toContain(JSON.stringify("make it faster"))
+  expect(calls.spawned[0]!.task).toContain(JSON.stringify("make it faster"))
   expect(calls.stopped).toEqual([])
 })
 
@@ -98,7 +109,8 @@ test("a stop failure does not mask the original error", async () => {
 })
 
 test("enhance permissions reject shell, write, url and mcp; allow read", async () => {
-  const ask = (kind: string) => enhancePermissions({ kind } as any, {} as any)
+  type Permission = Parameters<typeof enhancePermissions>
+  const ask = (kind: string) => enhancePermissions({ kind } as Permission[0], {} as Permission[1])
   for (const kind of ["shell", "write", "url", "mcp", "custom-tool", "memory"])
     expect(await ask(kind)).toMatchObject({ kind: "reject" })
   expect(await ask("read")).toEqual({ kind: "approve-once" })

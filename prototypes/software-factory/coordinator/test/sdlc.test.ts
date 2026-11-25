@@ -186,6 +186,7 @@ describe("worktree artifacts", () => {
     expect(factoryThreadUrl(id, "http://factory.test:9000/ui")).toBe(`http://factory.test:9000/ui?thread=${id}`)
   })
 
+  // About 15 real git repos: process start is slow on Windows, where 5 s is not enough.
   test("ship docs gate blocks only for non-user-documentation diffs", () => {
     const nonDocs = ["coordinator/defaults/prompts/x.md", "skills/a/SKILL.md", "notes.txt", "src/a.ts"]
     const userDocs = [
@@ -237,7 +238,7 @@ describe("worktree artifacts", () => {
         ).toHaveLength(0)
       }
     }
-  })
+  }, 60_000)
 
   test("waiveGate marks only a chosen docs gate done and removes its blocker", () => {
     const { r, git, base } = repo()

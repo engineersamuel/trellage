@@ -25,6 +25,9 @@ The tasks are in the repository `mise.toml` and run `factory.sh`. The services r
 version). Each service restarts when it exits. The coordinator does not reload on save unless `SF_WATCH=1`, because a
 reload stops running workers. Only one coordinator may use a state folder: it writes `coordinator.lock` and a second one
 exits. `factory:tui` attaches the process-compose TUI (status and live logs; `q` leaves it, the services keep running).
+The quality gate's web-foldkit check runs `npm ci`, which deletes the `node_modules` the UI uses, so it refuses to run
+while the factory UI is serving from the same checkout; run `mise run factory:down` first. A factory running from
+another checkout does not block it.
 The API is the unix socket `$SF_STATE_DIR/pc.sock`, not TCP, because copilot-proxy-rs uses port 8080. Logs are in
 `$SF_STATE_DIR/logs`. The first start moves an old `$TMPDIR/software-factory` there, repairs its git worktrees, and
 leaves a link at the old path (`coordinator/src/statedir.ts`).
@@ -44,8 +47,10 @@ bare `bash` there is WSL, and need Git for Windows, `curl`, and the copilot-prox
 - Keys in `~/.config/trellage/.env*` are read only when the NTFS owner and ACL keep other users out.
 - Run the `sf` CLI as `bun coordinator/cli.ts ...` from this folder; `sf` itself is a bash script.
 
-The coordinator's tests do not run on Windows yet: their fixtures assume POSIX paths and delete files that are
-still open. Copilot SDK and Claude workers were checked on Windows; Pi workers were not.
+The coordinator's tests run on Windows too. Two PR-sweep tests are skipped there: they fake `gh` with a `/bin/sh`
+script, which Windows cannot run. Test folders are removed with `test/tempRoot.ts`, which closes the SQLite stores
+inside them first, because Windows cannot delete a file that is still open. Copilot SDK and Claude workers were
+checked on Windows; Pi workers were not.
 
 | Service | URL |
 |---|---|

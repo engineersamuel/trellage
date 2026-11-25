@@ -2,10 +2,15 @@
 """Run independent prototype contracts only when their inputs change."""
 
 import argparse
+from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 
 from quality_checks import ROOT, GateError, digest, run_command, write_report
 
@@ -55,16 +60,9 @@ def commands(name: str) -> list[tuple[str, list[str], bool]]:
             ("test", ["bash", "scripts/test.sh", "--disable-sandbox"], True),
         ]
     if name == "coordinator":
-        checks = [
+        return [
             ("prepare", ["bun", "install", "--frozen-lockfile"], False),
             ("types", ["bun", "run", "check"], True),
-        ]
-        if platform.system() == "Windows":
-            # The software factory is not part of the native Windows port (POSIX paths, open-file deletes).
-            print("[quality] coordinator: tests skipped on Windows; types still checked", file=sys.stderr)
-            return checks
-        return [
-            *checks,
             ("test", ["bun", "test"], True),
             ("shared-test", ["bun", "test", "../shared/test"], True),
         ]
@@ -79,8 +77,35 @@ def commands(name: str) -> list[tuple[str, list[str], bool]]:
     return result
 
 
+def factory_ui_url(root: Path) -> str | None:
+    """The factory UI's address when its Vite dev server runs from this checkout's web-foldkit, else None.
+
+    Vite serves /@fs/<path> only inside its own project, so a factory running from another checkout answers 403 and
+    does not count. The port comes from process-compose.yaml, which starts the UI.
+    """
+    compose = root.parent / "process-compose.yaml"
+    match = re.search(r"vite --port (\d+)", compose.read_text()) if compose.is_file() else None
+    base = f"http://localhost:{match.group(1) if match else 5174}"
+    target = root.resolve().as_posix()
+    url = f"{base}/@fs{'' if target.startswith('/') else '/'}{urllib.parse.quote(target, safe='/:')}/package.json"
+    # A local server: never through HTTP_PROXY.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(url, timeout=2) as response:
+            return f"{base}/" if response.status == 200 else None
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+
+
 def run(name: str) -> bool:
     root = ROOT / PATHS[name]
+    # npm ci deletes node_modules first: under a running UI it breaks that UI, and on Windows it also stops partway on
+    # the files Vite holds open.
+    if name == "web-foldkit" and (url := factory_ui_url(root)):
+        raise GateError(
+            f"the factory UI is running from this checkout ({url}); the web-foldkit check runs npm ci, which deletes "
+            "the node_modules that UI uses. Run `mise run factory:down` first."
+        )
     lock_names = (
         "package.json",
         "package-lock.json",

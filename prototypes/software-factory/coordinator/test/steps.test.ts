@@ -1,3 +1,4 @@
+import { posix } from "./posix.ts"
 import { expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
@@ -14,14 +15,14 @@ import {
 } from "../src/steps.ts"
 
 test("implement loads the whole skills root, the gate tools on PATH, and says so", () => {
-  const s = stepSetup(stepById("implement"), "/s", "/t")
+  const s = posix(stepSetup(stepById("implement"), "/s", "/t"))
   expect(s.skillDirectories).toEqual(["/s"])
   expect(s.extraPath).toEqual(["/t/crapper", "/t/dryer", "/t/mutator"])
   expect(s.prefix).toBe("Use the ub-mode skill. The quality-gate tools crapper, dryer, mutator are on PATH.")
 })
 
 test("security loads only the security-audit skills, no gate tools, no PATH sentence", () => {
-  const s = stepSetup(stepById("security"), "/s", "/t")
+  const s = posix(stepSetup(stepById("security"), "/s", "/t"))
   expect(s.skillDirectories).toEqual(["/s/security-audit-skill/skills"])
   expect(s.extraPath).toEqual([])
   expect(s.prefix).toBe("Use the security-audit skill.")
@@ -36,7 +37,7 @@ test("rpi-research is factory-only and loads only hve-core's RPI skills folder",
   expect(stepById("rpi-research").harness).toBeUndefined()
   expect(selectableSteps().some((s) => s.id === "rpi-research")).toBe(false)
   expect(SKILL_REPOS["hve-core"]).toBe("https://github.com/microsoft/hve-core.git")
-  expect(stepSetup(stepById("rpi-research"), "/s", "/t")).toEqual({
+  expect(posix(stepSetup(stepById("rpi-research"), "/s", "/t"))).toEqual({
     skillDirectories: ["/s/hve-core/.github/skills/rpi"],
     extraPath: [],
     prefix: "Use the rpi-research skill.",
@@ -45,8 +46,8 @@ test("rpi-research is factory-only and loads only hve-core's RPI skills folder",
 
 test("a step without skills, or no step, gets no setup", () => {
   const none = { skillDirectories: [], extraPath: [], prefix: "" }
-  expect(stepSetup(stepById("verify"), "/s", "/t")).toEqual(none)
-  expect(stepSetup(null, "/s", "/t")).toEqual(none)
+  expect(posix(stepSetup(stepById("verify"), "/s", "/t"))).toEqual(none)
+  expect(posix(stepSetup(null, "/s", "/t"))).toEqual(none)
 })
 
 test("a failed clone reports git's own error", () => {
@@ -62,7 +63,7 @@ test("debug is selectable and loads only aitmpl's systematic-debugging skill", (
     url: "https://github.com/davila7/claude-code-templates.git",
     sparse: ["cli-tool/components/skills/development/systematic-debugging"],
   })
-  expect(stepSetup(stepById("debug"), "/s", "/t")).toEqual({
+  expect(posix(stepSetup(stepById("debug"), "/s", "/t"))).toEqual({
     skillDirectories: ["/s/claude-code-templates/cli-tool/components/skills/development"],
     extraPath: [],
     prefix: `Use the systematic-debugging skill. ${DEBUG_ONLY()}`,
@@ -133,7 +134,7 @@ test("the UI step loads Owl-Listener's six skills and Impeccable from their repo
     "interfaces-that-feel",
     "impeccable",
   ])
-  expect(stepSetup(ui, "/s", "/t").skillDirectories).toEqual([
+  expect(posix(stepSetup(ui, "/s", "/t")).skillDirectories).toEqual([
     "/s/designer-skills/ui-design/skills",
     "/s/designer-skills/interaction-design/skills",
     "/s/impeccable/.claude/skills",

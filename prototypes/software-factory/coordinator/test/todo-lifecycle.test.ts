@@ -1,9 +1,11 @@
 import { afterEach, expect, test } from "bun:test"
+import { removeTempRoot } from "./tempRoot.ts"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js"
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdtempSync } from "node:fs"
+import { tmpdir } from "node:os"
 import path from "node:path"
 import { Effect } from "effect"
 import { TOOL_INPUTS, toWire, type ToolName } from "./ticktick-wire.ts"
@@ -19,11 +21,11 @@ import { makeTodoPrSweep } from "../src/todo/pr-sweep.ts"
 const task: TodoTask = { id: "task-1", projectId: "list-1", title: "Task" }
 const roots: string[] = []
 afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
+  for (const root of roots.splice(0)) removeTempRoot(root)
 })
 
 const setup = (fail?: Partial<TodoLifecycleActions>) => {
-  const root = mkdtempSync(path.join(process.cwd(), ".todo-lifecycle-test-"))
+  const root = mkdtempSync(path.join(tmpdir(), "sf-todo-lifecycle-test-"))
   roots.push(root)
   const threads = new Threads(root)
   const folder = threads.addFolder(process.cwd())
@@ -271,7 +273,7 @@ test("retry does not bypass a release queued behind an outstanding claim", async
 })
 
 test("released archived and cleaned threads never retry claim or run comments", async () => {
-  const root = mkdtempSync(path.join(process.cwd(), ".todo-lifecycle-released-test-"))
+  const root = mkdtempSync(path.join(tmpdir(), "sf-todo-lifecycle-released-test-"))
   roots.push(root)
   const threads = new Threads(root)
   const folder = threads.addFolder(process.cwd())
@@ -540,7 +542,7 @@ test("a timed-out accepted merged comment is reconciled before retry", async () 
 })
 
 test("a restarted lifecycle reconciles an accepted release comment from persisted state", async () => {
-  const root = mkdtempSync(path.join(process.cwd(), ".todo-lifecycle-restart-"))
+  const root = mkdtempSync(path.join(tmpdir(), "sf-todo-lifecycle-restart-"))
   roots.push(root)
   const threads = new Threads(root)
   const thread = threads.create("Restart release")

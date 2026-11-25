@@ -1,4 +1,5 @@
 import argparse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import contextlib
 import datetime as dt
 import hashlib
@@ -6,9 +7,11 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -16,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import quality
 import quality_advisories as advisories
 import quality_checks as checks
+import quality_prototypes as prototypes
 import quality_coverage as coverage
 import quality_secrets
 
@@ -502,6 +506,62 @@ class RepositoryTests(unittest.TestCase):
             coverage.enforce_floors({}, baseline)
         with self.assertRaisesRegex(checks.GateError, "Invalid coverage floor"):
             coverage.enforce_floors(metrics, {"packages": {"guide-core": {"lines": -1}}})
+
+
+class FactoryUiGuardTests(unittest.TestCase):
+    """The web-foldkit check (npm ci) refuses to run under a factory UI served from the same checkout."""
+
+    def serve(self, root: Path, status_for_root: int) -> int:
+        expected = f"/@fs/{root.resolve().as_posix().lstrip('/')}/package.json"
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(status_for_root if self.path == expected else 404)
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(("localhost", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return server.server_address[1]
+
+    def checkout(self) -> Path:
+        factory = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, factory, ignore_errors=True)
+        (factory / "web-foldkit").mkdir()
+        return factory / "web-foldkit"
+
+    def point(self, root: Path, port: int) -> None:
+        (root.parent / "process-compose.yaml").write_text(f"command: npx vite --port {port} --strictPort")
+
+    def test_a_ui_serving_this_checkout_is_found_without_a_proxy(self):
+        root = self.checkout()
+        port = self.serve(root, 200)
+        self.point(root, port)
+        with patch.dict(os.environ, {"HTTP_PROXY": "http://127.0.0.1:9", "http_proxy": "http://127.0.0.1:9"}):
+            self.assertEqual(prototypes.factory_ui_url(root), f"http://localhost:{port}/")
+
+    def test_another_checkouts_ui_and_no_ui_do_not_count(self):
+        root = self.checkout()
+        self.point(root, self.serve(root, 403))
+        self.assertIsNone(prototypes.factory_ui_url(root))
+        closed = ThreadingHTTPServer(("localhost", 0), BaseHTTPRequestHandler)
+        free = closed.server_address[1]
+        closed.server_close()
+        self.point(root, free)
+        self.assertIsNone(prototypes.factory_ui_url(root))
+
+    def test_web_foldkit_refuses_before_running_any_command(self):
+        with (
+            patch.object(prototypes, "factory_ui_url", return_value="http://localhost:5174/"),
+            patch.object(prototypes, "run_command") as run_command,
+        ):
+            with self.assertRaisesRegex(checks.GateError, "factory:down"):
+                prototypes.run("web-foldkit")
+        run_command.assert_not_called()
 
 
 if __name__ == "__main__":

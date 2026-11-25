@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
-import { mkdtempSync, rmSync } from "node:fs"
+import { removeTempRoot } from "./tempRoot.ts"
+import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import {
@@ -175,7 +176,7 @@ test("the store sums usage per agent and model, reads Copilot's rates, and never
     expect(s.rates()).toEqual({ "claude-opus-5.5": OPUS })
     s.close()
   } finally {
-    rmSync(dir, { recursive: true, force: true })
+    removeTempRoot(dir)
   }
 })
 

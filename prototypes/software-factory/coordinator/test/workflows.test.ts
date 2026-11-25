@@ -1,3 +1,4 @@
+import { posix } from "./posix.ts"
 import { expect, test } from "bun:test"
 import path from "node:path"
 import { checkStepSkills, FACTORY_SKILLS, selectableSteps, stepById, stepSetup } from "../src/steps.ts"
@@ -92,7 +93,7 @@ test("each Optimize skill is a factory-only step that loads its managed skills",
   const arch = stepById("optimize-improve-codebase-architecture")
   expect(arch.factoryOnly).toBe(true)
   expect(arch.skills).toEqual(["improve-codebase-architecture", "codebase-design"])
-  expect(stepSetup(arch, "/s", "/t")).toMatchObject({
+  expect(posix(stepSetup(arch, "/s", "/t"))).toMatchObject({
     skillDirectories: ["/s/mattpocock-skills/skills/engineering"],
     extraPath: [],
   })

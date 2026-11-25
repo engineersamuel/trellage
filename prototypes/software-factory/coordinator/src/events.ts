@@ -302,6 +302,8 @@ export class EventStore {
   }
 
   close(): void {
+    // A live prepared statement keeps the connection, and so the file, open after close.
+    this.insert.finalize()
     this.db.close()
   }
 }

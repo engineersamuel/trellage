@@ -102,7 +102,9 @@ test("open in herdr: writes the files, makes a focused workspace in the worktree
     ["pane", "run", "w5:p1", "cat .factory/manual-test.md; bash .factory/manual-test.sh"],
   ])
   expect(readFileSync(path.join(dir, ".factory/manual-test.sh"), "utf8")).toBe("#!/usr/bin/env bash\nset -ex\necho a\n")
-  expect(statSync(path.join(dir, ".factory/manual-test.sh")).mode & 0o111).toBeTruthy()
+  // The pane runs it with bash; NTFS has no execute bit to check.
+  if (process.platform !== "win32")
+    expect(statSync(path.join(dir, ".factory/manual-test.sh")).mode & 0o111).toBeTruthy()
   expect(readFileSync(path.join(dir, ".factory/manual-test.md"), "utf8")).toContain("1. look")
 })
 

@@ -1,6 +1,9 @@
+import { assertWindowsPermissions } from "../../../../packages/trellage-runtime/src/windows-permissions.ts"
 import { afterEach, expect, test } from "bun:test"
+import { removeTempRoot } from "./tempRoot.ts"
 import { Effect } from "effect"
-import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises"
+import { mkdtemp, readFile, readdir, stat } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import path from "node:path"
 import { Threads } from "../src/threads.ts"
 import { makeTodoApi } from "../src/todo/api.ts"
@@ -12,7 +15,7 @@ const originalXdg = process.env.XDG_CONFIG_HOME
 afterEach(async () => {
   if (originalXdg === undefined) delete process.env.XDG_CONFIG_HOME
   else process.env.XDG_CONFIG_HOME = originalXdg
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
+  roots.splice(0).forEach(removeTempRoot)
 })
 
 function fakeSecrets(): { adapter: SecretsAdapter; calls: unknown[]; value: string | null } {
@@ -79,7 +82,7 @@ function oauthFetch(log: { request?: URL; verifier?: string } = {}) {
 }
 
 test("secure store uses the TickTick service and never accepts another secret shape", async () => {
-  const root = await mkdtemp(path.join(process.cwd(), ".ticktick-test-"))
+  const root = await mkdtemp(path.join(tmpdir(), "sf-ticktick-test-"))
   roots.push(root)
   const fake = fakeSecrets()
   const store = makeTokenStore({
@@ -105,7 +108,7 @@ test("secure store uses the TickTick service and never accepts another secret sh
 })
 
 test("fallback writes an atomic private file and round trips", async () => {
-  const root = await mkdtemp(path.join(process.cwd(), ".ticktick-test-"))
+  const root = await mkdtemp(path.join(tmpdir(), "sf-ticktick-test-"))
   roots.push(root)
   process.env.XDG_CONFIG_HOME = root
   const broken = new Error("unavailable")
@@ -129,8 +132,14 @@ test("fallback writes an atomic private file and round trips", async () => {
   await store.set(credential)
   const dir = path.join(root, "trellage", "factory")
   const file = path.join(dir, "ticktick.json")
-  expect((await stat(dir)).mode & 0o777).toBe(0o700)
-  expect((await stat(file)).mode & 0o777).toBe(0o600)
+  if (process.platform === "win32") {
+    // Mode bits mean nothing on NTFS: the owner and ACL must keep other users out.
+    expect(() => assertWindowsPermissions(dir, true)).not.toThrow()
+    expect(() => assertWindowsPermissions(file, true)).not.toThrow()
+  } else {
+    expect((await stat(dir)).mode & 0o777).toBe(0o700)
+    expect((await stat(file)).mode & 0o777).toBe(0o600)
+  }
   expect(await store.get()).toEqual(credential)
   expect(JSON.parse(await readFile(file, "utf8"))).toEqual(credential)
   const firstInode = (await stat(file)).ino
@@ -142,7 +151,7 @@ test("fallback writes an atomic private file and round trips", async () => {
 })
 
 test("a renewed fallback credential wins after the token store restarts", async () => {
-  const root = await mkdtemp(path.join(process.cwd(), ".ticktick-test-"))
+  const root = await mkdtemp(path.join(tmpdir(), "sf-ticktick-test-"))
   roots.push(root)
   process.env.XDG_CONFIG_HOME = root
   const oldCredential = {
@@ -170,7 +179,7 @@ test("a renewed fallback credential wins after the token store restarts", async 
 })
 
 test("a later secure write removes the authoritative fallback credential", async () => {
-  const root = await mkdtemp(path.join(process.cwd(), ".ticktick-test-"))
+  const root = await mkdtemp(path.join(tmpdir(), "sf-ticktick-test-"))
   roots.push(root)
   const file = path.join(root, "ticktick.json")
   const fallbackCredential = {
@@ -197,7 +206,7 @@ test("a later secure write removes the authoritative fallback credential", async
 })
 
 test("disconnect fails when the secure credential cannot be deleted", async () => {
-  const root = await mkdtemp(path.join(process.cwd(), ".ticktick-test-"))
+  const root = await mkdtemp(path.join(tmpdir(), "sf-ticktick-test-"))
   roots.push(root)
   const file = path.join(root, "ticktick.json")
   const secureCredential = {
@@ -220,7 +229,7 @@ test("disconnect fails when the secure credential cannot be deleted", async () =
 })
 
 test("disconnect removes an older secure credential after falling back to the file", async () => {
-  const root = await mkdtemp(path.join(process.cwd(), ".ticktick-test-"))
+  const root = await mkdtemp(path.join(tmpdir(), "sf-ticktick-test-"))
   roots.push(root)
   process.env.XDG_CONFIG_HOME = root
   const oldCredential = {
@@ -327,7 +336,7 @@ test("upstream OAuth errors are sanitized", async () => {
 
 test("the production TickTick HTTP transport turns an injected 401 into expired status", async () => {
   const token = "distinctive-transport-token"
-  const root = await mkdtemp(path.join(process.cwd(), ".ticktick-auth-api-"))
+  const root = await mkdtemp(path.join(tmpdir(), "sf-ticktick-auth-api-"))
   roots.push(root)
   const auth = makeTickTickAuth({ store: inMemoryTokenStore() })
   await auth.tokenStore.set({
