@@ -1,5 +1,4 @@
 import argparse
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import contextlib
 import datetime as dt
 import hashlib
@@ -11,8 +10,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import threading
 import unittest
+import urllib.error
+import urllib.parse
+import urllib.request
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -509,24 +510,36 @@ class RepositoryTests(unittest.TestCase):
 
 
 class FactoryUiGuardTests(unittest.TestCase):
-    """The web-foldkit check (npm ci) refuses to run under a factory UI served from the same checkout."""
+    """The web-foldkit check (npm ci) refuses to run under a factory UI served from the same checkout.
 
-    def serve(self, root: Path, status_for_root: int) -> int:
+    The offline test sandbox denies TCP sockets, loopback included, so a stub opener stands in for the UI.
+    """
+
+    def serve(self, root: Path, status_for_root: int | None) -> list[urllib.request.OpenerDirector]:
+        """Stub the UI: `status_for_root` for this checkout's /@fs URL, 404 elsewhere; None refuses the connection."""
         expected = f"/@fs/{root.resolve().as_posix().lstrip('/')}/package.json"
+        handlers: list = []
 
-        class Handler(BaseHTTPRequestHandler):
-            def do_GET(self):
-                self.send_response(status_for_root if self.path == expected else 404)
-                self.end_headers()
+        class Opener:
+            def open(self, url, timeout=None):
+                if status_for_root is None:
+                    raise urllib.error.URLError(ConnectionRefusedError())
+                path = urllib.parse.unquote(urllib.parse.urlsplit(url).path)
+                status = status_for_root if path == expected else 404
+                if status >= 400:
+                    raise urllib.error.HTTPError(url, status, "stub", {}, None)
+                response = io.BytesIO(b"{}")
+                response.status = status
+                return response
 
-            def log_message(self, *args):
-                pass
+        def build_opener(*given):
+            handlers.extend(given)
+            return Opener()
 
-        server = ThreadingHTTPServer(("localhost", 0), Handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        return server.server_address[1]
+        patcher = patch.object(prototypes.urllib.request, "build_opener", build_opener)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return handlers
 
     def checkout(self) -> Path:
         factory = Path(tempfile.mkdtemp())
@@ -539,20 +552,45 @@ class FactoryUiGuardTests(unittest.TestCase):
 
     def test_a_ui_serving_this_checkout_is_found_without_a_proxy(self):
         root = self.checkout()
-        port = self.serve(root, 200)
-        self.point(root, port)
-        with patch.dict(os.environ, {"HTTP_PROXY": "http://127.0.0.1:9", "http_proxy": "http://127.0.0.1:9"}):
-            self.assertEqual(prototypes.factory_ui_url(root), f"http://localhost:{port}/")
+        handlers = self.serve(root, 200)
+        self.point(root, 5199)
+        self.assertEqual(prototypes.factory_ui_url(root), "http://localhost:5199/")
+        proxies = [h for h in handlers if isinstance(h, urllib.request.ProxyHandler)]
+        self.assertEqual([h.proxies for h in proxies], [{}])
 
     def test_another_checkouts_ui_and_no_ui_do_not_count(self):
         root = self.checkout()
-        self.point(root, self.serve(root, 403))
+        self.point(root, 5199)
+        self.serve(root, 403)
         self.assertIsNone(prototypes.factory_ui_url(root))
-        closed = ThreadingHTTPServer(("localhost", 0), BaseHTTPRequestHandler)
-        free = closed.server_address[1]
-        closed.server_close()
-        self.point(root, free)
+        self.serve(root, None)
         self.assertIsNone(prototypes.factory_ui_url(root))
+
+    def test_posix_cksum_matches_the_cksum_instance_sh_uses(self):
+        # `printf %s NAME | cksum`
+        for name, expected in [("wt-mise", 4183518669), ("main", 1787558856), ("feature-x", 1344881967)]:
+            self.assertEqual(prototypes.posix_cksum(name.encode()), expected)
+
+    def test_the_ui_port_follows_instance_sh_when_process_compose_uses_a_variable(self):
+        root = self.checkout()
+        (root.parent / "process-compose.yaml").write_text("command: npx vite --port ${SF_UI_PORT} --strictPort")
+        clean = {k: v for k, v in os.environ.items() if k not in {"SF_UI_PORT", "SF_COORD_PORT", "SF_PRIMARY"}}
+
+        def git(git_dir: str, common: str, top: str):
+            out = subprocess.CompletedProcess([], 0, stdout=f"{git_dir}\n{common}\n{top}\n")
+            return patch.object(prototypes.subprocess, "run", return_value=out)
+
+        with patch.dict(os.environ, clean, clear=True):
+            with git("/r/.git", "/r/.git", "/r"):
+                self.assertEqual(prototypes.factory_ui_port(root.parent), 5174)
+            with git("/r/.git/worktrees/wt-mise", "/r/.git", "/w/wt-mise"):
+                self.assertEqual(prototypes.factory_ui_port(root.parent), 20000 + (4183518669 % 2000) * 2 + 1)
+                with patch.dict(os.environ, {"SF_PRIMARY": "1"}):
+                    self.assertEqual(prototypes.factory_ui_port(root.parent), 5174)
+                with patch.dict(os.environ, {"SF_COORD_PORT": "30000"}):
+                    self.assertEqual(prototypes.factory_ui_port(root.parent), 30001)
+            with patch.dict(os.environ, {"SF_UI_PORT": "6000"}):
+                self.assertEqual(prototypes.factory_ui_port(root.parent), 6000)
 
     def test_web_foldkit_refuses_before_running_any_command(self):
         with (
