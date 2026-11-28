@@ -1,5 +1,7 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdtempSync, rmSync } from "node:fs"
+import { removeTempRoot } from "./tempRoot.ts"
+import { mkdtempSync } from "node:fs"
+import { tmpdir } from "node:os"
 import path from "node:path"
 import { makeTodoApi } from "../src/todo/api.ts"
 import { Threads } from "../src/threads.ts"
@@ -17,7 +19,7 @@ const task: TodoTaskWithComments = {
 }
 
 const roots: string[] = []
-afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })))
+afterEach(() => roots.splice(0).forEach(removeTempRoot))
 
 const setup = (
   over: {
@@ -36,7 +38,7 @@ const setup = (
     onError?: (error: unknown) => void
   } = {},
 ) => {
-  const root = mkdtempSync(path.join(process.cwd(), ".todo-api-test-"))
+  const root = mkdtempSync(path.join(tmpdir(), "sf-todo-api-test-"))
   roots.push(root)
   const threads = new Threads(root)
   const linked = threads.create("Task")

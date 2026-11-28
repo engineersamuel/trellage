@@ -409,7 +409,7 @@ const sdlcStatusTool = (f: Factory, scope: Scope) =>
       const blockers = sdlcShipBlockers(f, scope)
       let prFile: string | null = null
       if (s && typeof a.summary === "string" && a.summary.trim() && scope.workdir) {
-        prFile = `${scope.workdir}/.factory/pr.md`
+        prFile = path.join(scope.workdir, ".factory", "pr.md")
         const ev = lastEvaluation(f.evaluations.values(), scope.id)
         await Bun.write(
           prFile,

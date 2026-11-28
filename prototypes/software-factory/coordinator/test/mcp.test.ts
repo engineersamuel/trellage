@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { execFileSync } from "node:child_process"
 import * as fs from "node:fs"
 import { takeFromFile } from "../src/pi-budget.ts"
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
@@ -30,7 +31,9 @@ test("keys come from the env, else the owner-only Trellage env file; an unknown 
   const m = stepMcp(["perplexity", "context7"], env)
   expect(m.servers.perplexity).toMatchObject({ type: "stdio", env: { PERPLEXITY_API_KEY: "pk" } })
   expect(m.servers.context7).toMatchObject({ type: "http", headers: { CONTEXT7_API_KEY: "ck" } })
-  chmodSync(path.join(cfg, ".env.local"), 0o644)
+  // Readable by other users: mode bits on Unix; on Windows, where mode bits mean nothing, an ACL grant to Everyone.
+  if (process.platform === "win32") execFileSync("icacls", [path.join(cfg, ".env.local"), "/grant", "*S-1-1-0:R"])
+  else chmodSync(path.join(cfg, ".env.local"), 0o644)
   expect(userEnv("PERPLEXITY_API_KEY", env)).toBeUndefined()
   expect(() => stepMcp(["nope"], env)).toThrow("unknown MCP server nope")
 })

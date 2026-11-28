@@ -94,7 +94,7 @@ export const migrateLegacyState = (target: string, legacy = legacyStateDir()): b
     cpSync(legacy, target, { recursive: true, verbatimSymlinks: true })
     rmSync(legacy, { recursive: true, force: true })
   }
-  symlinkSync(target, legacy)
+  symlinkSync(target, legacy, "junction")
   // macOS can expose the same temporary directory under two path spellings; old files may use either.
   rewriteThreads(target, [legacy.replace(/\/$/, ""), path.join("/private", legacy).replace(/\/$/, "")])
   repairWorktrees(target)

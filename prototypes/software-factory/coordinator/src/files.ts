@@ -1,9 +1,11 @@
 // Image files that workers write, served to the UIs. Only images, only under the factory's own folders.
 import { closeSync, openSync, readdirSync, readSync, realpathSync, statSync } from "node:fs"
-import { homedir } from "node:os"
+import { homedir, tmpdir } from "node:os"
 import path from "node:path"
 
-export const ARTIFACTS_DIR = process.env.SF_ARTIFACTS ?? "/tmp/sf-artifacts"
+// /tmp on Unix (macOS's tmpdir() is a per-user folder agents do not use); Windows has no /tmp.
+export const ARTIFACTS_DIR =
+  process.env.SF_ARTIFACTS ?? (process.platform === "win32" ? path.join(tmpdir(), "sf-artifacts") : "/tmp/sf-artifacts")
 const TYPES: Record<string, string> = {
   ".png": "image/png",
   ".jpg": "image/jpeg",

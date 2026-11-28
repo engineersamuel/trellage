@@ -2149,6 +2149,11 @@ const claudeModelSettings = (model: string | undefined): Record<string, unknown>
   return version ? { modelOverrides: { [`${version[1]}-${version[2]}`]: proxyId } } : {}
 }
 
+// Claude Code keys `.claude.json` projects with forward slashes on Windows; a backslash key
+// never matches, so Claude would stop at its workspace trust dialog.
+export const claudeProjectKey = (workspace: string, platform: NodeJS.Platform = process.platform): string =>
+  platform === "win32" ? workspace.replaceAll("\\", "/") : workspace
+
 const claudeLaunch = ({
   layout,
   plan,
@@ -2279,12 +2284,13 @@ export const claudeAdapter: NativeAdapter = {
         string,
         object
       >
+      const key = claudeProjectKey(workspace)
       return {
         ...current,
         projects: {
           ...projects,
-          [workspace]: {
-            ...projects[workspace],
+          [key]: {
+            ...projects[key],
             hasTrustDialogAccepted: true,
             hasCompletedProjectOnboarding: true,
           },

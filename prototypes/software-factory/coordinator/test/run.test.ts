@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test"
+import { removeTempRoot } from "./tempRoot.ts"
 import { Effect, Exit } from "effect"
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import {
@@ -675,7 +676,7 @@ describe("grade persistence", () => {
           warn.mockRestore()
         }
       } finally {
-        rmSync(root, { recursive: true, force: true })
+        removeTempRoot(root)
       }
     },
   )

@@ -10,6 +10,8 @@ processes:
     # otherwise run `mise run factory:restart coordinator` after a coordinator change.
     command: bun ${SF_BUN_WATCH} src/main.ts
     log_location: ${SF_LOGS}/coordinator.log
+    # Write each line as it comes, so `mise run factory:logs` follows live (the default buffers 16 KB per file).
+    log_configuration: { flush_each_line: true }
     availability: { restart: always, backoff_seconds: 2 }
     readiness_probe:
       http_get: { host: 127.0.0.1, port: ${SF_COORD_PORT}, path: /api/info }
@@ -20,4 +22,5 @@ processes:
     working_dir: web-foldkit
     command: npx vite --port ${SF_UI_PORT} --strictPort
     log_location: ${SF_LOGS}/foldkit.log
+    log_configuration: { flush_each_line: true }
     availability: { restart: always, backoff_seconds: 2 }

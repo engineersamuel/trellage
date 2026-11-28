@@ -39,6 +39,16 @@ Re-run the installer if you move the checkout or change the Bun executable.
 For development checks, invoke the native Bun runtime on
 `packages\trellage-runtime\src\workspace-cli.ts prepare <checkout>`.
 
+The repository's mise tasks also work from PowerShell. `mise run
+rebuild-profiles` reinstalls `trx.cmd` from the current checkout, then requires
+`trx list` and `trx doctor claude default` to pass. `mise run pull` pulls and
+does the same. Commit and pull hooks have nothing to refresh, because
+`trx.cmd` runs its checkout in place. `trx upgrade` is Unix-only, so pulls on
+Windows skip harness, skill, and plugin upgrades and say so. Tasks that run
+shell scripts use Git for Windows' bash through `scripts\git-bash.cmd`,
+because a bare `bash` resolves to WSL. The software factory's `mise run
+factory:*` tasks work too; see `prototypes/software-factory/README.md`.
+
 Claude composed profiles, `default`, `clean`, `list`, and default Claude
 setup/doctor/repair are supported. Office plugin lifecycle, other harnesses,
 Guide, the run composer, and Herdr handoff remain Unix-only; Windows reports

@@ -1,9 +1,11 @@
 import { afterEach, expect, test } from "bun:test"
+import { removeTempRoot } from "./tempRoot.ts"
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js"
 import { McpServer as SdkMcpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { TOOL_INPUTS, toWire, type ToolName } from "./ticktick-wire.ts"
 import { Effect } from "effect"
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import path from "node:path"
 import { makeDrafts } from "../src/drafts.ts"
 import { makeGoalPage } from "../src/goalPage.ts"
@@ -24,11 +26,11 @@ const roots: string[] = []
 const servers: SdkMcpServer[] = []
 afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => server.close()))
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
+  for (const root of roots.splice(0)) removeTempRoot(root)
 })
 
 const root = () => {
-  const value = mkdtempSync(path.join(process.cwd(), ".todo-routes-test-"))
+  const value = mkdtempSync(path.join(tmpdir(), "sf-todo-routes-test-"))
   roots.push(value)
   return value
 }
@@ -399,79 +401,83 @@ test("HTTP draft mutations preserve trusted UI and no-Origin CLI calls without w
 })
 
 for (const state of ["started", "pr-opened"] as const) {
-  test(`PR sweep ignores foreign and unknown head repositories for ${state} Todo tasks`, async () => {
-    const { stateRoot, threads, folder, calls, lifecycle } = makeHarness()
-    const thread = threads.create("Active task", folder.id, () => ({
-      worktree: folder.path,
-      branch: "topic",
-      base: "main",
-    }))
-    threads.setTodo(thread.id, {
-      source: "ticktick",
-      listId: task.projectId,
-      taskId: task.id,
-      title: task.title,
-      state,
-      done: ["claim", "run"],
-    })
-    const row = (number: number, headRefName: string, isCrossRepository?: boolean | null) => ({
-      number,
-      headRefName,
-      isCrossRepository,
-      url: `https://github.test/owner/repo/pull/${number}`,
-      state: number === 1 ? "OPEN" : "CLOSED",
-      statusCheckRollup: null,
-    })
-    const listing = [
-      row(2, "topic", true),
-      row(1, "topic", false),
-      row(3, "topic", true),
-      row(4, "topic"),
-      row(5, "topic", null),
-      row(6, "foreign-only", true),
-      row(7, "unknown-only"),
-    ]
-    writeFileSync(
-      path.join(stateRoot, "gh"),
-      `#!/bin/sh\nprintf '%s\\n' "$@" > '${stateRoot}/args'\ncat '${stateRoot}/prs.json'\n`,
-      { mode: 0o700 },
-    )
-    writeFileSync(path.join(stateRoot, "prs.json"), JSON.stringify(listing))
-    const originalPath = process.env.PATH
-    const events: string[] = []
-    const sweep = makeTodoPrSweep({
-      threads,
-      prStates: new Map(),
-      repoPrs,
-      onPr: (_thread, pr) => void events.push(pr.state),
-      todoEnabled: () => true,
-      todoSweep: (prs) => lifecycle.sweep(prs),
-      onError: (_id, error) => {
-        throw error
-      },
-    })
-    try {
-      process.env.PATH = `${stateRoot}:${originalPath}`
-      await sweep()
-      expect(threads.get(thread.id)?.todo?.state).toBe("pr-opened")
-      expect(calls.some((call) => call.startsWith("release "))).toBe(false)
-      expect(events).toEqual(["OPEN"])
-      const prs = await repoPrs(folder.path)
-      expect([...prs!.keys()]).toEqual(["topic"])
-      expect(prs!.get("topic")?.number).toBe(1)
-      expect(readFileSync(path.join(stateRoot, "args"), "utf8")).toContain("isCrossRepository")
+  // gh is faked as a /bin/sh script on PATH, which native Windows cannot run (it would reach the real gh).
+  test.skipIf(process.platform === "win32")(
+    `PR sweep ignores foreign and unknown head repositories for ${state} Todo tasks`,
+    async () => {
+      const { stateRoot, threads, folder, calls, lifecycle } = makeHarness()
+      const thread = threads.create("Active task", folder.id, () => ({
+        worktree: folder.path,
+        branch: "topic",
+        base: "main",
+      }))
+      threads.setTodo(thread.id, {
+        source: "ticktick",
+        listId: task.projectId,
+        taskId: task.id,
+        title: task.title,
+        state,
+        done: ["claim", "run"],
+      })
+      const row = (number: number, headRefName: string, isCrossRepository?: boolean | null) => ({
+        number,
+        headRefName,
+        isCrossRepository,
+        url: `https://github.test/owner/repo/pull/${number}`,
+        state: number === 1 ? "OPEN" : "CLOSED",
+        statusCheckRollup: null,
+      })
+      const listing = [
+        row(2, "topic", true),
+        row(1, "topic", false),
+        row(3, "topic", true),
+        row(4, "topic"),
+        row(5, "topic", null),
+        row(6, "foreign-only", true),
+        row(7, "unknown-only"),
+      ]
       writeFileSync(
-        path.join(stateRoot, "prs.json"),
-        JSON.stringify([...listing, { ...row(8, "topic", false), statusCheckRollup: [] }]),
+        path.join(stateRoot, "gh"),
+        `#!/bin/sh\nprintf '%s\\n' "$@" > '${stateRoot}/args'\ncat '${stateRoot}/prs.json'\n`,
+        { mode: 0o700 },
       )
-      await sweep()
-      expect(threads.get(thread.id)?.todo?.state).toBe("released")
-      expect(calls).toContain("release PR closed without merge")
-    } finally {
-      if (originalPath === undefined) delete process.env.PATH
-      else process.env.PATH = originalPath
-    }
-  })
+      writeFileSync(path.join(stateRoot, "prs.json"), JSON.stringify(listing))
+      const originalPath = process.env.PATH
+      const events: string[] = []
+      const sweep = makeTodoPrSweep({
+        threads,
+        prStates: new Map(),
+        repoPrs,
+        onPr: (_thread, pr) => void events.push(pr.state),
+        todoEnabled: () => true,
+        todoSweep: (prs) => lifecycle.sweep(prs),
+        onError: (_id, error) => {
+          throw error
+        },
+      })
+      try {
+        process.env.PATH = `${stateRoot}:${originalPath}`
+        await sweep()
+        expect(threads.get(thread.id)?.todo?.state).toBe("pr-opened")
+        expect(calls.some((call) => call.startsWith("release "))).toBe(false)
+        expect(events).toEqual(["OPEN"])
+        const prs = await repoPrs(folder.path)
+        expect([...prs!.keys()]).toEqual(["topic"])
+        expect(prs!.get("topic")?.number).toBe(1)
+        expect(readFileSync(path.join(stateRoot, "args"), "utf8")).toContain("isCrossRepository")
+        writeFileSync(
+          path.join(stateRoot, "prs.json"),
+          JSON.stringify([...listing, { ...row(8, "topic", false), statusCheckRollup: [] }]),
+        )
+        await sweep()
+        expect(threads.get(thread.id)?.todo?.state).toBe("released")
+        expect(calls).toContain("release PR closed without merge")
+      } finally {
+        if (originalPath === undefined) delete process.env.PATH
+        else process.env.PATH = originalPath
+      }
+    },
+  )
 }
 
 for (const terminal of ["completed", "released"] as const) {

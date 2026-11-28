@@ -163,6 +163,10 @@ export type GoalSpec = typeof GoalSpec.Type
 
 export const decodeGoal = Schema.decodeUnknownExit(GoalSpec)
 
+/** POSIX (`/repo`), Windows drive (`C:\repo`, `C:/repo`) or UNC (`\\server\share`) absolute path; no node:path here,
+ * because the browser UI shares this module. */
+const ABSOLUTE_PATH = /^(\/|[A-Za-z]:[\\/]|\\\\)/
+
 /** Problems a spec has beyond its shape: bad id, empty prompt, a relative repo path, bad counts. */
 export const goalProblems = (
   g: GoalSpec,
@@ -172,7 +176,7 @@ export const goalProblems = (
   const out: string[] = []
   if (!/^[a-z0-9][a-z0-9-]{1,63}$/.test(g.id)) out.push("id: lowercase letters, digits and dashes, 2-64 chars")
   if (!g.prompt.trim()) out.push("prompt is empty")
-  if (!g.repo.startsWith("/")) out.push("repo must be an absolute path")
+  if (!ABSOLUTE_PATH.test(g.repo)) out.push("repo must be an absolute path")
   for (const [s, c] of Object.entries(g.expect.steps)) {
     if (knownSteps && !knownSteps.includes(s)) out.push(`unknown step ${s}`)
     if (c.min < 0 || (c.max !== undefined && c.max < c.min)) out.push(`step ${s}: need 0 <= min <= max`)

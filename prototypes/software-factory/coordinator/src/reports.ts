@@ -38,7 +38,8 @@ export const findReport = (threads: readonly Thread[], ref: string, threadId?: s
       threadId: t.id,
       folderId: t.folderId,
       title: t.title,
-      path: path.relative(root, file),
+      // A worktree-relative reference (reports/x.md), with / on every OS.
+      path: path.relative(root, file).split(path.sep).join("/"),
       file,
       content: readFileSync(file, "utf8"),
     }

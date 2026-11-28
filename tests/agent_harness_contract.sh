@@ -257,6 +257,7 @@ EOF
 chmod +x "${lefthook_primary}/scripts/refresh-native-if-stale.sh"
 pull_upgrade_log="${lefthook_regression_root}/pull-upgrade-log"
 cp "${ROOT}/scripts/upgrade-after-pull.sh" "${lefthook_primary}/scripts/upgrade-after-pull.sh"
+cp "${ROOT}/scripts/native-windows.sh" "${lefthook_primary}/scripts/native-windows.sh"
 mkdir -p "${lefthook_primary}/prototypes/trellage-router/bin"
 cat >"${lefthook_primary}/prototypes/trellage-router/bin/trx" <<'EOF'
 #!/bin/sh
@@ -279,6 +280,15 @@ for rebuild_hook in "${post_commit_hook}" "${post_merge_hook}" "${post_rewrite_h
     || fail "installed rebuild hook did not refresh from the active worktree"
 done
 [[ ! -e "${pull_upgrade_log}" ]] || fail "a non-pull hook ran the pull upgrade"
+
+# The pull and refresh checks below cover the Unix paths, so pin uname: under Git Bash on Windows these
+# scripts take their native Windows branches instead, which the end of this section checks separately.
+unix_uname_bin="${lefthook_regression_root}/unix-uname"
+mkdir -p "${unix_uname_bin}"
+printf '#!/bin/sh\necho Linux\n' >"${unix_uname_bin}/uname"
+chmod +x "${unix_uname_bin}/uname"
+path_before_unix_uname="$PATH"
+export PATH="${unix_uname_bin}:$PATH"
 
 # git pull fast-forwards through post-merge and rebases through post-rewrite (plus post-commit per commit).
 for pull_hook in "${post_commit_hook}" "${post_merge_hook}" "${post_rewrite_hook}"; do
@@ -344,6 +354,7 @@ source_args="${lefthook_regression_root}/source-args"
 native_args="${lefthook_regression_root}/native-args"
 mkdir -p "${refresh_fixture}/scripts" "${refresh_home}/.local/share/trellage"
 cp "${ROOT}/scripts/refresh-native-if-stale.sh" "${refresh_fixture}/scripts/refresh-native-if-stale.sh"
+cp "${ROOT}/scripts/native-windows.sh" "${refresh_fixture}/scripts/native-windows.sh"
 cat >"${refresh_fixture}/scripts/build-profile-compiler.sh" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$PWD" "$@" >"${SOURCE_CONTRACT_ARGS:?}"
@@ -395,6 +406,33 @@ concurrent_refresh 2>"${lefthook_regression_root}/refresh-second.err" || concurr
 wait "${first_refresh}" || concurrent_refresh_failed
 [[ "$(wc -l <"${rebuild_count}" | tr -d ' ')" == 1 ]] || fail "concurrent native refreshes rebuilt more than once"
 [[ ! -e "${refresh_home}/.local/share/trellage/.native-refresh.lock" ]] || fail "native refresh left its lock behind"
+export PATH="${path_before_unix_uname}"
+
+# Native Windows: trx.cmd runs its checkout in place, so hooks neither refresh nor run the Unix-only trx upgrade.
+if [[ "$OSTYPE" == msys* || "$OSTYPE" == cygwin* ]]; then
+  rm -f -- "${source_args}" "${native_args}"
+  windows_output="$(HOME="${refresh_home}" SOURCE_CONTRACT_ARGS="${source_args}" NATIVE_CONTRACT_ARGS="${native_args}" \
+    "${refresh_fixture}/scripts/refresh-native-if-stale.sh" 2>&1)" || fail "native Windows refresh failed: ${windows_output}"
+  [[ "${windows_output}" == *'native Windows runs trx from its checkout'* ]] \
+    || fail "native Windows refresh did not explain the skip"
+  [[ ! -e "${source_args}" && ! -e "${native_args}" ]] || fail "native Windows refresh prepared or rebuilt"
+  rm -f -- "${refresh_args}" "${pull_upgrade_log}"
+  windows_output="$(
+    cd "${lefthook_primary}"
+    GIT_REFLOG_ACTION='pull --rebase origin main' REFRESH_CONTRACT_ARGS="${refresh_args}" \
+      PULL_UPGRADE_LOG="${pull_upgrade_log}" "${post_merge_hook}" 2>&1
+  )" || fail "native Windows pull maintenance failed: ${windows_output}"
+  [[ -e "${refresh_args}" ]] || fail "native Windows pull skipped the refresh step"
+  [[ ! -e "${pull_upgrade_log}" ]] || fail "native Windows pull ran the Unix trx upgrade"
+  [[ "${windows_output}" == *'trx upgrade is Unix-only'* ]] || fail "native Windows pull did not explain the skip"
+  if (
+    cd "${lefthook_primary}"
+    GIT_REFLOG_ACTION='pull --rebase origin main' REFRESH_CONTRACT_ARGS="${refresh_args}" \
+      PULL_UPGRADE_LOG="${pull_upgrade_log}" REFRESH_CONTRACT_STATUS=17 "${post_merge_hook}" 2>/dev/null
+  ); then
+    fail "native Windows pull maintenance hid a refresh failure"
+  fi
+fi
 
 rm -f -- "${lefthook_fake_dir}/lefthook"
 set +e

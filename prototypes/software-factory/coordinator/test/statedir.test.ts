@@ -1,3 +1,4 @@
+import { posix } from "./posix.ts"
 import { expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
@@ -8,8 +9,8 @@ import { acquireStateLock, defaultStateDir, migrateLegacyState, stateDir } from 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, stdio: "pipe" }).toString().trim()
 
 test("the state lives outside $TMPDIR unless SF_STATE_DIR says otherwise", () => {
-  expect(defaultStateDir({}, "/home/a")).toBe("/home/a/.local/state/trellage/factory")
-  expect(defaultStateDir({ XDG_STATE_HOME: "/x" }, "/home/a")).toBe("/x/trellage/factory")
+  expect(posix(defaultStateDir({}, "/home/a"))).toBe("/home/a/.local/state/trellage/factory")
+  expect(posix(defaultStateDir({ XDG_STATE_HOME: "/x" }, "/home/a"))).toBe("/x/trellage/factory")
   expect(stateDir({ SF_STATE_DIR: "/s" }, "/home/a")).toBe("/s")
 })
 
@@ -24,13 +25,18 @@ test("the old folder moves once, keeps a link, and its git worktrees and threads
   mkdirSync(path.join(legacy, "runs"), { recursive: true })
   git(repo, "worktree", "add", "-q", path.join(legacy, "runs", "run-1"))
   writeFileSync(path.join(legacy, "events.db"), "db")
-  writeFileSync(path.join(legacy, "threads.json"), JSON.stringify({ threads: [{ id: "t", worktree: path.join(legacy, "worktrees", "r", "t") }] }))
+  writeFileSync(
+    path.join(legacy, "threads.json"),
+    JSON.stringify({ threads: [{ id: "t", worktree: path.join(legacy, "worktrees", "r", "t") }] }),
+  )
 
   expect(migrateLegacyState(target, legacy)).toBe(true)
   expect(readFileSync(path.join(target, "events.db"), "utf8")).toBe("db")
   expect(lstatSync(legacy).isSymbolicLink()).toBe(true)
-  expect(JSON.parse(readFileSync(path.join(target, "threads.json"), "utf8")).threads[0].worktree).toBe(path.join(target, "worktrees", "r", "t"))
-  expect(git(repo, "worktree", "list")).toContain(path.join(target, "runs", "run-1"))
+  expect(JSON.parse(readFileSync(path.join(target, "threads.json"), "utf8")).threads[0].worktree).toBe(
+    path.join(target, "worktrees", "r", "t"),
+  )
+  expect(git(repo, "worktree", "list")).toContain(posix(path.join(target, "runs", "run-1")))
   expect(git(path.join(target, "runs", "run-1"), "rev-parse", "--is-inside-work-tree")).toBe("true")
 
   // Second start: nothing to do.

@@ -555,7 +555,7 @@ export const isolatedSkillPlugin = (dir: string, skills: { name: string; dir: st
     JSON.stringify({ name: ISOLATED_PLUGIN, version: "0.0.0" }),
   )
   mkdirSync(path.join(dir, "skills"), { recursive: true })
-  for (const s of skills) symlinkSync(s.dir, path.join(dir, "skills", s.name))
+  for (const s of skills) symlinkSync(s.dir, path.join(dir, "skills", s.name), "junction")
   return { dir, names: skills.map((s) => `${ISOLATED_PLUGIN}:${s.name}`) }
 }
 
@@ -566,7 +566,7 @@ export const stepSkillDir = (dir: string, skills: { name: string; dir: string }[
   for (const s of skills) {
     const link = path.join(root, s.name)
     rmSync(link, { force: true, recursive: true })
-    symlinkSync(s.dir, link)
+    symlinkSync(s.dir, link, "junction")
   }
   return dir
 }
@@ -1227,7 +1227,9 @@ export class Factory {
     worker = false,
   ) {
     const base = worker ? workerEnv(process.env) : process.env
-    const env = setup.extraPath.length ? { ...base, PATH: [...setup.extraPath, process.env.PATH].join(":") } : base
+    const env = setup.extraPath.length
+      ? { ...base, PATH: [...setup.extraPath, process.env.PATH].join(path.delimiter) }
+      : base
     const client = new CopilotClient({
       // Own process group: a group kill in a worker's tool tree cannot reach the coordinator.
       connection: RuntimeConnection.forTcp({
@@ -1824,9 +1826,23 @@ export const workerPermissions: PermissionHandler = (request, invocation) =>
       }
     : approveAll(request, invocation)
 
+/**
+ * Windows has no ps: tasklist's last column, "Mem Usage" (the working set, like rss), e.g. `58,696 K`. Thousands
+ * separators depend on the locale (`,` `.` `'` or a no-break space); a plain space separates the columns.
+ */
+const windowsRssKb = (pid: number): number => {
+  const row = execFileSync("tasklist", ["/FI", `PID eq ${pid}`, "/NH"], { encoding: "utf8", windowsHide: true })
+  const kb = /(\d[\d.,'  ]*) K\s*$/m.exec(row)?.[1]?.replace(/\D/g, "")
+  return kb ? Number(kb) : Number.NaN
+}
+
+/** Resident memory in KB. */
 const rssKb = (pid: number): number | null => {
   try {
-    const n = Number(execFileSync("ps", ["-o", "rss=", "-p", String(pid)], { encoding: "utf8" }).trim())
+    const n =
+      process.platform === "win32"
+        ? windowsRssKb(pid)
+        : Number(execFileSync("ps", ["-o", "rss=", "-p", String(pid)], { encoding: "utf8" }).trim())
     return Number.isFinite(n) ? n : null
   } catch {
     return null

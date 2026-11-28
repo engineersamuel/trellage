@@ -1,1 +1,3 @@
 prototypes/software-factory/web-foldkit/repos/** -whitespace
+# cmd parses LF-only batch files unreliably (labels, goto); keep CRLF in the work tree.
+*.cmd text eol=crlf

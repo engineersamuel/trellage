@@ -1464,6 +1464,7 @@ export const startGoalRun =
       cwd: path.join(import.meta.dir, ".."),
       env: { ...process.env, SF_URL: coordinatorUrl },
       detached: true,
+      windowsHide: true,
       stdio: ["ignore", out, out],
     })
     child.unref()

@@ -1,3 +1,4 @@
+import { posix } from "./posix.ts"
 import { afterEach, expect, test } from "bun:test"
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { steps } from "../src/steps.ts"
@@ -134,8 +135,8 @@ test("watch reloads after an atomic replace", async () => {
 
 test("user path follows SF_CONFIG, then XDG_CONFIG_HOME, then HOME", () => {
   expect(userConfigPath({ SF_CONFIG: "/x/c.toml" })).toBe("/x/c.toml")
-  expect(userConfigPath({ XDG_CONFIG_HOME: "/x" })).toBe("/x/trellage/factory/config.toml")
-  expect(userConfigPath({ HOME: "/h" })).toBe("/h/.config/trellage/factory/config.toml")
+  expect(posix(userConfigPath({ XDG_CONFIG_HOME: "/x" }))).toBe("/x/trellage/factory/config.toml")
+  expect(posix(userConfigPath({ HOME: "/h" }))).toBe("/h/.config/trellage/factory/config.toml")
 })
 
 test("a gate threshold is config; a gate question, lens or step is a prompt file the user can add or replace", async () => {

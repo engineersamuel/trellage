@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { removeTempRoot } from "./tempRoot.ts"
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import type { Approval } from "../src/approvals.ts"
-import { ConfigStore, setConfigStore, snapshotConfig, pinnedConfig } from "../src/config.ts"
+import { ConfigStore, resetConfigStore, setConfigStore, snapshotConfig, pinnedConfig } from "../src/config.ts"
 import { setDecisionEngine } from "../src/decide.ts"
 import {
   checkTemplate,
@@ -26,7 +27,11 @@ beforeEach(() => {
   process.env.SF_CONFIG = path.join(root, "cfg", "config.toml")
   setConfigStore(new ConfigStore(process.env.SF_CONFIG))
 })
-afterEach(() => rmSync(root, { recursive: true, force: true }))
+// The config store watches a folder inside root: stop it before the folder goes.
+afterEach(() => {
+  resetConfigStore()
+  removeTempRoot(root)
+})
 
 const userFile = (name: string, text: string) => {
   const f = path.join(userPromptsDir(), `${name}.md`)

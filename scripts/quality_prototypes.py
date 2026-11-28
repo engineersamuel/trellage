@@ -2,10 +2,16 @@
 """Run independent prototype contracts only when their inputs change."""
 
 import argparse
+import os
+from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 
 from quality_checks import ROOT, GateError, digest, run_command, write_report
 
@@ -55,16 +61,9 @@ def commands(name: str) -> list[tuple[str, list[str], bool]]:
             ("test", ["bash", "scripts/test.sh", "--disable-sandbox"], True),
         ]
     if name == "coordinator":
-        checks = [
+        return [
             ("prepare", ["bun", "install", "--frozen-lockfile"], False),
             ("types", ["bun", "run", "check"], True),
-        ]
-        if platform.system() == "Windows":
-            # The software factory is not part of the native Windows port (POSIX paths, open-file deletes).
-            print("[quality] coordinator: tests skipped on Windows; types still checked", file=sys.stderr)
-            return checks
-        return [
-            *checks,
             ("test", ["bun", "test"], True),
             ("shared-test", ["bun", "test", "../shared/test"], True),
         ]
@@ -79,8 +78,86 @@ def commands(name: str) -> list[tuple[str, list[str], bool]]:
     return result
 
 
+def posix_cksum(data: bytes) -> int:
+    """POSIX `cksum`: CRC-32 (polynomial 0x04C11DB7, unreflected) over the data and then its length."""
+    length = len(data)
+    trailer = bytearray()
+    while length:
+        trailer.append(length & 0xFF)
+        length >>= 8
+    crc = 0
+    for byte in data + bytes(trailer):
+        crc ^= byte << 24
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x04C11DB7 if crc & 0x80000000 else crc << 1) & 0xFFFFFFFF
+    return ~crc & 0xFFFFFFFF
+
+
+def factory_ui_port(factory: Path) -> int:
+    """The UI port the factory in `factory` uses: a literal port in process-compose.yaml, else instance.sh's rule.
+
+    instance.sh gives the main checkout 5174 and a linked git worktree its coordinator port + 1, where the
+    coordinator port is 20000 + (cksum of the worktree name % 2000) * 2. Environment overrides win, as there.
+    """
+    compose = factory / "process-compose.yaml"
+    match = re.search(r"vite --port (\d+)", compose.read_text()) if compose.is_file() else None
+    if match:
+        return int(match.group(1))
+    if port := os.environ.get("SF_UI_PORT"):
+        return int(port)
+    try:
+        git_dir, common_dir, top = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(factory),
+                "rev-parse",
+                "--path-format=absolute",
+                "--git-dir",
+                "--git-common-dir",
+                "--show-toplevel",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.splitlines()
+    except (OSError, subprocess.CalledProcessError, ValueError):
+        return 5174
+    if os.environ.get("SF_PRIMARY") == "1" or git_dir == common_dir:
+        return 5174
+    coordinator = os.environ.get("SF_COORD_PORT")
+    if coordinator is None:
+        coordinator = str(20000 + (posix_cksum(Path(top).name.encode()) % 2000) * 2)
+    return int(coordinator) + 1
+
+
+def factory_ui_url(root: Path) -> str | None:
+    """The factory UI's address when its Vite dev server runs from this checkout's web-foldkit, else None.
+
+    Vite serves /@fs/<path> only inside its own project, so a factory running from another checkout answers 403 and
+    does not count.
+    """
+    base = f"http://localhost:{factory_ui_port(root.parent)}"
+    target = root.resolve().as_posix()
+    url = f"{base}/@fs{'' if target.startswith('/') else '/'}{urllib.parse.quote(target, safe='/:')}/package.json"
+    # A local server: never through HTTP_PROXY.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(url, timeout=2) as response:
+            return f"{base}/" if response.status == 200 else None
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+
+
 def run(name: str) -> bool:
     root = ROOT / PATHS[name]
+    # npm ci deletes node_modules first: under a running UI it breaks that UI, and on Windows it also stops partway on
+    # the files Vite holds open.
+    if name == "web-foldkit" and (url := factory_ui_url(root)):
+        raise GateError(
+            f"the factory UI is running from this checkout ({url}); the web-foldkit check runs npm ci, which deletes "
+            "the node_modules that UI uses. Run `mise run factory:down` first."
+        )
     lock_names = (
         "package.json",
         "package-lock.json",

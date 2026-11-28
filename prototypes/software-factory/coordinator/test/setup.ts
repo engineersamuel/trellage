@@ -1,6 +1,7 @@
 // Test isolation: the factory config, its runtime overrides and the state dir point at a fresh temp folder.
 // Bun may run several test files in one process: after every test, restore the env and drop any config store a test
 // installed, so a test never sees another file's config (e.g. a changed fix-round limit).
+import "./tempRoot.ts"
 import { afterEach } from "bun:test"
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"

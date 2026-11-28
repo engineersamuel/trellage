@@ -328,7 +328,8 @@ const real = (p: string): string => {
 export const mainCheckout = async (worktree: string, registered: string): Promise<string | { error: string }> => {
   const r = await run("git", ["-C", worktree, "rev-parse", "--path-format=absolute", "--git-common-dir"], worktree)
   if (!r.ok) return { error: `git rev-parse failed: ${r.out}` }
-  const checkout = path.dirname(r.out)
+  // git prints C:/ paths on Windows; resolve gives the native form.
+  const checkout = path.resolve(path.dirname(r.out))
   return real(checkout) === real(registered)
     ? checkout
     : { error: `main checkout ${checkout} is not the registered repo folder ${registered}` }

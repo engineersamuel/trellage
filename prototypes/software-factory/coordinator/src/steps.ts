@@ -235,7 +235,7 @@ export const prepareStepSkills = (
   if (bad.length) throw new SkillPreflightError(step.id, bad)
   rmSync(stepDir, { recursive: true, force: true })
   mkdirSync(stepDir, { recursive: true })
-  for (const c of checks) symlinkSync(c.dir!, path.join(stepDir, c.name))
+  for (const c of checks) symlinkSync(c.dir!, path.join(stepDir, c.name), "junction")
   return checks
 }
 
