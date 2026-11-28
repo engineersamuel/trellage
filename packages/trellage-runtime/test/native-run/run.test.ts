@@ -20,6 +20,7 @@ import {
   piExtensionEntries,
   primeAdapter,
   ujiAdapter,
+  claudeProjectKey,
   type LaunchCommand,
   type LaunchInput,
 } from "../../src/native-run/adapters.ts"
@@ -2778,6 +2779,13 @@ test.each([
     expect(settings.modelOverrides).toEqual(modelOverrides)
     expect(prepared.launch.args[prepared.launch.args.indexOf("--model") + 1]).toBe(model)
   }
+})
+
+test.each([
+  ["win32", "C:\\Users\\me\\repo", "C:/Users/me/repo"],
+  ["darwin", "/Users/me/repo", "/Users/me/repo"],
+] as const)("Claude workspace trust uses Claude's %s project key", (platform, workspace, key) => {
+  expect(claudeProjectKey(workspace, platform)).toBe(key)
 })
 
 const capture = () => {

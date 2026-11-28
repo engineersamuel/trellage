@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { Effect } from "effect"
 import { parseTrellageConfig } from "../../src/native-config.ts"
+import { claudeProjectKey } from "../../src/native-run/adapters.ts"
 import { prepareRun, runNative, type RunDependencies, type Spawner } from "../../src/native-run/run.ts"
 import { syncProfileRepository } from "../../src/native-run/repository-sync.ts"
 import { gitSourceTransport } from "../../src/native-run/source.ts"
@@ -73,7 +74,9 @@ project_resources = true
     project_resources: true,
   })
   await expect(
-    Effect.runPromise(parseTrellageConfig(`[native.profiles.fm]\nrepository = { url = "https://example.invalid/fm.git" }\n`)),
+    Effect.runPromise(
+      parseTrellageConfig(`[native.profiles.fm]\nrepository = { url = "https://example.invalid/fm.git" }\n`),
+    ),
   ).rejects.toThrow(/repository without current_working_directory/)
   await expect(
     Effect.runPromise(parseTrellageConfig(`[native.profiles.fm]\ncurrent_working_directory = "relative/dir"\n`)),
@@ -101,7 +104,7 @@ test("a profile working directory replaces the invocation directory for launch a
   expect(status).toBe(0)
   expect(spawnedIn).toBe(fleet)
   const state = JSON.parse(await readFile(path.join(prepared.layout.generationPath, ".claude.json"), "utf8"))
-  expect(Object.keys(state.projects)).toContain(fleet)
+  expect(Object.keys(state.projects)).toContain(claudeProjectKey(fleet))
 })
 
 test("without a profile working directory the invocation directory is used", async () => {
@@ -119,9 +122,9 @@ test("a profile is refused on a harness outside its harness list", async () => {
 
 test("two profiles with different working directories are refused", async () => {
   const { dependencies } = await world()
-  await expect(prepareRun({ ...base, harness: "claude", profiles: ["fleet", "other"] }, dependencies())).rejects.toThrow(
-    /different working directories/,
-  )
+  await expect(
+    prepareRun({ ...base, harness: "claude", profiles: ["fleet", "other"] }, dependencies()),
+  ).rejects.toThrow(/different working directories/)
 })
 
 test("the repository is synced before launch, expanded from home, and skipped on dry run", async () => {
@@ -130,7 +133,9 @@ test("the repository is synced before launch, expanded from home, and skipped on
   expect(synced).toEqual([])
   const prepared = await prepareRun({ ...base, harness: "claude", profiles: ["synced"] }, dependencies())
   expect(prepared.workspace).toBe(path.join(root, "synced"))
-  expect(synced).toEqual([{ directory: path.join(root, "synced"), url: "https://example.invalid/fleet.git", branch: "main" }])
+  expect(synced).toEqual([
+    { directory: path.join(root, "synced"), url: "https://example.invalid/fleet.git", branch: "main" },
+  ])
 })
 
 test("pi loads the working directory's own extensions and skills only with project_resources", async () => {
