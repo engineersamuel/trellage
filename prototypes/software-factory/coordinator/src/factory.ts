@@ -1227,7 +1227,9 @@ export class Factory {
     worker = false,
   ) {
     const base = worker ? workerEnv(process.env) : process.env
-    const env = setup.extraPath.length ? { ...base, PATH: [...setup.extraPath, process.env.PATH].join(path.delimiter) } : base
+    const env = setup.extraPath.length
+      ? { ...base, PATH: [...setup.extraPath, process.env.PATH].join(path.delimiter) }
+      : base
     const client = new CopilotClient({
       // Own process group: a group kill in a worker's tool tree cannot reach the coordinator.
       connection: RuntimeConnection.forTcp({

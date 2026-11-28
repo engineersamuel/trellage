@@ -328,6 +328,6 @@ test("a model priced only by a rates probe gets an estimate; the probe asks the 
     expect([t.unpricedCalls, t.aicEstimated]).toEqual([0, 0.15])
   } finally {
     globalThis.fetch = realFetch
-    rmSync(dir, { recursive: true, force: true })
+    removeTempRoot(dir)
   }
 })
