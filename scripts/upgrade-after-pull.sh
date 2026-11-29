@@ -17,14 +17,21 @@ fi
 
 router="$repo_root/prototypes/trellage-router/bin/trx"
 . "$repo_root/scripts/native-windows.sh"
+windows=0
 if trellage_native_windows; then
-  printf 'upgrade-after-pull: trx upgrade is Unix-only; native Windows skips harness, skill, and plugin upgrades\n' >&2
-  exit "$status"
+  # Native Windows routes trx through this checkout's PowerShell wrapper; trx.cmd may point at another checkout.
+  windows=1
+  router="$repo_root/scripts/trx-windows.ps1"
+  [[ -f "$router" ]] || {
+    printf 'upgrade-after-pull: native Windows trx wrapper is missing: %s\n' "$router" >&2
+    exit 1
+  }
+else
+  [[ -x "$router" ]] || {
+    printf 'upgrade-after-pull: trx router is missing or not executable: %s\n' "$router" >&2
+    exit 1
+  }
 fi
-[[ -x "$router" ]] || {
-  printf 'upgrade-after-pull: trx router is missing or not executable: %s\n' "$router" >&2
-  exit 1
-}
 
 # Git exports GIT_DIR, GIT_INDEX_FILE, and GIT_REFLOG_ACTION to hooks. Upgrades run git in skill
 # and plugin caches; inheriting them would rebase this repository onto those caches instead.
@@ -32,13 +39,22 @@ fi
 unset $(git rev-parse --local-env-vars) GIT_REFLOG_ACTION
 
 trx() {
-  TRELLAGE_TRX_SOURCE_ROOT="$repo_root/prototypes/trellage-router" "$router" "$@"
+  if ((windows)); then
+    powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$router")" "$@"
+  else
+    TRELLAGE_TRX_SOURCE_ROOT="$repo_root/prototypes/trellage-router" "$router" "$@"
+  fi
 }
 
 printf 'upgrade-after-pull: updating Native harnesses and skills\n' >&2
 trx upgrade all --yes || status=1
-# `upgrade all` updates harness binaries and skills only; Copilot plugins update per profile.
-printf 'upgrade-after-pull: updating copilot plugins\n' >&2
-trx upgrade copilot --all || status=1
+if ((windows)); then
+  # Native Windows runs only Claude, which has no Trellage-managed plugin lifecycle there.
+  printf 'upgrade-after-pull: native Windows has no Copilot plugins to update\n' >&2
+else
+  # `upgrade all` updates harness binaries and skills only; Copilot plugins update per profile.
+  printf 'upgrade-after-pull: updating copilot plugins\n' >&2
+  trx upgrade copilot --all || status=1
+fi
 ((status == 0)) || printf 'upgrade-after-pull: some refresh or update steps failed; rerun %s\n' "$0" >&2
 exit "$status"

@@ -72,6 +72,8 @@ host through `trx run HARNESS [PROFILE...] [-- AGENT_ARGS]`.
   `trx upgrade all --yes`, then `trx upgrade copilot --all` for Copilot
   plugins. Each step runs even if an earlier step fails; any failure leaves
   a nonzero result. Codex and Pi are installed and updated outside Trellage.
+  Native Windows runs `trx upgrade all --yes` (`claude update`, then skills)
+  through `scripts/trx-windows.ps1` and has no Copilot plugins to update.
 - `mise run pull` runs `git pull --rebase origin main` with hooks disabled,
   refreshes the Native runtime, and runs `scripts/upgrade-after-pull.sh` once.
 

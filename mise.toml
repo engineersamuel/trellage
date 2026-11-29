@@ -66,8 +66,8 @@ run_windows = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\rebu
 description = "git pull --rebase origin main, then always refresh Native backends and upgrade managed harnesses, skills, and plugins"
 # Hooks are off for the pull itself so the upgrade runs exactly once, even when already up to date.
 run = "git -c core.hooksPath=/dev/null pull --rebase origin main && ./scripts/upgrade-after-pull.sh"
-# trx upgrade is Unix-only, so native Windows refreshes and checks trx.cmd instead.
-run_windows = "git -c core.hooksPath=NUL pull --rebase origin main && mise run rebuild-profiles"
+# Native Windows also repoints trx.cmd at this checkout first; upgrade-after-pull.sh then runs its Windows trx upgrade.
+run_windows = "git -c core.hooksPath=NUL pull --rebase origin main && mise run rebuild-profiles && scripts\\git-bash.cmd scripts/upgrade-after-pull.sh"
 
 [tasks.azure-copilot-spike]
 description = "Eval prototype: up|run|down|status a Copilot profile on an ephemeral Azure ARM64 VM"

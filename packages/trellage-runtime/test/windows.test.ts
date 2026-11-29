@@ -6,6 +6,7 @@ import path from "node:path"
 import { assertWindowsDescriptor, assertWindowsPermissions } from "../src/windows-permissions.ts"
 import { windowsProcessStart } from "../src/windows-process.ts"
 import { windowsRoute } from "../src/windows-router.ts"
+import { windowsUpgradePlan } from "../src/native-run/windows-upgrade-cli.ts"
 import { executableOnPath } from "../src/native-run/requirements.ts"
 import { admitWindowsClaude } from "../src/native-run/windows-claude.ts"
 import { parseRunArguments, prepareRun } from "../src/native-run/run.ts"
@@ -81,6 +82,28 @@ test("Windows routing preserves argument vectors and rejects unsupported routes"
   expect(windowsRoute(["doctor", "claude", "default"])?.args).toEqual(["doctor"])
   expect(() => windowsRoute(["run", "copilot"])).toThrow("native Windows")
   expect(() => windowsRoute(["doctor", "claude", "default", "--unexpected"])).toThrow()
+  expect(windowsRoute(["upgrade", "all", "--yes"])?.args).toEqual(["all", "--yes"])
+  expect(windowsRoute(["skills", "update", "--check"])).toEqual({
+    script: "scripts/skills-update.ts",
+    args: ["--check"],
+  })
+})
+
+test("native Windows upgrade plans cover the Claude harness and skills", () => {
+  expect(windowsUpgradePlan(["all", "--yes"])).toEqual({
+    harness: true,
+    skills: true,
+    mode: "yes",
+  })
+  expect(windowsUpgradePlan(["all", "--dry-run"]).mode).toBe("dry-run")
+  expect(windowsUpgradePlan(["all"]).mode).toBe("preview")
+  expect(windowsUpgradePlan(["claude", "default", "--skills-only"])).toEqual({
+    harness: false,
+    skills: true,
+    mode: "yes",
+  })
+  expect(() => windowsUpgradePlan(["copilot", "--all"])).toThrow("only claude")
+  expect(() => windowsUpgradePlan(["all", "--yes", "--dry-run"])).toThrow("usage")
 })
 
 test("native status line handles Windows paths, durations, context, and terminal-control input", () => {
@@ -133,10 +156,18 @@ test.skipIf(process.platform !== "win32")(
     const root = fixture()
     const config = path.join(root, "config.toml")
     writeFileSync(config, "schema_version = 1\n[environment]\nenabled = false\n")
-    const environment = { ...process.env, TRELLAGE_CONFIG: config, TRELLAGE_CLAUDE_BIN: process.execPath }
+    const environment = {
+      ...process.env,
+      TRELLAGE_CONFIG: config,
+      TRELLAGE_CLAUDE_BIN: process.execPath,
+    }
     const prepared = await prepareRun(parseRunArguments(["claude", "--no-always", "--dry-run"]), {
       environment,
-      paths: { cache: path.join(root, "cache"), data: path.join(root, "data"), state: path.join(root, "state") },
+      paths: {
+        cache: path.join(root, "cache"),
+        data: path.join(root, "data"),
+        state: path.join(root, "state"),
+      },
       cwd: root,
     })
     const input = {

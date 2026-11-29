@@ -32,7 +32,12 @@ trx run claude default
 
 The installer prepares locked runtime dependencies and installs
 `%USERPROFILE%\.local\bin\trx.cmd`, which runs this private checkout
-directly. Keep the checkout in place. Source-mode launches prepare stale
+directly. The source runtime refuses a checkout, or any folder above it, that
+other users can write. Folders outside your user profile, such as `C:\data`,
+inherit `Authenticated Users` write access, so the installer removes it from
+the checkout and from the folder itself of each ancestor it owns. Ancestors keep
+their inheritable entries, so access to other folders below them is unchanged.
+Keep the checkout in place. Source-mode launches prepare stale
 dependencies automatically; no compiled bundle or relocated dependency tree is
 needed. Open a new terminal if the command directory was not already on `PATH`.
 Re-run the installer if you move the checkout or change the Bun executable.
@@ -41,16 +46,18 @@ For development checks, invoke the native Bun runtime on
 
 The repository's mise tasks also work from PowerShell. `mise run
 rebuild-profiles` reinstalls `trx.cmd` from the current checkout, then requires
-`trx list` and `trx doctor claude default` to pass. `mise run pull` pulls and
-does the same. Commit and pull hooks have nothing to refresh, because
-`trx.cmd` runs its checkout in place. `trx upgrade` is Unix-only, so pulls on
-Windows skip harness, skill, and plugin upgrades and say so. Tasks that run
+`trx list` and `trx doctor claude default` to pass. `mise run pull` pulls,
+does the same, then runs `scripts/upgrade-after-pull.sh`. Commit and pull hooks
+have nothing to refresh, because `trx.cmd` runs its checkout in place, but pull
+hooks run `trx upgrade all --yes` from the checkout: `claude update`, then
+`trx skills update`. Windows has no Copilot plugins to update. Tasks that run
 shell scripts use Git for Windows' bash through `scripts\git-bash.cmd`,
 because a bare `bash` resolves to WSL. The software factory's `mise run
 factory:*` tasks work too; see `prototypes/software-factory/README.md`.
 
-Claude composed profiles, `default`, `clean`, `list`, and default Claude
-setup/doctor/repair are supported. Office plugin lifecycle, other harnesses,
+Claude composed profiles, `default`, `clean`, `list`, default Claude
+setup/doctor/repair, `trx upgrade all|claude`, and `trx skills update` are
+supported. Office plugin lifecycle, other harnesses,
 Guide, the run composer, and Herdr handoff remain Unix-only; Windows reports
 unsupported commands explicitly rather than delegating to WSL. Claude sessions
 remain profile-scoped, ambient credentials are scrubbed, and model traffic uses

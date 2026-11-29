@@ -4,23 +4,14 @@ param()
 $ErrorActionPreference = 'Stop'
 $sourceRoot = Split-Path $PSScriptRoot -Parent
 if (-not $env:HOME) { $env:HOME = $env:USERPROFILE }
-$bun = Get-Command bun -ErrorAction SilentlyContinue
-if ($bun) {
-    $bunPath = $bun.Source
-} elseif (Get-Command mise -ErrorAction SilentlyContinue) {
-    Push-Location $env:USERPROFILE
-    try { $bunPath = (& mise which bun --tool bun@1.4.4).Trim() }
-    finally { Pop-Location }
-    if ($LASTEXITCODE -ne 0) { throw 'Install Bun 1.4.4 with mise install bun@1.4.4 first.' }
-} else {
-    throw 'Bun 1.4.4 is required on PATH.'
-}
-if ((& $bunPath --version) -ne '1.4.4') { throw 'Trellage requires Bun 1.4.4.' }
+. (Join-Path $PSScriptRoot 'windows-bun.ps1')
+$bunPath = Resolve-TrellageBun
 $env:BUN_RUNTIME_TRANSPILER_CACHE_PATH = '0'
-$runtimeArgs = @('--no-install', '--no-env-file', "--config=$(Join-Path $sourceRoot 'packages\trellage-runtime\bunfig.toml')")
+$runtimeArgs = Get-TrellageRuntimeArgs $sourceRoot
 $workspaceCli = Join-Path $sourceRoot 'packages\trellage-runtime\src\workspace-cli.ts'
+Protect-TrellageCheckout $sourceRoot
 & $bunPath @runtimeArgs $workspaceCli prepare-runtime $sourceRoot
-if ($LASTEXITCODE -ne 0) { throw 'Source preparation failed; use a private checkout under your user profile.' }
+if ($LASTEXITCODE -ne 0) { throw 'Source preparation failed.' }
 $commandDirectory = Join-Path $env:USERPROFILE '.local\bin'
 [System.IO.Directory]::CreateDirectory($commandDirectory) | Out-Null
 & $bunPath @runtimeArgs $workspaceCli validate-command-directory $commandDirectory
