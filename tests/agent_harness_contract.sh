@@ -408,7 +408,8 @@ wait "${first_refresh}" || concurrent_refresh_failed
 [[ ! -e "${refresh_home}/.local/share/trellage/.native-refresh.lock" ]] || fail "native refresh left its lock behind"
 export PATH="${path_before_unix_uname}"
 
-# Native Windows: trx.cmd runs its checkout in place, so hooks neither refresh nor run the Unix-only trx upgrade.
+# Native Windows: trx.cmd runs its checkout in place, so hooks do not refresh; pulls upgrade through the
+# checkout's PowerShell trx wrapper, and Windows has no Copilot plugins to update.
 if [[ "$OSTYPE" == msys* || "$OSTYPE" == cygwin* ]]; then
   rm -f -- "${source_args}" "${native_args}"
   windows_output="$(HOME="${refresh_home}" SOURCE_CONTRACT_ARGS="${source_args}" NATIVE_CONTRACT_ARGS="${native_args}" \
@@ -416,22 +417,38 @@ if [[ "$OSTYPE" == msys* || "$OSTYPE" == cygwin* ]]; then
   [[ "${windows_output}" == *'native Windows runs trx from its checkout'* ]] \
     || fail "native Windows refresh did not explain the skip"
   [[ ! -e "${source_args}" && ! -e "${native_args}" ]] || fail "native Windows refresh prepared or rebuilt"
+  cat >"${lefthook_primary}/scripts/trx-windows.ps1" <<'EOF'
+[CmdletBinding(PositionalBinding = $false)]
+param([Parameter(ValueFromRemainingArguments = $true)][string[]]$TrxArgs = @())
+$line = $TrxArgs -join ' '
+Add-Content -LiteralPath $env:PULL_UPGRADE_LOG -Value $line
+if ($line -eq 'upgrade all --yes') { exit [int]$env:HARNESS_CONTRACT_STATUS }
+exit 99
+EOF
+  printf 'upgrade all --yes\n' >"${lefthook_regression_root}/expected-windows-upgrades"
   rm -f -- "${refresh_args}" "${pull_upgrade_log}"
   windows_output="$(
     cd "${lefthook_primary}"
     GIT_REFLOG_ACTION='pull --rebase origin main' REFRESH_CONTRACT_ARGS="${refresh_args}" \
-      PULL_UPGRADE_LOG="${pull_upgrade_log}" "${post_merge_hook}" 2>&1
+      PULL_UPGRADE_LOG="$(cygpath -w "${pull_upgrade_log}")" HARNESS_CONTRACT_STATUS=0 "${post_merge_hook}" 2>&1
   )" || fail "native Windows pull maintenance failed: ${windows_output}"
   [[ -e "${refresh_args}" ]] || fail "native Windows pull skipped the refresh step"
-  [[ ! -e "${pull_upgrade_log}" ]] || fail "native Windows pull ran the Unix trx upgrade"
-  [[ "${windows_output}" == *'trx upgrade is Unix-only'* ]] || fail "native Windows pull did not explain the skip"
-  if (
-    cd "${lefthook_primary}"
-    GIT_REFLOG_ACTION='pull --rebase origin main' REFRESH_CONTRACT_ARGS="${refresh_args}" \
-      PULL_UPGRADE_LOG="${pull_upgrade_log}" REFRESH_CONTRACT_STATUS=17 "${post_merge_hook}" 2>/dev/null
-  ); then
-    fail "native Windows pull maintenance hid a refresh failure"
-  fi
+  diff <(tr -d '\r' <"${pull_upgrade_log}") "${lefthook_regression_root}/expected-windows-upgrades" >/dev/null \
+    || fail "native Windows pull did not run exactly the Windows trx upgrade"
+  [[ "${windows_output}" == *'no Copilot plugins to update'* ]] || fail "native Windows pull did not explain the plugin skip"
+  for windows_failure in REFRESH_CONTRACT_STATUS HARNESS_CONTRACT_STATUS; do
+    rm -f -- "${pull_upgrade_log}"
+    if (
+      cd "${lefthook_primary}"
+      env REFRESH_CONTRACT_STATUS=0 HARNESS_CONTRACT_STATUS=0 "${windows_failure}=17" \
+        GIT_REFLOG_ACTION='pull --rebase origin main' REFRESH_CONTRACT_ARGS="${refresh_args}" \
+        PULL_UPGRADE_LOG="$(cygpath -w "${pull_upgrade_log}")" "${post_merge_hook}" 2>/dev/null
+    ); then
+      fail "native Windows pull maintenance hid a ${windows_failure} failure"
+    fi
+    diff <(tr -d '\r' <"${pull_upgrade_log}") "${lefthook_regression_root}/expected-windows-upgrades" >/dev/null \
+      || fail "native Windows pull stopped after a ${windows_failure} failure"
+  done
 fi
 
 rm -f -- "${lefthook_fake_dir}/lefthook"

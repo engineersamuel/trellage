@@ -6,6 +6,9 @@ const usage = `Usage:
   trx run claude [PROFILE...] [OPTIONS] [-- CLAUDE_ARGS...]
   trx list [--json]
   trx doctor|setup|repair claude default
+  trx upgrade all [--yes | --dry-run]
+  trx upgrade claude [default] [--harness-only | --skills-only]
+  trx skills update [--check | --upgrade-pins]
 
 Native Windows supports Claude composed profiles, default, and clean.
 Office plugin lifecycle, Unix-only harnesses, and Herdr handoff are not supported.`
@@ -17,15 +20,27 @@ export const windowsRoute = (args: readonly string[]): { script: string; args: s
   )
     return undefined
   if (args[0] === "list")
-    return { script: "packages/trellage-launcher/src/run-list-catalog-cli.ts", args: args.slice(1) }
+    return {
+      script: "packages/trellage-launcher/src/run-list-catalog-cli.ts",
+      args: args.slice(1),
+    }
   if (
     ["doctor", "setup", "repair"].includes(args[0] ?? "") &&
     args[1] === "claude" &&
     (args.length === 2 || (args.length === 3 && args[2] === "default"))
   )
-    return { script: "packages/trellage-runtime/src/native-run/windows-claude-cli.ts", args: args.slice(0, 1) }
+    return {
+      script: "packages/trellage-runtime/src/native-run/windows-claude-cli.ts",
+      args: args.slice(0, 1),
+    }
+  if (args[0] === "upgrade")
+    return {
+      script: "packages/trellage-runtime/src/native-run/windows-upgrade-cli.ts",
+      args: args.slice(1),
+    }
+  if (args[0] === "skills" && args[1] === "update") return { script: "scripts/skills-update.ts", args: args.slice(2) }
   if (args[0] !== "run" || args[1] !== "claude")
-    throw new Error(`native Windows supports trx run claude and trx list; run trx --help`)
+    throw new Error(`native Windows supports trx run claude, list, upgrade, and skills update; run trx --help`)
   return { script: "packages/trellage-runtime/src/native-run/cli.ts", args: args.slice(1) }
 }
 
