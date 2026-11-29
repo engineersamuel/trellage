@@ -6,6 +6,7 @@ import { deskShellFeedback, readOnlyViolation, subShellFeedback } from "./readon
 import { isolatedLauncher, reapRuntimes, recordRuntime, spawnIsolated } from "./isolate.ts"
 import { factoryMcpServer, gateFromPermissions, MCP_SERVER, mcpToolNames } from "./claudetools.ts"
 import { imageTool } from "./images.ts"
+import { xArticleTool } from "./x-article.ts"
 import { loadPrompt } from "./prompt.ts"
 import { claudeMcp, copilotMcp, mcpNote, perplexityBudget, piMcp, stepMcp, type McpServer } from "./mcp.ts"
 import type { CodeReview } from "./review.ts"
@@ -14,6 +15,7 @@ import { type ChildProcess, execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { homedir } from "node:os"
+import { fileURLToPath } from "node:url"
 import {
   CopilotClient,
   RuntimeConnection,
@@ -513,11 +515,15 @@ export const workerHarness = (
   return chosen?.kind === kind ? chosen : { kind, profiles: kind === "claude" ? ["default"] : [] }
 }
 
-/** The Copilot runtime binary the SDK would start (its bundled runtime for its pinned version), resolved once. */
+/**
+ * The Copilot runtime binary the SDK would start (its bundled runtime for its pinned version), resolved once.
+ * COPILOT_CLI_PATH is ignored: a Copilot CLI exports it to its children, and that runtime may speak a protocol this SDK
+ * does not. SF_COPILOT_CLI_PATH is the deliberate override.
+ */
 let runtimeBinary: Promise<string> | null = null
 const runtimePath = (): Promise<string> =>
   (runtimeBinary ??= (async () => {
-    if (process.env.COPILOT_CLI_PATH) return process.env.COPILOT_CLI_PATH
+    if (process.env.SF_COPILOT_CLI_PATH) return process.env.SF_COPILOT_CLI_PATH
     // Not exported by the package; the same module the SDK's client uses to find its runtime.
     const dist = path.join(path.dirname(require.resolve("@github/copilot-sdk")), "..")
     const { ensureRuntimeBundle } = await import(path.join(dist, "runtimeArtifacts.js"))
@@ -774,6 +780,11 @@ export class Factory {
         ? { ...spec, roleCard: card, system: spec.system ? `${spec.system}\n\n${card}` : card }
         : { ...spec, roleCard: null }
     }
+    const articleInstructions = loadPrompt("x-articles", {
+      bun: process.execPath,
+      script: fileURLToPath(new URL("../../../../scripts/read-x-article.ts", import.meta.url)),
+    }).trim()
+    spec = { ...spec, system: [spec.system, articleInstructions].filter(Boolean).join("\n\n") }
     if (harness) {
       // Under a profile the Claude Agent SDK runs Claude models only: a routed other model becomes claude_worker.
       const claudeOnly = profile && harness.kind === "claude" && spec.model === undefined
@@ -916,7 +927,10 @@ export class Factory {
     const session = new ClaudeSession(
       {
         cwd: workdir,
-        env: { ...(spec.role === "worker" ? workerEnv(launch.env) : launch.env), ...claudeServers.env },
+        env: {
+          ...(spec.role === "worker" ? workerEnv(launch.env) : launch.env),
+          ...claudeServers.env,
+        },
         plugins: [...launch.plugins, ...(spec.plugins ?? []), ...(skillPlugin ? [skillPlugin.dir] : [])].map((p) => ({
           type: "local" as const,
           path: p,
@@ -1153,14 +1167,23 @@ export class Factory {
     try {
       const res = await fetch(`${this.proxyUrl}/messages`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-api-key": "factory", "anthropic-version": "2023-06-01" },
+        headers: {
+          "content-type": "application/json",
+          "x-api-key": "factory",
+          "anthropic-version": "2023-06-01",
+        },
         body: JSON.stringify({ model, max_tokens: 1, messages: [{ role: "user", content: "ok" }] }),
         signal: AbortSignal.timeout(30_000),
       })
       if (!res.ok) return
       const body = (await res.json()) as {
         copilot_usage?: {
-          token_details?: { batch_size?: number; cost_per_batch?: number; token_type?: string; model?: string }[]
+          token_details?: {
+            batch_size?: number
+            cost_per_batch?: number
+            token_type?: string
+            model?: string
+          }[]
         }
       }
       const tokenDetails = (body.copilot_usage?.token_details ?? []).map((d) => ({
@@ -1170,7 +1193,10 @@ export class Factory {
         model: d.model ?? model,
       }))
       if (tokenDetails.length)
-        this.publish("coordinator", "factory.model_rates", null, now(), { model, copilotUsage: { tokenDetails } })
+        this.publish("coordinator", "factory.model_rates", null, now(), {
+          model,
+          copilotUsage: { tokenDetails },
+        })
     } catch {
       // Unpriced, as before.
     }
@@ -1288,10 +1314,11 @@ export class Factory {
     worker.roleCard = spec.roleCard ?? null
   }
 
-  /** A session's own tools: the spec's, plus generate_image for every worker. */
+  /** Host article access for every session; image generation only for workers. */
   private sessionTools(spec: SpawnSpec, workdir: string): Tool<Record<string, unknown>>[] {
     const own = (spec.tools ?? []) as Tool<Record<string, unknown>>[]
-    return spec.role === "worker" ? [...own, imageTool(this.proxyUrl, workdir)] : own
+    const tools = [...own, xArticleTool()]
+    return spec.role === "worker" ? [...tools, imageTool(this.proxyUrl, workdir)] : tools
   }
 
   private sessionConfig(
@@ -1831,7 +1858,10 @@ export const workerPermissions: PermissionHandler = (request, invocation) =>
  * separators depend on the locale (`,` `.` `'` or a no-break space); a plain space separates the columns.
  */
 const windowsRssKb = (pid: number): number => {
-  const row = execFileSync("tasklist", ["/FI", `PID eq ${pid}`, "/NH"], { encoding: "utf8", windowsHide: true })
+  const row = execFileSync("tasklist", ["/FI", `PID eq ${pid}`, "/NH"], {
+    encoding: "utf8",
+    windowsHide: true,
+  })
   const kb = /(\d[\d.,'  ]*) K\s*$/m.exec(row)?.[1]?.replace(/\D/g, "")
   return kb ? Number(kb) : Number.NaN
 }

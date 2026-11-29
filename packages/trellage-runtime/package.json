@@ -14,7 +14,8 @@
     "./native-run/source": "./src/native-run/source.ts",
     "./native-run/paths": "./src/native-run/paths.ts",
     "./native-run/inventory": "./src/native-run/inventory.ts",
-    "./windows-router": "./src/windows-router.ts"
+    "./windows-router": "./src/windows-router.ts",
+    "./x-article": "./src/x-article.ts"
   },
   "scripts": {
     "check": "tsc --noEmit -p tsconfig.json",

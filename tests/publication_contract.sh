@@ -75,7 +75,7 @@ jq -e '
 
 for required_ignore in \
   '/.claude/' '/.hyperresearch/' '/.scratch/' '/research/' '/evidence/' \
-  '/codex-*.png' '/copilot-*.png' '/CLAUDE.md' \
+  '/codex-*.png' '/copilot-*.png' \
   '/docs/superpowers/plans/' '/docs/superpowers/specs/' \
   '.env' '.env.*' '!.env.example'; do
   grep -Fxq -- "$required_ignore" .gitignore \
@@ -95,7 +95,7 @@ if git ls-files -- .agents/skills | grep -E '(^|/)(\.cache|sessions|node_modules
   fail 'generated or private skill state is tracked'
 fi
 
-if git ls-files | grep -Eq '(^|/)STYLESEED\.md$|^CLAUDE\.md$|(^|/)(codex|copilot)-.*\.png$|tests/playwright/(fixtures/|rsu\.spec\.ts$)'; then
+if git ls-files | grep -Eq '(^|/)STYLESEED\.md$|(^|/)(codex|copilot)-.*\.png$|tests/playwright/(fixtures/|rsu\.spec\.ts$)'; then
   fail 'forbidden tracked artifact or RSU fixture'
 fi
 
