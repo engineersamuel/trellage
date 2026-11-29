@@ -192,7 +192,7 @@ test("an over-budget literal tool list spawns without a card", async () => {
     tools,
     system: "Existing worker system prompt.",
   })
-  expect(configs[0]!.systemMessage?.content).toBe("Existing worker system prompt.")
+  expect(configs[0]!.systemMessage?.content).toStartWith("Existing worker system prompt.\n\n# X Articles")
   expect(configs[0]!.systemMessage?.content ?? "").not.toContain("<role-card>")
   expect(w.summary().roleCard).toBeNull()
 })
@@ -225,7 +225,7 @@ test("AC-1: disabled accountability adds no card", async () => {
     step: "implement",
     task: "Fix it.",
   })
-  expect(configs[0]!.systemMessage).toBeUndefined()
+  expect(configs[0]!.systemMessage?.content ?? "").not.toContain("<role-card>")
   expect(f.get("w-off").summary().roleCard).toBeNull()
   store.close()
 })
@@ -239,7 +239,7 @@ test("role card golden values are stable for step and fallback cards", () => {
 
 test("AC-1: granted tools are harness-specific", () => {
   const spec = { tools: [tool("read_goal"), tool("apply_patch")] }
-  expect(grantedTools(spec, {}, "copilot")).toEqual(["apply_patch", "generate_image", "read_goal"])
+  expect(grantedTools(spec, {}, "copilot")).toEqual(["apply_patch", "generate_image", "read_goal", "read_x_article"])
   expect(grantedTools(spec, {}, "pi")).toEqual([
     "apply_patch",
     "bash",
@@ -253,7 +253,7 @@ test("AC-1: granted tools are harness-specific", () => {
     "subagents_enable",
     "write",
   ])
-  expect(grantedTools(spec, {}, "claude")).toEqual(["apply_patch", "generate_image", "read_goal"])
+  expect(grantedTools(spec, {}, "claude")).toEqual(["apply_patch", "generate_image", "read_goal", "read_x_article"])
 })
 
 test("AC-1: the Pi tool list matches the active tools of a real Pi worker session", async () => {

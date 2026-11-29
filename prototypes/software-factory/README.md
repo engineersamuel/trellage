@@ -281,6 +281,8 @@ No TickTick tool is included in a worker's MCP configuration.
 
 - Copilot SDK runtimes get the host GitHub token (`COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, or `gh auth token`). Model
   calls go to the Copilot subscription (`isByok:false`).
+- Copilot SDK runtimes are the SDK's pinned runtime bundle. An inherited `COPILOT_CLI_PATH` (set by a Copilot CLI
+  for its children) is ignored, since its protocol may not match the SDK; set `SF_COPILOT_CLI_PATH` to override.
 - Exception: a model native Copilot does not serve (e.g. `gemini-4-argon`) gets a `ProviderConfig` of type `openai` at
   `SF_PROXY_URL` (default `http://localhost:8080/v1`), with `--no-auto-login` (`isByok:true`).
 - Every other model call goes through copilot-proxy-rs at `SF_PROXY_URL`: Claude and Pi workers, model routing,

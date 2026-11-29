@@ -50,7 +50,7 @@ export const grantedTools = (
     ...new Set([
       ...(spec.tools ?? []).map((tool) => tool.name),
       ...(harness === "pi" ? PI_TOOLS : []),
-      ...(harness === "pi" ? [] : ["generate_image"]),
+      ...(harness === "pi" ? [] : ["generate_image", "read_x_article"]),
       ...Object.keys(mcp).map((x) => `mcp:${x}`),
     ]),
   ].sort()

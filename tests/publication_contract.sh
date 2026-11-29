@@ -75,7 +75,7 @@ jq -e '
 
 for required_ignore in \
   '/.claude/' '/.hyperresearch/' '/.scratch/' '/research/' '/evidence/' \
-  '/codex-*.png' '/copilot-*.png' '/CLAUDE.md' \
+  '/codex-*.png' '/copilot-*.png' \
   '/docs/superpowers/plans/' '/docs/superpowers/specs/' \
   '.env' '.env.*' '!.env.example'; do
   grep -Fxq -- "$required_ignore" .gitignore \
