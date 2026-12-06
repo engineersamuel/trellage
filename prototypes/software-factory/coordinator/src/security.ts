@@ -9,6 +9,7 @@ import type { Scope } from "./tools.ts"
 import { loadPrompt } from "./prompt.ts"
 import { factoryConfig } from "./config.ts"
 import { awaitGateWorker } from "./gateWorker.ts"
+import { captureFrozenFinding } from "./armEval.ts"
 import { classify, diffFiles, type Tier } from "./sdlc.ts"
 
 /** A security-audit findings.json record worth acting on (rejected records are dropped). */
@@ -337,6 +338,26 @@ const run = async (f: Factory, scope: Scope, r: SecurityReview, set: Set, pinned
     set({ status: "triaged", findings: triaged })
     for (const line of discardLines(r.id, triaged)) console.log(line)
     const kept = triaged.filter((t) => t.verdict === "keep")
+    const discarded = triaged.filter((t) => t.verdict === "discard")
+    const maxDeclines = factoryConfig().arm_eval.max_declines_per_review
+    for (const t of kept) {
+      captureFrozenFinding(f.root, {
+        workdir,
+        source: "security",
+        severity: t.severity,
+        expectedAction: "fix",
+        finding: { id: t.id, title: t.title, file: t.file, detail: t.summary, reason: t.reason },
+      })
+    }
+    for (const t of discarded.slice(0, maxDeclines)) {
+      captureFrozenFinding(f.root, {
+        workdir,
+        source: "security",
+        severity: t.severity,
+        expectedAction: "decline",
+        finding: { id: t.id, title: t.title, file: t.file, detail: t.summary, reason: t.reason },
+      })
+    }
     if (kept.length) await fixAndVerify(spawn, set, kept, base, wait)
     const head = headOf(workdir)
     if (head) set({ head })

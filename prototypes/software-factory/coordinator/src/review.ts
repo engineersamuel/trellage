@@ -14,6 +14,7 @@ import { stopAll } from "./security.ts"
 import type { Scope } from "./tools.ts"
 import { catalogNames, loadPrompt, promptFile } from "./prompt.ts"
 import { factoryConfig, type FactoryConfig } from "./config.ts"
+import { captureFrozenFinding } from "./armEval.ts"
 import { recordCase } from "./promptEval.ts"
 import { workersCostUsd, yieldOf } from "./yield.ts"
 
@@ -561,9 +562,39 @@ export const codeReview = async (
     }
     set({ status: "scored", findings: scored })
     const kept = scored.filter((x) => x.keep)
-    opts.onFindings?.(kept.length, scored.length - kept.length)
-    for (const x of scored.filter((y) => !y.keep))
-      console.log(`[code-review] ${r.id} dropped ${x.id} "${x.title}": ${x.reason}`)
+    const dropped = scored.filter((y) => !y.keep)
+    opts.onFindings?.(kept.length, dropped.length)
+    for (const x of dropped) console.log(`[code-review] ${r.id} dropped ${x.id} "${x.title}": ${x.reason}`)
+    for (const x of kept) {
+      captureFrozenFinding(f.root, {
+        workdir: opts.workdir,
+        source: "code-review",
+        severity: x.severity,
+        expectedAction: "fix",
+        finding: {
+          id: x.id,
+          title: x.title,
+          file: x.file,
+          detail: x.fix ? `${x.problem}\nSuggested fix: ${x.fix}` : x.problem,
+          reason: x.reason,
+        },
+      })
+    }
+    for (const x of dropped.slice(0, c.arm_eval.max_declines_per_review)) {
+      captureFrozenFinding(f.root, {
+        workdir: opts.workdir,
+        source: "code-review",
+        severity: x.severity,
+        expectedAction: "decline",
+        finding: {
+          id: x.id,
+          title: x.title,
+          file: x.file,
+          detail: x.fix ? `${x.problem}\nSuggested fix: ${x.fix}` : x.problem,
+          reason: x.reason,
+        },
+      })
+    }
     if (kept.length) {
       set({ status: "fixing" })
       const task = loadPrompt("tasks/review-fix", {

@@ -41,6 +41,10 @@ export type Approval = {
   attentionKind?: AttentionKind
   /** Only the human answers it: no rule (Chief of Staff R1) may. */
   humanOnly?: boolean
+  /** Human-only escalation class verified at intake. */
+  escalationClass?: string
+  /** Version-pinned epic plan hash bound to this approval card. */
+  planHash?: string
   /** Shadow mode: what Jev predicted the human would answer. */
   shadow?: Shadow | null
 }
@@ -104,6 +108,9 @@ export class Approvals {
     )
     this.db.run(
       "CREATE TABLE IF NOT EXISTS ship_grants (id TEXT PRIMARY KEY, scope_id TEXT NOT NULL, branch TEXT NOT NULL, pushes INTEGER NOT NULL DEFAULT 0)",
+    )
+    this.db.run(
+      "CREATE TABLE IF NOT EXISTS decision_ledger (id TEXT PRIMARY KEY, workdir TEXT NOT NULL, created_at INTEGER NOT NULL, data TEXT NOT NULL)",
     )
     this.importJson(path.join(root, "approvals.json"))
     const rows = this.db.query("SELECT data FROM approvals ORDER BY created_at, rowid").all() as {
@@ -177,6 +184,49 @@ export class Approvals {
     return this.items
   }
 
+  /** Persist an answered decision as coordinator-owned provenance, separate from the editable worktree copy. */
+  recordDecision(workdir: string, a: Approval): void {
+    if (!workdir || a.status !== "answered" || !a.answer) return
+    const data = {
+      id: a.id,
+      title: a.title,
+      answer: a.answer,
+      note: a.note,
+      escalationClass: a.escalationClass ?? null,
+      answeredBy: a.answeredBy ?? "human",
+      at: a.answeredAt ?? Date.now(),
+    }
+    this.db.run("INSERT OR IGNORE INTO decision_ledger (id, workdir, created_at, data) VALUES (?, ?, ?, ?)", [
+      a.id,
+      path.resolve(workdir),
+      data.at,
+      JSON.stringify(data),
+    ])
+  }
+
+  /** Read every coordinator-recorded decision for this exact worktree path. */
+  decisionEntries(workdir: string): {
+    id: string
+    title: string
+    answer: string
+    note?: string | null
+    escalationClass?: string | null
+    answeredBy?: string | null
+    at?: number
+  }[] {
+    const rows = this.db
+      .query("SELECT data FROM decision_ledger WHERE workdir = ? ORDER BY created_at, rowid")
+      .all(path.resolve(workdir)) as { data: string }[]
+    return rows.flatMap(({ data }) => {
+      try {
+        return [JSON.parse(data) as ReturnType<Approvals["decisionEntries"]>[number]]
+      } catch {
+        console.warn("approvals: ignored invalid coordinator decision-ledger record")
+        return []
+      }
+    })
+  }
+
   pending(): Approval[] {
     return this.items.filter((a) => a.status === "pending")
   }
@@ -198,6 +248,8 @@ export class Approvals {
           | "topic"
           | "humanOnly"
           | "attentionKind"
+          | "escalationClass"
+          | "planHash"
         >
       >,
   ): Approval {

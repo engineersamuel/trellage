@@ -13,6 +13,7 @@ import { decisionsAvailable, systemOne } from "./decide.ts"
 import { render, configVars, loadPrompt } from "./prompt.ts"
 import { factoryConfig, type FactoryConfig } from "./config.ts"
 import { instructionsPath, readInstructions } from "./shadow.ts"
+import { loadFrozenFindings, type FindingSource } from "./armEval.ts"
 import { stateDir } from "./statedir.ts"
 
 /** At most this many recorded cases per evaluation: a bounded number of decision calls per proposal. */
@@ -322,6 +323,12 @@ const stability = async (
   }
 }
 
+const FIX_PROMPT_SOURCES: Record<string, FindingSource> = {
+  "tasks/review-fix": "code-review",
+  "tasks/security-fix": "security",
+  "tasks/evaluate-fix": "evaluate",
+}
+
 /** Evaluate a prompt proposal. Never throws: a failure is a skipped evaluation with the reason. */
 export const evaluatePrompt = async (
   root: string,
@@ -331,6 +338,17 @@ export const evaluatePrompt = async (
   proposed: string,
   c: FactoryConfig = factoryConfig(),
 ): Promise<Evaluation> => {
+  const fixSource = FIX_PROMPT_SOURCES[name]
+  if (fixSource) {
+    const count = loadFrozenFindings(root, { source: fixSource }).length
+    return {
+      kind: "skipped",
+      reason:
+        count > 0
+          ? `${count} frozen ${fixSource} fixture${count === 1 ? "" : "s"} available — run \`sf eval run --source ${fixSource} --arms ...\` to compare before applying`
+          : `no frozen ${fixSource} fixtures recorded yet; future reviews will capture them for arm-replay eval`,
+    }
+  }
   if (!name.startsWith("jev/") && !name.startsWith("gates/"))
     return { kind: "skipped", reason: "only decision prompts (jev/, gates/) have a replay test" }
   if (!decisionsAvailable()) return { kind: "skipped", reason: "no decision engine available" }

@@ -205,6 +205,27 @@ export const FactoryConfigSchema = Schema.Struct({
     stuck_failed_tools: Count,
     retries: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   }),
+  /** Fail-closed human escalation intake gate (src/escalation.ts). */
+  escalation: Schema.Struct({
+    enforce: Schema.Boolean,
+    jev_threshold: Probability,
+  }),
+  /** Frozen-finding arm-replay evaluation (src/armEval.ts). */
+  arm_eval: Schema.Struct({
+    capture: Schema.Boolean,
+    max_declines_per_review: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    default_limit: Count,
+  }),
+  /** Version-pinned Task-DAG epics (src/epics.ts). */
+  epics: Schema.Struct({
+    max_parallel: Count,
+  }),
+  /** Lease-based worker execution boundary (src/workerLeases.ts, src/workerRunner.ts). */
+  runner: Schema.Struct({
+    max_local_workers: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    lease_ttl_seconds: Count,
+    remote_nodes: Schema.Array(Model),
+  }),
 })
 export type FactoryConfig = typeof FactoryConfigSchema.Type
 
