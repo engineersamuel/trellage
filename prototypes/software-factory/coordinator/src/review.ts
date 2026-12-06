@@ -12,6 +12,7 @@ import type { Scope } from "./tools.ts"
 import { catalogNames, loadPrompt, promptFile } from "./prompt.ts"
 import { factoryConfig, type FactoryConfig } from "./config.ts"
 import { recordCase } from "./promptEval.ts"
+import { workersCostUsd, yieldOf } from "./yield.ts"
 
 /** Review lenses: prompts/lenses/<id>.md, the focus a reviewer reads the diff through. The first two are the fallback
  *  when no decision engine answers; the first is the re-review lens. */
@@ -115,10 +116,22 @@ export type ReviewFinding = {
   fix: string
   lenses: string[]
 }
-export type ScoredFinding = ReviewFinding & { real: number | null; worth: number | null; keep: boolean; reason: string }
+export type ScoredFinding = ReviewFinding & {
+  real: number | null
+  worth: number | null
+  keep: boolean
+  reason: string
+}
 
 /** One untrusted findings.json item after the title/problem check. */
-type Raw = { title: string; problem: string; file?: unknown; severity?: unknown; fix?: unknown; lenses?: unknown }
+type Raw = {
+  title: string
+  problem: string
+  file?: unknown
+  severity?: unknown
+  fix?: unknown
+  lenses?: unknown
+}
 
 /** findings.json: an array of {title, file, severity, problem, fix, lenses?}. Malformed input yields []. */
 export const parseReviewFindings = (text: string): ReviewFinding[] => {
@@ -182,7 +195,12 @@ const askLenses = async (state: Record<string, unknown>, c: FactoryConfig): Prom
       lenses(c).flatMap((l) => {
         const p = res.answers[l.id]?.noul
         if (typeof p !== "number") return []
-        recordCase({ prompt: "jev/lens", vars: { focus: l.focus }, state: JSON.stringify(state), answer: p })
+        recordCase({
+          prompt: "jev/lens",
+          vars: { focus: l.focus },
+          state: JSON.stringify(state),
+          answer: p,
+        })
         return [[l.id, p]]
       }),
     )
@@ -338,9 +356,13 @@ export const codeReview = async (
     set({ workerIds: [...r.workerIds, w.id], workerId: w.id })
     return w
   }
+  const startedAt = Date.now()
+  const lensWorkers = new Map<LensId, { workerId: string; startedAt: number; finishedAt?: number }>()
+  let selectedLenses: LensId[] = []
   try {
     const probabilities = await askLenses({ request: opts.request, criteria: opts.criteria, diff: opts.diffStat }, c)
     const chosen = opts.lenses ?? pickLenses(probabilities, opts.tier, c)
+    selectedLenses = [...chosen]
     set({ status: "reviewing", lenses: chosen, lensProbabilities: probabilities })
     const dir = path.join(f.root, r.id)
     mkdirSync(dir, { recursive: true })
@@ -348,16 +370,20 @@ export const codeReview = async (
     await Promise.all(
       chosen.map((id, i) => {
         const lens = lenses(c).find((l) => l.id === id)!
-        return wait(
-          () =>
-            spawn(
-              `review-${id}`,
-              "review",
-              lensTask(lens, opts.base, opts.criteria, path.join(dir, `${id}.json`)),
-              lensModel(opts.implementerModel, i, gemini, undefined, c),
-            ),
-          "code review",
-        )
+        const t0 = Date.now()
+        return wait(async () => {
+          const w = await spawn(
+            `review-${id}`,
+            "review",
+            lensTask(lens, opts.base, opts.criteria, path.join(dir, `${id}.json`)),
+            lensModel(opts.implementerModel, i, gemini, undefined, c),
+          )
+          lensWorkers.set(id, { workerId: w.id, startedAt: t0 })
+          return w
+        }, "code review").finally(() => {
+          const entry = lensWorkers.get(id)
+          if (entry) entry.finishedAt = Date.now()
+        })
       }),
     )
     const inputs = chosen.map((id) => path.join(dir, `${id}.json`))
@@ -375,7 +401,11 @@ export const codeReview = async (
         "review synthesis",
       )
       merged = parseReviewFindings(readFileSync(path.join(dir, "merged.json"), "utf8"))
-    } else merged = parseReviewFindings(readFileSync(inputs[0]!, "utf8")).map((x) => ({ ...x, lenses: chosen }))
+    } else
+      merged = parseReviewFindings(readFileSync(inputs[0]!, "utf8")).map((x) => ({
+        ...x,
+        lenses: chosen,
+      }))
     const scored = await scoreFindings(merged, opts.request, c)
     set({ status: "scored", findings: scored })
     const kept = scored.filter((x) => x.keep)
@@ -397,8 +427,71 @@ export const codeReview = async (
       )
     }
     set({ status: "done" })
+    // Record per-lens and overall code-review yield for R34 scaffolding retirement.
+    try {
+      const fam = familyOf(opts.implementerModel) ?? "unknown"
+      const store = yieldOf(f.root)
+      for (const id of chosen) {
+        const lw = lensWorkers.get(id)
+        const lensKept = kept.filter((x) => x.lenses.includes(id)).length
+        const lensDropped = scored.filter((x) => !x.keep && x.lenses.includes(id)).length
+        store.record({
+          kind: "lens",
+          name: id,
+          modelFamily: fam,
+          caught: lensKept > 0,
+          kept: lensKept,
+          dropped: lensDropped,
+          costUsd: lw ? workersCostUsd(f, [lw.workerId], c) : 0,
+          durationMs: lw ? Math.max(0, (lw.finishedAt ?? Date.now()) - lw.startedAt) : 0,
+          scopeId: scope.id,
+        })
+      }
+      store.record({
+        kind: "gate",
+        name: "code-review",
+        modelFamily: fam,
+        caught: kept.length > 0,
+        kept: kept.length,
+        dropped: scored.length - kept.length,
+        costUsd: workersCostUsd(f, r.workerIds, c),
+        durationMs: Math.max(0, Date.now() - startedAt),
+        scopeId: scope.id,
+      })
+    } catch {}
   } catch (e) {
     set({ status: "failed", error: e instanceof Error ? e.message : String(e) })
+    try {
+      const fam = familyOf(opts.implementerModel) ?? "unknown"
+      const store = yieldOf(f.root)
+      for (const id of selectedLenses) {
+        const worker = lensWorkers.get(id)
+        store.record({
+          kind: "lens",
+          name: id,
+          modelFamily: fam,
+          caught: false,
+          kept: 0,
+          dropped: 0,
+          costUsd: worker ? workersCostUsd(f, [worker.workerId], c) : 0,
+          durationMs: worker ? Math.max(0, (worker.finishedAt ?? Date.now()) - worker.startedAt) : 0,
+          scopeId: scope.id,
+          completed: false,
+        })
+      }
+      store.record({
+        kind: "gate",
+        name: "code-review",
+        modelFamily: fam,
+        caught: false,
+        kept: 0,
+        dropped: 0,
+        costUsd: workersCostUsd(f, r.workerIds, c),
+        durationMs: Math.max(0, Date.now() - startedAt),
+        scopeId: scope.id,
+        completed: false,
+      })
+    } catch {}
   } finally {
     await stopAll(started, (id) => f.stop(id))
   }

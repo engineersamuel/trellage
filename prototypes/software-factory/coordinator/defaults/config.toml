@@ -156,10 +156,16 @@ debug = 4.0
 
 # Chief of Staff rules (ADR 0008). Every rule acts live; set one to false to stop it.
 [cos]
-# R1: Jev confidence at or above which the Chief of Staff answers a decision for the human.
+# R1: Jev confidence and instruction coverage at or above which the Chief of Staff answers a decision for the human.
 auto_answer_confidence = 0.85
+auto_answer_covered = 0.7
+# R30: pending human decisions at or above which new conversations and non-finish workers hold (0 turns it off).
+max_pending_human_decisions = 5
 # R29: factory spend today (local time) at which no new worker or conversation starts.
 daily_usd_limit = 1000
+# R34: minimum runs and maximum catch rate at which a low-yield gate or lens is proposed for tuning or retirement.
+yield_min_runs = 20
+yield_retire_rate = 0.05
 # R25: a sub-coordinator idle this long without reporting is told to report (or archived when done).
 idle_report_minutes = 15
 # R15, R17: how often CI on main is checked per repo.
@@ -209,8 +215,16 @@ r27 = true
 r28 = true
 # R29: the daily spend limit stops new workers and conversations.
 r29 = true
+# R30: human-attention backpressure holds new conversations and non-finish workers when too many decisions wait.
+r30 = true
 # R31: weekly, up to 3 lessons per repo from the most frequent calibrated accountability failures.
 r31 = true
+# R32: weekly, propose distilled INSTRUCTIONS.md rules from repeated human answers and shadow misses.
+r32 = true
+# R33: weekly, cluster recurring ops blockers across threads into a host-friction digest.
+r33 = true
+# R34: weekly, propose tuning or retiring SDLC gates and lenses whose catch rate stays below the yield floor.
+r34 = true
 
 # Steps, research workflows and review lenses are prompt files: prompts/steps/, prompts/research/, prompts/lenses/.
 

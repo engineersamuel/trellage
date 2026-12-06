@@ -9,7 +9,7 @@ import path from "node:path"
 import { choice, noul } from "@typesafe-ai/sdk"
 import type { Approval } from "./approvals.ts"
 import { decisionsAvailable, systemOne } from "./decide.ts"
-import { render, configVars } from "./prompt.ts"
+import { render, configVars, loadPrompt } from "./prompt.ts"
 import { factoryConfig } from "./config.ts"
 import { instructionsPath, readInstructions } from "./shadow.ts"
 import { stateDir } from "./statedir.ts"
@@ -23,7 +23,12 @@ export type Evaluation =
   | { kind: "stability"; cases: number; changed: number }
 
 /** One recorded Jev question: the prompt it used, its vars, the state Jev saw, and the answer it gave. */
-export type DecisionCase = { prompt: string; vars: Record<string, string>; state: string; answer: number | string }
+export type DecisionCase = {
+  prompt: string
+  vars: Record<string, string>
+  state: string
+  answer: number | string
+}
 
 const casesFile = (root: string) => path.join(root, "decision-cases.jsonl")
 
@@ -51,9 +56,9 @@ const readCases = (root: string, prompt: string): DecisionCase[] =>
 
 const fill = (text: string, vars: Record<string, string>) => render(text, { ...configVars(factoryConfig()), ...vars })
 
-const shadowState = (a: Approval) =>
+const shadowState = (a: Approval, instructions = readInstructions(instructionsPath())) =>
   JSON.stringify({
-    humanInstructions: readInstructions(instructionsPath()).slice(0, 12_000),
+    humanInstructions: instructions.slice(0, 12_000),
     decision: {
       kind: a.kind,
       title: a.title,
@@ -81,7 +86,10 @@ const shadowPick = async (approvals: Approval[], current: string, proposed: stri
     const res = await systemOne({
       timeoutMs: 15_000,
       state: shadowState(a),
-      questions: { cur: choice(fill(current, {}), options), next: choice(fill(proposed, {}), options) },
+      questions: {
+        cur: choice(fill(current, {}), options),
+        next: choice(fill(proposed, {}), options),
+      },
     })
     const pick = (k: string) => a.options[Number(String(res.answers[k]?.choice).slice(1))]
     if (pick("cur") === a.answer) cur++
@@ -123,7 +131,52 @@ export const evaluatePrompt = async (
       ? await shadowPick(approvals, current, proposed)
       : await stability(root, name, current, proposed)
   } catch (e) {
-    return { kind: "skipped", reason: `replay failed: ${e instanceof Error ? e.message : String(e)}` }
+    return {
+      kind: "skipped",
+      reason: `replay failed: ${e instanceof Error ? e.message : String(e)}`,
+    }
+  }
+}
+
+/** Replay recorded answered decisions against current vs proposed INSTRUCTIONS.md content. */
+export const evaluateInstructions = async (
+  approvals: Approval[],
+  currentInstructions: string,
+  proposedInstructions: string,
+): Promise<Evaluation> => {
+  if (!decisionsAvailable()) return { kind: "skipped", reason: "no decision engine available" }
+  const cases = labelled(approvals)
+  if (!cases.length) return { kind: "skipped", reason: "no answered decisions to compare with yet" }
+  try {
+    const promptText = loadPrompt("jev/shadow-pick")
+    let cur = 0
+    let next = 0
+    for (const a of cases) {
+      const options = Object.fromEntries(
+        a.options.map((o, i) => [`o${i}`, `${o}${a.optionDetails[i] ? `: ${a.optionDetails[i]}` : ""}`]),
+      )
+      const [rCur, rNext] = await Promise.all([
+        systemOne({
+          timeoutMs: 15_000,
+          state: shadowState(a, currentInstructions),
+          questions: { p: choice(promptText, options) },
+        }),
+        systemOne({
+          timeoutMs: 15_000,
+          state: shadowState(a, proposedInstructions),
+          questions: { p: choice(promptText, options) },
+        }),
+      ])
+      const pick = (r: typeof rCur) => a.options[Number(String(r.answers.p?.choice).slice(1))]
+      if (pick(rCur) === a.answer) cur++
+      if (pick(rNext) === a.answer) next++
+    }
+    return { kind: "agreement", cases: cases.length, current: cur, proposed: next }
+  } catch (e) {
+    return {
+      kind: "skipped",
+      reason: `replay failed: ${e instanceof Error ? e.message : String(e)}`,
+    }
   }
 }
 

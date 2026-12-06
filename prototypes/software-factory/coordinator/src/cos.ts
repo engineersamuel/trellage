@@ -6,13 +6,21 @@ import { realpathSync } from "node:fs"
 import path from "node:path"
 import { CONTROLS, type ControlId, type Grade } from "../../shared/accountability.ts"
 import { AccountabilityDb, accountabilityCalibration } from "./accountability.ts"
-import type { Approval } from "./approvals.ts"
+import { classifyAttentionKind, type Approval, type AttentionKind } from "./approvals.ts"
 import { factoryConfig, type FactoryConfig } from "./config.ts"
 import type { Evaluation } from "./evaluate.ts"
 import { GENERAL } from "./folders.ts"
 import { loadPrompt } from "./prompt.ts"
 import { checksState, type Check } from "./run.ts"
 import { addLessons } from "./sdlc.ts"
+import { readInstructions } from "./shadow.ts"
+import {
+  retirementConfigChange,
+  yieldAdvisoryReason,
+  type YieldAdvisory,
+  type YieldRow,
+  type YieldStore,
+} from "./yield.ts"
 
 export type RuleId =
   | "r1"
@@ -30,7 +38,11 @@ export type RuleId =
   | "r27"
   | "r28"
   | "r29"
+  | "r30"
   | "r31"
+  | "r32"
+  | "r33"
+  | "r34"
 
 export const ruleOn = (id: RuleId): boolean => factoryConfig().cos.rules[id]
 
@@ -53,11 +65,14 @@ const COS_SCHEMAS = {
   repoHolds: "CREATE TABLE IF NOT EXISTS repo_holds (repo TEXT PRIMARY KEY, data TEXT NOT NULL)",
   ruleState:
     "CREATE TABLE IF NOT EXISTS rule_state (ns TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (ns, key))",
+  blockers:
+    "CREATE TABLE IF NOT EXISTS blockers (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, thread_id TEXT NOT NULL, repo TEXT, kind TEXT NOT NULL, key TEXT NOT NULL, sample TEXT NOT NULL)",
 } as const
 
 const openCosDb = (root: string, schema: keyof typeof COS_SCHEMAS): Database => {
   const db = new Database(path.join(root, "cos.db"), { create: true })
   db.run("PRAGMA journal_mode = WAL")
+  db.run("PRAGMA busy_timeout = 5000")
   db.run(COS_SCHEMAS[schema])
   return db
 }
@@ -243,7 +258,13 @@ const R1_EXCLUDED_TOPICS = new Set<string>(["ship", "budget", "goal"])
 const R1_EXCLUDED_WORDS = /\b(merge|merging|delete|deleting|remove the branch)\b/i
 
 /** The option R1 picks for the human, or null when the human decides. Config proposals (Apply/Reject) stay with the human. */
-export const r1Pick = (a: Approval, threshold: number, isProposal: boolean, cosOpened = false): string | null => {
+export const r1Pick = (
+  a: Approval,
+  threshold: number,
+  isProposal: boolean,
+  cosOpened = false,
+  coveredThreshold = 0.7,
+): string | null => {
   // Decisions marked human-only, or opened by a CoS event turn (no CoS -> R1 -> CoS loop), are for the human.
   if (a.humanOnly || cosOpened) return null
   const s = a.shadow
@@ -251,9 +272,27 @@ export const r1Pick = (a: Approval, threshold: number, isProposal: boolean, cosO
   if (a.status !== "pending" || !s || isProposal || a.context.startsWith("Chief of Staff")) return null
   if (R1_EXCLUDED_TOPICS.has(a.topic ?? "other")) return null
   if (R1_EXCLUDED_WORDS.test([a.title, ...a.options].join(" "))) return null
-  if (s.pick === null || s.confidence < threshold || !a.options.includes(s.pick)) return null
+  if (
+    s.pick === null ||
+    s.confidence < threshold ||
+    s.covered === undefined ||
+    s.covered < coveredThreshold ||
+    !a.options.includes(s.pick)
+  )
+    return null
   return s.pick
 }
+
+// ---------- R30: human-attention backpressure ----------
+
+/** R30: hold new conversations and non-finish workers when pending human decisions reach the cap. */
+export const attentionBackpressure = (pendingCount: number, maxPending: number): string | null => {
+  if (maxPending <= 0 || pendingCount < maxPending) return null
+  return `Human attention queue has ${pendingCount} pending decision${pendingCount === 1 ? "" : "s"} (limit ${maxPending}, rule R30). New conversations and non-finish workers wait until decisions are answered.`
+}
+
+/** True when a spawn hold reason is an R30 human-attention hold (finish workers may still drain). */
+export const isAttentionHold = (reason: string | null): boolean => reason !== null && reason.includes("rule R30")
 
 // ---------- R14: the Chief of Staff grants a ship ----------
 
@@ -537,6 +576,414 @@ export const taskKey = (task: string): string =>
 
 /** R26: the same task, exactly (case and spacing aside). */
 export const sameTask = (a: string, b: string): boolean => taskKey(a) === taskKey(b)
+
+// ---------- Attention metrics (ops / taste / accountability) ----------
+
+export type AttentionBucketStats = {
+  pending: number
+  answered: number
+  humanAnswered: number
+  autoAnswered: number
+  medianWaitMs: number | null
+  avgWaitMs: number | null
+  shadowScored: number
+  shadowMatched: number
+  shadowAccuracy: number | null
+}
+
+export type AttentionSummary = {
+  totalPending: number
+  byKind: Record<AttentionKind, AttentionBucketStats>
+}
+
+const emptyBucket = (): AttentionBucketStats => ({
+  pending: 0,
+  answered: 0,
+  humanAnswered: 0,
+  autoAnswered: 0,
+  medianWaitMs: null,
+  avgWaitMs: null,
+  shadowScored: 0,
+  shadowMatched: 0,
+  shadowAccuracy: null,
+})
+
+const median = (nums: number[]): number | null => {
+  if (!nums.length) return null
+  const s = [...nums].sort((a, b) => a - b)
+  const mid = Math.floor(s.length / 2)
+  return s.length % 2 ? s[mid]! : Math.round((s[mid - 1]! + s[mid]!) / 2)
+}
+
+/** Per-attention-kind volume, wait time, auto-answer rate, and shadow accuracy over decisions. */
+export const attentionSummary = (items: readonly Approval[], sinceMs = 0): AttentionSummary => {
+  const byKind: Record<AttentionKind, AttentionBucketStats> = {
+    ops: emptyBucket(),
+    taste: emptyBucket(),
+    accountability: emptyBucket(),
+  }
+  const waits: Record<AttentionKind, number[]> = { ops: [], taste: [], accountability: [] }
+  let totalPending = 0
+  for (const a of items) {
+    if (sinceMs > 0 && a.createdAt < sinceMs) continue
+    const k = a.attentionKind ?? classifyAttentionKind(a)
+    const b = byKind[k]
+    if (a.status === "pending") {
+      b.pending++
+      totalPending++
+    } else {
+      b.answered++
+      if (a.answeredBy) b.autoAnswered++
+      else b.humanAnswered++
+      if (a.answeredAt !== null && a.answeredAt >= a.createdAt) waits[k].push(a.answeredAt - a.createdAt)
+      if (a.shadow?.pick) {
+        b.shadowScored++
+        if (a.shadow.pick === a.answer) b.shadowMatched++
+      }
+    }
+  }
+  for (const k of ["ops", "taste", "accountability"] as const) {
+    const b = byKind[k]
+    const w = waits[k]
+    b.medianWaitMs = median(w)
+    b.avgWaitMs = w.length ? Math.round(w.reduce((s, x) => s + x, 0) / w.length) : null
+    b.shadowAccuracy = b.shadowScored ? Number((b.shadowMatched / b.shadowScored).toFixed(4)) : null
+  }
+  return { totalPending, byKind }
+}
+
+// ---------- Recurring blocker store & R33 ----------
+
+export type BlockerCluster = {
+  key: string
+  kind: AttentionKind
+  count: number
+  threadCount: number
+  threads: string[]
+  repos: string[]
+  latestAt: number
+  sample: string
+}
+
+type RawBlockerRow = {
+  id: number
+  at: number
+  thread_id: string
+  repo: string | null
+  kind: AttentionKind
+  key: string
+  sample: string
+}
+
+/** Persistent store of reported blockers across threads for R33 host-friction clustering. */
+export class BlockerStore {
+  private readonly db: Database
+  constructor(root: string) {
+    this.db = openCosDb(root, "blockers")
+  }
+  record(entry: {
+    threadId: string
+    repo?: string | null
+    kind: AttentionKind
+    key: string
+    sample: string
+    at?: number
+  }): void {
+    const k = entry.key.trim()
+    if (!k) return
+    this.db.run("INSERT INTO blockers (at, thread_id, repo, kind, key, sample) VALUES (?, ?, ?, ?, ?, ?)", [
+      entry.at ?? Date.now(),
+      entry.threadId,
+      entry.repo ?? null,
+      entry.kind,
+      k,
+      entry.sample.slice(0, 400),
+    ])
+  }
+  prune(days = 90): void {
+    this.db.run("DELETE FROM blockers WHERE at < ?", [Date.now() - days * 86_400_000])
+  }
+  clusters(opts?: { sinceMs?: number; kind?: AttentionKind; minCount?: number }): BlockerCluster[] {
+    const sinceMs = opts?.sinceMs ?? 0
+    const clauses: string[] = []
+    const params: (string | number)[] = []
+    if (sinceMs > 0) {
+      clauses.push("at >= ?")
+      params.push(sinceMs)
+    }
+    if (opts?.kind) {
+      clauses.push("kind = ?")
+      params.push(opts.kind)
+    }
+    const where = clauses.length ? ` WHERE ${clauses.join(" AND ")}` : ""
+    const rows = this.db.query(`SELECT * FROM blockers${where} ORDER BY at ASC`).all(...params) as RawBlockerRow[]
+
+    type Acc = {
+      key: string
+      kind: AttentionKind
+      count: number
+      threads: Set<string>
+      repos: Set<string>
+      latestAt: number
+      sample: string
+    }
+    const map = new Map<string, Acc>()
+    for (const r of rows) {
+      const mk = `${r.kind}:${r.key}`
+      let a = map.get(mk)
+      if (!a) {
+        a = {
+          key: r.key,
+          kind: r.kind,
+          count: 0,
+          threads: new Set(),
+          repos: new Set(),
+          latestAt: 0,
+          sample: r.sample,
+        }
+        map.set(mk, a)
+      }
+      a.count++
+      a.threads.add(r.thread_id)
+      if (r.repo) a.repos.add(r.repo)
+      if (r.at >= a.latestAt) {
+        a.latestAt = r.at
+        a.sample = r.sample
+      }
+    }
+    const minCount = opts?.minCount ?? 1
+    return [...map.values()]
+      .filter((a) => a.count >= minCount)
+      .map((a) => ({
+        key: a.key,
+        kind: a.kind,
+        count: a.count,
+        threadCount: a.threads.size,
+        threads: [...a.threads],
+        repos: [...a.repos],
+        latestAt: a.latestAt,
+        sample: a.sample,
+      }))
+      .sort((a, b) => b.count - a.count || b.threadCount - a.threadCount || b.latestAt - a.latestAt)
+  }
+}
+
+const blockerStores = new Map<string, BlockerStore>()
+export const blockersOf = (root: string): BlockerStore => {
+  let s = blockerStores.get(root)
+  if (!s) {
+    s = new BlockerStore(root)
+    blockerStores.set(root, s)
+  }
+  return s
+}
+
+/** R33: weekly digest of recurring hands-on ops blockers across conversations. */
+export const r33Tick = (opts: {
+  blockers: BlockerStore
+  state: CosState
+  ledger: Ledger
+  notify: (digest: string, clusters: BlockerCluster[]) => void
+  now?: number
+  force?: boolean
+  publish?: (e: LedgerEntry) => void
+}): { ran: boolean; clusters: number } => {
+  const now = opts.now ?? Date.now()
+  const st = opts.state.map<number>("r33")
+  const last = st.get("lastRun") ?? 0
+  if (!opts.force && last && now - last < R31_WEEK) return { ran: false, clusters: 0 }
+  st.set("lastRun", now)
+  const found = opts.blockers
+    .clusters({ sinceMs: now - 14 * 86_400_000, kind: "ops", minCount: 2 })
+    .filter((cluster) => cluster.threadCount >= 2)
+    .slice(0, 10)
+  if (found.length) {
+    const lines = found.map((c) =>
+      loadPrompt("cos/r33-blocker", {
+        key: c.key,
+        count: String(c.count),
+        threads: String(c.threadCount),
+        sample: c.sample,
+      }).trim(),
+    )
+    opts.notify(lines.join("\n"), found)
+  }
+  const entry = opts.ledger.add(
+    {
+      rule: "R33",
+      threadId: null,
+      action: "weekly ops blocker digest",
+      result: "done",
+      detail: found.length ? `${found.length} recurring ops cluster(s)` : "no recurring ops blockers",
+    },
+    now,
+  )
+  opts.publish?.(entry)
+  return { ran: true, clusters: found.length }
+}
+
+// ---------- R32: weekly INSTRUCTIONS.md distillation ----------
+
+/** Distill repeated human answers where Jev missed or had low coverage into candidate INSTRUCTIONS.md bullets. */
+export const distillInstructionRules = (
+  approvals: readonly Approval[],
+  existingInstructions: string,
+  coveredThreshold = 0.7,
+  minRepeats = 2,
+  maxRules = 3,
+  ignoredInstructions: readonly string[] = [],
+): string[] => {
+  const existing = new Set(
+    [...existingInstructions.split("\n"), ...ignoredInstructions]
+      .map((l) => l.trim().replace(/\s+/g, " ").toLowerCase())
+      .filter(Boolean),
+  )
+  type Group = {
+    topic: string
+    kind: AttentionKind
+    pattern: string
+    answer: string
+    count: number
+  }
+  const groups = new Map<string, Group>()
+  for (const a of approvals) {
+    if (a.status !== "answered" || a.answeredBy || a.humanOnly || a.answer === null) continue
+    // Focus on decisions Jev got wrong, had low coverage on, or could not score.
+    if (a.shadow && a.shadow.covered === undefined) continue
+    const missed = !a.shadow || a.shadow.pick !== a.answer || a.shadow.covered! < coveredThreshold
+    if (!missed) continue
+    const topic = a.topic ?? "other"
+    if (R1_EXCLUDED_TOPICS.has(topic)) continue
+    const pattern = blockerKey([], a.title)
+    if (!pattern) continue
+    const kind = a.attentionKind ?? classifyAttentionKind(a)
+    const key = `${topic}|${kind}|${pattern}|${a.answer.trim().toLowerCase()}`
+    const g = groups.get(key)
+    if (g) g.count++
+    else groups.set(key, { topic, kind, pattern, answer: a.answer.trim(), count: 1 })
+  }
+  const rules: string[] = []
+  for (const g of [...groups.values()].sort((a, b) => b.count - a.count || a.pattern.localeCompare(b.pattern))) {
+    if (g.count < minRepeats) continue
+    const line = loadPrompt("cos/r32-rule", {
+      topic: g.topic,
+      kind: g.kind,
+      pattern: g.pattern,
+      answer: g.answer,
+      count: String(g.count),
+    }).trim()
+    const norm = line.replace(/\s+/g, " ").toLowerCase()
+    if (existing.has(norm)) continue
+    existing.add(norm)
+    rules.push(line)
+    if (rules.length >= maxRules) break
+  }
+  return rules
+}
+
+/** R32: weekly, distill repeated human answers and shadow misses into an INSTRUCTIONS.md proposal. */
+export const r32Tick = async (opts: {
+  approvals: readonly Approval[]
+  state: CosState
+  ledger: Ledger
+  propose: (additions: string[], reason: string) => Promise<void> | void
+  instructions?: string
+  ignoredInstructions?: readonly string[]
+  coveredThreshold?: number
+  now?: number
+  force?: boolean
+  publish?: (e: LedgerEntry) => void
+}): Promise<{ ran: boolean; rules: number }> => {
+  const now = opts.now ?? Date.now()
+  const st = opts.state.map<number>("r32")
+  const last = st.get("lastRun") ?? 0
+  if (!opts.force && last && now - last < R31_WEEK) return { ran: false, rules: 0 }
+  st.set("lastRun", now)
+  const additions = distillInstructionRules(
+    opts.approvals,
+    opts.instructions ?? readInstructions(),
+    opts.coveredThreshold ?? factoryConfig().cos.auto_answer_covered,
+    2,
+    3,
+    opts.ignoredInstructions,
+  )
+  if (additions.length) {
+    await opts.propose(
+      additions,
+      `Distilled ${additions.length} repeated human preference${additions.length === 1 ? "" : "s"} where Jev missed or had low coverage (rule R32).`,
+    )
+  }
+  const entry = opts.ledger.add(
+    {
+      rule: "R32",
+      threadId: null,
+      action: "weekly instructions distillation",
+      result: "done",
+      detail: additions.length ? `proposed ${additions.length} rule(s)` : "no repeated misses",
+    },
+    now,
+  )
+  opts.publish?.(entry)
+  return { ran: true, rules: additions.length }
+}
+
+// ---------- R34: weekly low-yield gate/lens retirement ----------
+
+const R34_COOLDOWN_MS = 30 * 86_400_000
+
+/** R34: weekly, propose tuning or retiring SDLC gates and lenses below the yield floor. */
+export const r34Tick = (opts: {
+  yieldStore: YieldStore
+  config: FactoryConfig
+  state: CosState
+  ledger: Ledger
+  proposeConfig: (key: string, value: number | boolean, reason: string, row: YieldRow) => void
+  notify?: (advisories: YieldAdvisory[]) => void
+  now?: number
+  force?: boolean
+  publish?: (e: LedgerEntry) => void
+}): { ran: boolean; proposed: number } => {
+  const now = opts.now ?? Date.now()
+  const st = opts.state.map<number>("r34")
+  const last = st.get("lastRun") ?? 0
+  if (!opts.force && last && now - last < R31_WEEK) return { ran: false, proposed: 0 }
+  st.set("lastRun", now)
+  const candidates = opts.yieldStore.lowYieldCandidates(
+    opts.config.cos.yield_min_runs,
+    opts.config.cos.yield_retire_rate,
+  )
+  let proposed = 0
+  const advisories: YieldAdvisory[] = []
+  for (const row of candidates) {
+    const stateKey = `proposed:${row.kind}:${row.name}`
+    const prev = st.get(stateKey) ?? 0
+    if (!opts.force && prev && now - prev < R34_COOLDOWN_MS) continue
+    const change = retirementConfigChange(row, opts.config)
+    const pct = `${(row.catchRate * 100).toFixed(1)}%`
+    const reason = `${row.kind} "${row.name}" caught issues in ${row.catches}/${row.completedRuns} completed selected runs (${pct}, <= ${(opts.config.cos.yield_retire_rate * 100).toFixed(1)}% floor); ${row.failedRuns} selected run(s) failed and are excluded from catch rate; total cost $${row.totalCostUsd.toFixed(2)} (rule R34).`
+    st.set(stateKey, now)
+    if (change) {
+      opts.proposeConfig(change.key, change.value, reason, row)
+      proposed++
+    } else {
+      advisories.push({ row, reason: yieldAdvisoryReason(row) })
+    }
+  }
+  if (advisories.length) opts.notify?.(advisories)
+  const entry = opts.ledger.add(
+    {
+      rule: "R34",
+      threadId: null,
+      action: "weekly gate yield check",
+      result: "done",
+      detail:
+        proposed || advisories.length ? `proposed ${proposed}, advisory ${advisories.length}` : "all gates above floor",
+    },
+    now,
+  )
+  opts.publish?.(entry)
+  return { ran: true, proposed }
+}
 
 // ---------- R28: model errors across workers ----------
 

@@ -21,9 +21,23 @@ import { homeAll, homeFor, homeFile, homeWarning, readHome } from "./home.ts"
 import { cardsPrompt, coordinatorPrompt, deskPrompt, globalPrompt, researchPrompt, subPrompt } from "./prompts.ts"
 import { loadPrompt } from "./prompt.ts"
 import { configStore, type Scalar } from "./config.ts"
-import { isProposal, settleProposal } from "./configChanges.ts"
 import {
+  APPLY,
+  REJECT,
+  describe as describeProposal,
+  ignoredInstructionProposalRules,
+  isProposal,
+  saveProposal,
+  settleProposal,
+  type Proposal,
+} from "./configChanges.ts"
+import { evaluateInstructions, type Evaluation as PromptEvaluation } from "./promptEval.ts"
+import { yieldOf } from "./yield.ts"
+import {
+  attentionBackpressure,
+  attentionSummary,
   blockerKey,
+  blockersOf,
   costAlert,
   settleDone,
   stallNudges,
@@ -36,6 +50,9 @@ import {
   type PrState,
   ledgerOf,
   r31Tick,
+  r32Tick,
+  r33Tick,
+  r34Tick,
   mainChecks,
   modelErrorWorkers,
   r14Blocker,
@@ -84,7 +101,7 @@ import type { Verdict } from "../../shared/goal.ts"
 import { DEFAULT_RUN_USD } from "../../shared/goal.ts"
 import type { Approval } from "./approvals.ts"
 import { lastEvaluation, verdictResults } from "./evaluate.ts"
-import { instructionsPath, predict, readInstructions, shadowStats } from "./shadow.ts"
+import { humanInstructionsBlock, instructionsPath, predict, readInstructions, shadowStats } from "./shadow.ts"
 import { findingTask, findReport } from "./reports.ts"
 import { CARD_TOOLS, cardOpenUi, reportFindings } from "./cards.ts"
 import { cardView } from "../../shared/cardviews.ts"
@@ -102,7 +119,7 @@ import { EVENT_KINDS, eventKind, type EventKind } from "./turnKind.ts"
 import { specView } from "./spec.ts"
 import { onTrack, steps } from "./steps.ts"
 import { findIssues, supervisorPrompt, type Issue } from "./supervisor.ts"
-import { answerPrompt, judgmentLesson } from "./approvals.ts"
+import { answerPrompt, classifyAttentionKind, judgmentLesson } from "./approvals.ts"
 import { loop, stopLoops } from "./loops.ts"
 import { sendWhenIdle } from "./delivery.ts"
 import { freshTurn, reportNudge, reportPrompt, shouldReport, type Report } from "./report.ts"
@@ -334,10 +351,10 @@ const homeBlock = (h: string) => (h ? `\n\n${h}` : "")
 
 /** System prompt of a CoS event session: the global prompt without the live-card and OpenUI Lang references. */
 const eventSystem = () =>
-  `${coordinatorPrompt()}\n\n${globalPrompt()}\n\n${deskPrompt()}${homeBlock(homeAll(readHome()))}\n\n${deskWhere}${instructions ? `\n\n<human-instructions>\n${instructions}\n</human-instructions>` : ""}`
+  `${coordinatorPrompt()}\n\n${globalPrompt()}\n\n${deskPrompt()}${homeBlock(homeAll(readHome()))}\n\n${deskWhere}${humanInstructionsBlock()}`
 
 const globalSystem = (extra: string) =>
-  `${coordinatorPrompt()}\n\n${cardsPrompt()}\n\n${globalPrompt()}${extra}${homeBlock(homeAll(readHome()))}\n\n${deskWhere}${instructions ? `\n\n<human-instructions>\n${instructions}\n</human-instructions>` : ""}\n\n# OpenUI Lang\n${openuiPrompt}`
+  `${coordinatorPrompt()}\n\n${cardsPrompt()}\n\n${globalPrompt()}${extra}${homeBlock(homeAll(readHome()))}\n\n${deskWhere}${humanInstructionsBlock()}\n\n# OpenUI Lang\n${openuiPrompt}`
 
 /** Session id of the desk's main session; a renewal (below) moves it to a new one, kept across restarts. */
 const deskSessionFile = path.join(factory.root, DESK_ID, "session-id")
@@ -586,7 +603,7 @@ const coordinatorFor = (t: Thread | undefined): Promise<Worker> => {
         name: `${folder.name} · ${t.title}`.slice(0, 60),
         role: "coordinator",
         ...(t.parentThreadId ? { owner: genId(t.parentThreadId) } : {}),
-        system: `${coordinatorPrompt()}\n\n${cardsPrompt()}\n\n${subPrompt(folder.name, folder.path, t.worktree, t.branch!, t.prBase, readLessons(factory.root, folder.id))}${homeBlock(homeFor(readHome(), folder.name))}\n\n${researchPrompt()}\n\n# OpenUI Lang\n${openuiPrompt}`,
+        system: `${coordinatorPrompt()}\n\n${cardsPrompt()}\n\n${subPrompt(folder.name, folder.path, t.worktree, t.branch!, t.prBase, readLessons(factory.root, folder.id))}${homeBlock(homeFor(readHome(), folder.name))}${humanInstructionsBlock()}\n\n${researchPrompt()}\n\n# OpenUI Lang\n${openuiPrompt}`,
         tools: coordinatorTools(factory, subScope(t)),
         permissions: factory.subPermissions,
         workdir: t.worktree,
@@ -1309,18 +1326,34 @@ const r14Grant = (a: Approval): boolean => {
 
 /** Shadow mode: Jev predicts each new decision's answer from INSTRUCTIONS.md (re-read each time, so edits apply at once). */
 factory.feed.subscribe((ev) => {
+  if (ev.type === "factory.approval_answered") {
+    holdSweep()
+    return
+  }
   if (ev.type !== "factory.approval_requested") return
   const requested = Option.flatMap(decodeId(ev.data), ({ id }) => Option.fromNullishOr(factory.approvals.get(id)))
   if (Option.isNone(requested)) return
   const { id } = requested.value
+  if (requested.value.attentionKind === "ops") {
+    const t = requested.value.threadId ? threads.get(requested.value.threadId) : undefined
+    blockersOf(factory.root).record({
+      threadId: requested.value.threadId ?? DESK_ID,
+      repo: t ? (threads.folder(t.folderId)?.name ?? null) : null,
+      kind: "ops",
+      key: blockerKey([], requested.value.title),
+      sample: requested.value.title,
+    })
+  }
+  holdSweep()
   if (r14Grant(requested.value)) return
   predict(requested.value, readInstructions())
     .catch((e) => (console.error(`shadow prediction failed: ${e}`), null))
     .then((shadow) => {
       const a = factory.approvals.setShadow(id, shadow)
       if (a) factory.publish("coordinator", "factory.approval_shadowed", null, now(), a)
-      // R1: Jev at or above the threshold answers for the human.
+      // R1: Jev at or above the confidence and coverage thresholds answers for the human.
       const threshold = factoryConfig().cos.auto_answer_confidence
+      const coveredThreshold = factoryConfig().cos.auto_answer_covered
       const pick =
         a && ruleOn("r1")
           ? r1Pick(
@@ -1329,9 +1362,16 @@ factory.feed.subscribe((ev) => {
               isProposal(factory.root, a.id),
               // An event decision that R27 relays to its conversation never comes back to the CoS, so R1 may answer it.
               ledgerOf(factory.root).eventDecision(a.id) !== null && !(a.reportThreadId && ruleOn("r27")),
+              coveredThreshold,
             )
           : null
-      if (a && pick) ruleAnswer(a.id, pick, "R1", `Jev confidence ${a.shadow!.confidence.toFixed(2)} >= ${threshold}`)
+      if (a && pick)
+        ruleAnswer(
+          a.id,
+          pick,
+          "R1",
+          `Jev confidence ${a.shadow!.confidence.toFixed(2)} >= ${threshold}, coverage ${a.shadow!.covered?.toFixed(2) ?? "unknown"} >= ${coveredThreshold}`,
+        )
     })
 })
 
@@ -1721,10 +1761,17 @@ const cosOnReport = async (threadId: string, r: Report): Promise<boolean> => {
     return r.status === "done"
   }
   const key = blockerKey(r.gaps, r.summary)
+  const t = threads.get(threadId)
+  blockersOf(factory.root).record({
+    threadId,
+    repo: t ? (threads.folder(t.folderId)?.name ?? null) : null,
+    kind: classifyAttentionKind({ title: key, summary: r.summary, options: [], topic: "other" }),
+    key,
+    sample: r.gaps[0] ?? r.summary,
+  })
   const repeat = lastBlocker.get(threadId) === key
   lastBlocker.set(threadId, key)
   if (!repeat || !ruleOn("r24")) return false
-  const t = threads.get(threadId)
   // Every agent under the conversation, also workers its workers and gates started.
   for (const id of descendants(subId(threadId))) await factory.stop(id).catch(() => {})
   const item = factory.approvals.open({
@@ -1891,8 +1938,93 @@ loop(
     }),
   "5 minutes",
 )
-// The ledger keeps 90 days.
-loop("cos-ledger-prune", "1 day", () => ledgerOf(factory.root).prune(), "1 minute")
+const openProposalCard = (p: Proposal, evaluation?: PromptEvaluation, context = "Chief of Staff") => {
+  const { title, summary } = describeProposal(p, evaluation)
+  const item = factory.approvals.open({
+    threadId: deskThread().id,
+    title,
+    summary,
+    options: [APPLY, REJECT],
+    optionDetails: ["Apply this change now", "Keep current settings"],
+    context,
+    topic: "other",
+    attentionKind: "accountability",
+    humanOnly: true,
+  })
+  saveProposal(factory.root, item.id, p)
+  factory.publish("coordinator", "factory.approval_requested", null, now(), item)
+}
+
+loop(
+  "cos-r32",
+  "1 hour",
+  async () => {
+    if (!ruleOn("r32")) return
+    await r32Tick({
+      approvals: factory.approvals.list(),
+      state: cosState,
+      ledger: ledgerOf(factory.root),
+      ignoredInstructions: ignoredInstructionProposalRules(factory.root),
+      propose: async (additions, reason) => {
+        const current = readInstructions()
+        const proposed = `${current.trimEnd()}\n${additions.join("\n")}\n`
+        const evaluation = await evaluateInstructions(factory.approvals.list(), current, proposed)
+        openProposalCard({ kind: "instructions", additions, reason }, evaluation, "Chief of Staff · R32")
+      },
+      publish: (entry) => factory.publish("coordinator", "factory.cos_action", null, now(), entry),
+    })
+  },
+  "6 minutes",
+)
+loop(
+  "cos-r33",
+  "1 hour",
+  () => {
+    if (!ruleOn("r33")) return
+    r33Tick({
+      blockers: blockersOf(factory.root),
+      state: cosState,
+      ledger: ledgerOf(factory.root),
+      notify: (digest, clusters) =>
+        cosNote(
+          `[Chief of Staff · rule R33] Weekly host/ops friction digest (${clusters.length} recurring cluster${clusters.length === 1 ? "" : "s"} in the last 14 days):\n${digest}`,
+        ),
+      publish: (entry) => factory.publish("coordinator", "factory.cos_action", null, now(), entry),
+    })
+  },
+  "7 minutes",
+)
+loop(
+  "cos-r34",
+  "1 hour",
+  () => {
+    if (!ruleOn("r34")) return
+    r34Tick({
+      yieldStore: yieldOf(factory.root),
+      config: factoryConfig(),
+      state: cosState,
+      ledger: ledgerOf(factory.root),
+      proposeConfig: (key, value, reason) =>
+        openProposalCard({ kind: "config", key, value, reason }, undefined, "Chief of Staff · R34"),
+      notify: (advisories) =>
+        cosNote(
+          `[Chief of Staff · rule R34] Low-yield gates/lenses below catch-rate floor:\n${advisories.map(({ row, reason }) => `- ${row.kind} ${row.name}: ${row.catches}/${row.completedRuns} completed selected runs; ${row.failedRuns} failed; ${(row.catchRate * 100).toFixed(1)}%; $${row.totalCostUsd.toFixed(2)}. ${reason}`).join("\n")}`,
+        ),
+      publish: (entry) => factory.publish("coordinator", "factory.cos_action", null, now(), entry),
+    })
+  },
+  "8 minutes",
+)
+// The ledger and blocker history keep 90 days.
+loop(
+  "cos-ledger-prune",
+  "1 day",
+  () => {
+    ledgerOf(factory.root).prune()
+    blockersOf(factory.root).prune()
+  },
+  "1 minute",
+)
 
 /** R28, R29: hold new workers and conversations on model errors across workers, or at the daily spend limit. */
 const modelErrors: { worker: string; at: number }[] = []
@@ -1914,16 +2046,24 @@ const holdSweep = () => {
   while (modelErrors.length && Date.now() - modelErrors[0]!.at > windowMs) modelErrors.shift()
   const failing = ruleOn("r28") ? modelErrorWorkers(modelErrors, Date.now(), windowMs) : []
   const spent = ruleOn("r29") ? spendToday() : 0
+  const attention = ruleOn("r30")
+    ? attentionBackpressure(factory.approvals.pending().length, c.max_pending_human_decisions)
+    : null
   const hold =
     failing.length >= c.model_error_workers
       ? `Rule R28: ${failing.length} workers got auth or rate-limit errors in ${c.model_error_window_minutes} min; no new workers until it clears.`
       : spent >= c.daily_usd_limit
         ? `Rule R29: factory spend today is $${spent.toFixed(2)}, at the $${c.daily_usd_limit} daily limit; no new workers or conversations today.`
-        : null
+        : attention
   if (hold === factory.spawnHold) return
   const was = factory.spawnHold
   factory.spawnHold = hold
-  const rule = hold?.startsWith("Rule R28") || was?.startsWith("Rule R28") ? "R28" : "R29"
+  const rule =
+    hold?.startsWith("Rule R28") || was?.startsWith("Rule R28")
+      ? "R28"
+      : hold?.startsWith("Rule R29") || was?.startsWith("Rule R29")
+        ? "R29"
+        : "R30"
   cosLog(rule, null, hold ? "hold new work" : "release hold", "done", hold ?? "cleared")
   if (hold) cosNote(`[Chief of Staff · rule ${rule}] ${hold}`)
 }
@@ -2528,6 +2668,46 @@ const routes: [string, RegExp, Handler][] = [
     "GET",
     /^\/api\/cos\/ledger$/,
     (_req, url) => json(ledgerOf(factory.root).list(200, url.searchParams.get("thread") ?? undefined)),
+  ],
+  [
+    "GET",
+    /^\/api\/cos\/attention$/,
+    (_req, url) => {
+      const days = Number(url.searchParams.get("days") ?? "0")
+      const since = Number.isFinite(days) && days > 0 ? Date.now() - days * 86_400_000 : 0
+      return json({
+        ...attentionSummary(factory.approvals.list(), since),
+        hold: factory.spawnHold,
+        maxPending: factoryConfig().cos.max_pending_human_decisions,
+      })
+    },
+  ],
+  [
+    "GET",
+    /^\/api\/cos\/blockers$/,
+    (_req, url) => {
+      const days = Number(url.searchParams.get("days") ?? "14")
+      const sinceMs = Number.isFinite(days) && days > 0 ? Date.now() - days * 86_400_000 : 0
+      const rawKind = url.searchParams.get("kind")
+      const kind = rawKind === "ops" || rawKind === "taste" || rawKind === "accountability" ? rawKind : undefined
+      const minCount = Math.max(1, Number(url.searchParams.get("min") ?? "1") || 1)
+      return json(blockersOf(factory.root).clusters({ sinceMs, ...(kind ? { kind } : {}), minCount }))
+    },
+  ],
+  [
+    "GET",
+    /^\/api\/cos\/yield$/,
+    (_req, url) => {
+      const days = Number(url.searchParams.get("days") ?? "0")
+      const sinceMs = Number.isFinite(days) && days > 0 ? Date.now() - days * 86_400_000 : 0
+      const c = factoryConfig().cos
+      const store = yieldOf(factory.root)
+      return json({
+        methodology: "Catch rate is measured among completed selected runs; unselected runs are not measured.",
+        summary: store.summary(sinceMs),
+        candidates: store.lowYieldCandidates(c.yield_min_runs, c.yield_retire_rate, sinceMs),
+      })
+    },
   ],
   ["GET", /^\/api\/folders$/, () => json(threads.folders())],
   [

@@ -131,10 +131,14 @@ export const FactoryConfigSchema = Schema.Struct({
     calibration_min_agreement: Probability,
     worker_usd: Schema.StructWithRest(Schema.Struct({ default: Usd }), [Schema.Record(Schema.String, Usd)]),
   }),
-  /** Chief of Staff rules (src/cos.ts, ADR 0008): each rule on or off, and R1's Jev threshold. */
+  /** Chief of Staff rules (src/cos.ts, ADR 0008): each rule on or off, and R1/R30/R34 thresholds. */
   cos: Schema.Struct({
     auto_answer_confidence: Probability,
+    auto_answer_covered: Probability,
+    max_pending_human_decisions: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
     daily_usd_limit: Schema.Number.check(Schema.isGreaterThan(0)),
+    yield_min_runs: Count,
+    yield_retire_rate: Probability,
     idle_report_minutes: Count,
     main_ci_poll_seconds: Count,
     model_error_workers: Count,
@@ -159,7 +163,11 @@ export const FactoryConfigSchema = Schema.Struct({
       r27: Schema.Boolean,
       r28: Schema.Boolean,
       r29: Schema.Boolean,
+      r30: Schema.Boolean,
       r31: Schema.Boolean,
+      r32: Schema.Boolean,
+      r33: Schema.Boolean,
+      r34: Schema.Boolean,
     }),
   }),
   /** Gate workers (gateWorker.ts): when one counts as stuck, how often it is replaced, and the backstop wait. */

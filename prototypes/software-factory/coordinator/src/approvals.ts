@@ -5,8 +5,10 @@ import { Database } from "bun:sqlite"
 import { existsSync, readFileSync, renameSync } from "node:fs"
 import path from "node:path"
 import { Exit } from "effect"
-import { decodeDecision } from "../../shared/approvals.ts"
+import { ATTENTION_KINDS, decodeDecision, type AttentionKind } from "../../shared/approvals.ts"
 import type { Shadow } from "./shadow.ts"
+
+export { ATTENTION_KINDS, type AttentionKind }
 
 export type Approval = {
   id: string
@@ -35,10 +37,35 @@ export type Approval = {
   reportThreadId?: string
   /** What is decided; goal runs answer by topic. */
   topic?: "plan" | "findings" | "ship" | "other" | "budget" | "goal"
+  /** Bottleneck category: hands-on ops setup, subjective taste choice, or irreversible accountability sign-off. */
+  attentionKind?: AttentionKind
   /** Only the human answers it: no rule (Chief of Staff R1) may. */
   humanOnly?: boolean
   /** Shadow mode: what Jev predicted the human would answer. */
   shadow?: Shadow | null
+}
+
+const ACCOUNTABILITY_TEXT =
+  /\b(ship|merge|push|delete|remove|drop|force|reset|release|deploy|publish|budget|cost|spend|billing|config|prompt|instructions\.md|goal|promote|secret)\b/i
+const OPS_TEXT =
+  /\b(auth|login|oauth|token|credential|ssh|gpg|vpn|proxy|port|daemon|service|docker|container|kube|install|upgrade|brew|path|env|permission|chmod|disk|quota|rate[\s-]?limit|health|restart|stuck|blocked|host|cert|tls|firewall|tailscale|gh auth|az login|missing tool|credential|env var)\b/i
+
+/**
+ * Deterministic human-attention bucket for a decision:
+ * - accountability: irreversible or authority-bearing approvals (ship, merge, delete, budget, config, goal, humanOnly)
+ * - ops: hands-on host, auth, credential, tooling, or environment setup
+ * - taste: subjective product, design, architecture, plan, or findings choices
+ */
+export const classifyAttentionKind = (
+  a: Pick<Approval, "title" | "summary" | "options" | "topic" | "humanOnly">,
+): AttentionKind => {
+  if (a.topic === "ship" || a.topic === "budget" || a.topic === "goal" || a.humanOnly) return "accountability"
+  const optionsText = a.options.join(" ")
+  if (ACCOUNTABILITY_TEXT.test(optionsText)) return "accountability"
+  if (OPS_TEXT.test(a.title)) return "ops"
+  if (ACCOUNTABILITY_TEXT.test(a.title)) return "accountability"
+  if (OPS_TEXT.test(a.summary.slice(0, 600))) return "ops"
+  return "taste"
 }
 
 /**
@@ -79,7 +106,9 @@ export class Approvals {
       "CREATE TABLE IF NOT EXISTS ship_grants (id TEXT PRIMARY KEY, scope_id TEXT NOT NULL, branch TEXT NOT NULL, pushes INTEGER NOT NULL DEFAULT 0)",
     )
     this.importJson(path.join(root, "approvals.json"))
-    const rows = this.db.query("SELECT data FROM approvals ORDER BY created_at, rowid").all() as { data: string }[]
+    const rows = this.db.query("SELECT data FROM approvals ORDER BY created_at, rowid").all() as {
+      data: string
+    }[]
     this.items = decodeStored(rows.map((r) => JSON.parse(r.data)))
   }
 
@@ -159,7 +188,17 @@ export class Approvals {
   open(
     a: Pick<Approval, "threadId" | "title" | "summary" | "options"> &
       Partial<
-        Pick<Approval, "kind" | "allowText" | "context" | "optionDetails" | "reportThreadId" | "topic" | "humanOnly">
+        Pick<
+          Approval,
+          | "kind"
+          | "allowText"
+          | "context"
+          | "optionDetails"
+          | "reportThreadId"
+          | "topic"
+          | "humanOnly"
+          | "attentionKind"
+        >
       >,
   ): Approval {
     const kind = a.kind ?? "approval"
@@ -170,6 +209,7 @@ export class Approvals {
       allowText: kind === "question" || (a.allowText ?? false),
       context: a.context ?? "coordinator",
       ...a,
+      attentionKind: a.attentionKind ?? classifyAttentionKind(a),
       optionDetails: a.optionDetails ?? [],
       id: crypto.randomUUID().slice(0, 8),
       status: "pending",
@@ -189,6 +229,10 @@ export class Approvals {
     const a = this.get(id)
     if (a) {
       a.shadow = shadow
+      // Refine heuristic kind with Jev only when the decision is not locked to accountability by topic/humanOnly.
+      if (shadow?.attentionKind && a.topic !== "ship" && a.topic !== "budget" && a.topic !== "goal" && !a.humanOnly) {
+        a.attentionKind = shadow.attentionKind
+      }
       this.save(a)
     }
     return a
