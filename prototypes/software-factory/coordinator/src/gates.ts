@@ -9,6 +9,7 @@ import { loadPrompt, snapshotPrompts, withPinned } from "./prompt.ts"
 import {
   artifact,
   askGates,
+  askTopology,
   classify,
   criteriaMarkdown,
   decide,
@@ -59,7 +60,10 @@ const publish = (f: Factory, s: Sdlc) => {
 const setGate = (f: Factory, scopeId: string, id: GateId, status: GateStatus, detail?: string) => {
   const s = f.sdlc.get(scopeId)
   if (!s) return
-  publish(f, { ...s, gates: s.gates.map((g) => (g.id === id ? { ...g, status, ...(detail ? { detail } : {}) } : g)) })
+  publish(f, {
+    ...s,
+    gates: s.gates.map((g) => (g.id === id ? { ...g, status, ...(detail ? { detail } : {}) } : g)),
+  })
 }
 
 /**
@@ -85,11 +89,25 @@ export const planSdlc = async (
   const pinned = { ...prev, configId, promptsId }
   return inRun(f, pinned, async () => {
     const c = pinnedConfig(f.root, configId)
-    const { probabilities, error } = await askGates("plan", { request, plan, criteria }, c)
-    const s: Sdlc = withGates(
-      { ...pinned, request, criteria, checks: repoChecks(workdir) },
-      decide("plan", probabilities, null, error, c),
-    )
+    const [{ probabilities, error }, topology] = await Promise.all([
+      askGates("plan", { request, plan, criteria }, c),
+      askTopology({ request, plan, criteria }, c),
+    ])
+    const rawPlanGates = decide("plan", probabilities, null, error, c)
+    const planGates =
+      topology.kind === "flat"
+        ? rawPlanGates.map((g) =>
+            g.id === "design"
+              ? {
+                  ...g,
+                  chosen: false,
+                  status: "skipped" as const,
+                  reason: `topology flat: skip design note`,
+                }
+              : g,
+          )
+        : rawPlanGates
+    const s: Sdlc = withGates({ ...pinned, request, criteria, checks: repoChecks(workdir), topology }, planGates)
     const same = JSON.stringify(s.contractState?.criteria) === JSON.stringify(criteria)
     // Changed criteria drop the old contract and its file: a check is matched by AC number and would test the wrong thing.
     const fresh: Sdlc = same ? s : { ...s, contract: undefined, contractState: undefined }
@@ -99,8 +117,18 @@ export const planSdlc = async (
     if (!c.evaluate.enabled || rounds >= c.evaluate.contract_rounds || fresh.contractState?.status === "running")
       return fresh
     const round = rounds + 1
-    const state = { criteria, round, open: [], locked: [], final: round >= c.evaluate.contract_rounds }
-    const started: Sdlc = { ...fresh, contractRounds: round, contractState: { ...state, status: "running" } }
+    const state = {
+      criteria,
+      round,
+      open: [],
+      locked: [],
+      final: round >= c.evaluate.contract_rounds,
+    }
+    const started: Sdlc = {
+      ...fresh,
+      contractRounds: round,
+      contractState: { ...state, status: "running" },
+    }
     publish(f, started)
     // Settles into the newest state only while it is still for these criteria; a later sdlc_plan wins.
     const settle = (patch: Partial<Sdlc>) => {
@@ -111,15 +139,27 @@ export const planSdlc = async (
     const job = contract(f, scope, { request, plan, criteria, c }).then(
       (items) => {
         if (!items)
-          return settle({ contractState: { ...state, status: "failed", error: "the evaluator gave no contract" } })
+          return settle({
+            contractState: { ...state, status: "failed", error: "the evaluator gave no contract" },
+          })
         writeFileSync(artifact(workdir, "contract.md"), contractMarkdown(criteria, items))
         settle({
           contract: items,
-          contractState: { ...state, status: "done", ...contractProblems(items, lockedCount(request)) },
+          contractState: {
+            ...state,
+            status: "done",
+            ...contractProblems(items, lockedCount(request)),
+          },
         })
       },
       (e) =>
-        settle({ contractState: { ...state, status: "failed", error: e instanceof Error ? e.message : String(e) } }),
+        settle({
+          contractState: {
+            ...state,
+            status: "failed",
+            error: e instanceof Error ? e.message : String(e),
+          },
+        }),
     )
     return { ...started, job }
   })
@@ -265,13 +305,19 @@ const afterImplementIn = async (
     .join("\n")
     .slice(0, 4000)
   const first = s0.firstLines === null
-  const gates = first
+  const rawGates = first
     ? decide(
         "diff",
         (
           await askGates(
             "diff",
-            { request: s0.request, criteria: s0.criteria, tier: risk.tier, reasons: risk.reasons, diff: diffStat },
+            {
+              request: s0.request,
+              criteria: s0.criteria,
+              tier: risk.tier,
+              reasons: risk.reasons,
+              diff: diffStat,
+            },
             c,
           )
         ).probabilities,
@@ -286,6 +332,28 @@ const afterImplementIn = async (
             ? { ...g, chosen: true, status: "pending" as const, reason: floorReason(g.id, risk)! }
             : g,
         )
+  // Flat fast loop skips non-floor code review, but a T2 diff always escalates out of flat to coupled + floor review.
+  const escalatedTopology =
+    s0.topology?.kind === "flat" && risk.tier === "T2"
+      ? {
+          ...s0.topology,
+          kind: "coupled" as const,
+          reason: `escalated from flat: diff reached tier T2`,
+        }
+      : s0.topology
+  const gates =
+    first && s0.topology?.kind === "flat" && risk.tier !== "T2"
+      ? rawGates.map((g) =>
+          g.id === "codeReview" && !floorReason(g.id, risk)
+            ? {
+                ...g,
+                chosen: false,
+                status: "skipped" as const,
+                reason: `topology flat (tier ${risk.tier}): skip multi-lens review`,
+              }
+            : g,
+        )
+      : rawGates
   let scopeWarning = s0.scopeWarning
   if (!first && s0.firstLines !== null && risk.lines > 2 * s0.firstLines && risk.lines > 200) {
     const p = await growthNeeded({
@@ -302,7 +370,16 @@ const afterImplementIn = async (
   }
   publish(
     f,
-    withGates({ ...f.sdlc.get(scope.id)!, risk, firstLines: s0.firstLines ?? risk.lines, scopeWarning }, gates),
+    withGates(
+      {
+        ...f.sdlc.get(scope.id)!,
+        risk,
+        firstLines: s0.firstLines ?? risk.lines,
+        scopeWarning,
+        ...(escalatedTopology ? { topology: escalatedTopology } : {}),
+      },
+      gates,
+    ),
   )
   const auth = implementer?.auth ?? scopeAuth ?? f.defaultAuth
   const jobs: Promise<unknown>[] = []
@@ -383,7 +460,10 @@ const afterImplementIn = async (
         ...(rereview ? { lenses: [lenses(c)[0]!.id] } : {}),
         onFindings: (kept, dropped) => {
           const s = f.sdlc.get(scope.id)!
-          publish(f, { ...s, findings: { kept: s.findings.kept + kept, dropped: s.findings.dropped + dropped } })
+          publish(f, {
+            ...s,
+            findings: { kept: s.findings.kept + kept, dropped: s.findings.dropped + dropped },
+          })
         },
       }).then((r) => {
         // Review fixes are part of the review: the next re-review starts after them.

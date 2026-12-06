@@ -19,7 +19,7 @@ import {
   userPromptsDir,
   withPinned,
 } from "../src/prompt.ts"
-import { evaluatePrompt, recordCase } from "../src/promptEval.ts"
+import { describeEvaluation, evaluatePrompt, pairedGainStats, recordCase, splitCases } from "../src/promptEval.ts"
 
 let root = ""
 beforeEach(() => {
@@ -122,14 +122,23 @@ test("replay: shadow-pick agreement with the human's answers; other prompts coun
       "old",
       "NEW",
     )
-    expect(shadow).toEqual({ kind: "agreement", cases: 3, current: 1, proposed: 2 })
+    expect(shadow).toMatchObject({
+      kind: "agreement",
+      cases: 3,
+      current: 1,
+      proposed: 2,
+      holdout: { cases: 3, significant: false },
+    })
+    if (shadow.kind === "agreement") expect(shadow.counterfactuals.total).toBeGreaterThan(0)
     recordCase({ prompt: "jev/growth", vars: {}, state: "{}", answer: 0.1 }, root)
     recordCase({ prompt: "jev/growth", vars: {}, state: "{}", answer: 0.1 }, root)
-    expect(await evaluatePrompt(root, [], "jev/growth", "old", "NEW")).toEqual({
+    const growth = await evaluatePrompt(root, [], "jev/growth", "old", "NEW")
+    expect(growth).toMatchObject({
       kind: "stability",
       cases: 2,
       changed: 2,
     })
+    if (growth.kind === "stability") expect(growth.counterfactuals.total).toBeGreaterThan(0)
     expect((await evaluatePrompt(root, [], "desk", "a", "b")).kind).toBe("skipped")
   } finally {
     fetchMock.mockRestore()
@@ -161,4 +170,27 @@ test("coordinator models have one home: an old settings.json value moves to a co
   await f.updateSettings({ subAgent: { model: "claude-x" } })
   expect(store.current.models.sub_coordinator).toBe("claude-x")
   expect(JSON.parse(readFileSync(path.join(state, "settings.json"), "utf8")).subAgent.model).toBeUndefined()
+})
+
+test("promptEval: temporal holdout split, paired SE significance, and winner's-curse warnings", () => {
+  const { train, holdout } = splitCases([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 0.4)
+  expect(train).toEqual([1, 2, 3, 4, 5, 6])
+  expect(holdout).toEqual([7, 8, 9, 10])
+
+  const noisy = pairedGainStats([true, false, false, true], [false, true, true, true], 1.0)
+  expect(noisy.significant).toBe(false)
+
+  const clear = pairedGainStats([false, false, false, false], [true, true, true, true], 1.0)
+  expect(clear.significant).toBe(true)
+
+  const warning = describeEvaluation({
+    kind: "agreement",
+    cases: 10,
+    current: 6,
+    proposed: 7,
+    holdout: noisy,
+    counterfactuals: { total: 4, currentFailed: 1, proposedFailed: 3 },
+  })
+  expect(warning).toContain("winner's curse risk")
+  expect(warning).toContain("More counterfactual failures")
 })

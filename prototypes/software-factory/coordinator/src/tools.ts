@@ -37,7 +37,15 @@ import {
   startEvaluation,
   startFinalSecurity,
 } from "./gates.ts"
-import { addLessons, artifact, prBody, screenshotsMarkdown, unprovenCriteria, waiveGate } from "./sdlc.ts"
+import {
+  artifact,
+  prBody,
+  recordLessonRunSuccess,
+  recordLessons,
+  screenshotsMarkdown,
+  unprovenCriteria,
+  waiveGate,
+} from "./sdlc.ts"
 import { fetchOrigin, upstreamState } from "./folders.ts"
 import { decideNext, selectableSteps, SkillPreflightError } from "./steps.ts"
 import { homeFor, readHome } from "./home.ts"
@@ -370,9 +378,15 @@ const sdlcPlanTool = (f: Factory, scope: Scope) =>
                 "The independent evaluator is agreeing a check per criterion in the background (.factory/contract.md). The plan approval waits for it; meanwhile you may spawn step=plan for a design note.",
             }
           : {}),
+        topology: s.topology ?? null,
         checks: s.checks,
         gates: s.gates,
         next: [
+          s.topology?.kind === "flat"
+            ? "Topology flat: use one direct implement worker and verify; design note skipped."
+            : s.topology?.kind === "decoupled"
+              ? "Topology decoupled: split independent subtasks across parallel implement workers on non-overlapping files, then verify."
+              : null,
           s.gates.find((g) => g.id === "design")?.chosen
             ? "Design gate on: spawn step=plan to write .factory/design.md (decision, alternatives, rollback) before implement."
             : null,
@@ -424,6 +438,7 @@ const sdlcStatusTool = (f: Factory, scope: Scope) =>
       }
       return json({
         tier: s?.risk ?? null,
+        topology: s?.topology ?? null,
         gates: s?.gates ?? [],
         criteria: s?.criteria ?? [],
         scopeWarning: s?.scopeWarning ?? null,
@@ -1126,8 +1141,16 @@ const reportUp = (f: Factory, scope: Scope, workdir: string) =>
       }
       turn.reported = true
       f.lastReports.set(scope.id, key)
-      if (scope.folderId && Array.isArray(a.lessons) && a.lessons.length)
-        addLessons(f.root, scope.folderId, a.lessons.map(String).slice(0, 3))
+      if (scope.folderId) {
+        const reportedLessons = Array.isArray(a.lessons) ? a.lessons.map(String).slice(0, 3) : []
+        if (reportedLessons.length)
+          recordLessons(f.root, scope.folderId, reportedLessons, {
+            source: "report_up",
+            verified: false,
+            runId: scope.threadId ?? scope.id,
+          })
+        if (r.status === "done") recordLessonRunSuccess(f.root, scope.folderId, reportedLessons)
+      }
       f.publish(scope.id, "factory.report_up", null, now(), {
         threadId: scope.threadId,
         report: r,

@@ -3,12 +3,13 @@
 // coordinator updates the goal state and decides, in code: done, wait for checks, ask the human, or the next loop.
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
-import type { ChecksState, GoalState, GoalLoop, Verdict } from "../../shared/goal.ts"
+import type { ChecksState, GoalArchiveEntry, GoalBacktrack, GoalLoop, GoalState, Verdict } from "../../shared/goal.ts"
+import { factoryConfig, type FactoryConfig } from "./config.ts"
 import { loadPrompt } from "./prompt.ts"
 
-export type { GoalState, GoalLoop }
+export type { GoalArchiveEntry, GoalBacktrack, GoalLoop, GoalState }
 
 /** Loops in a row with no progress before the goal pauses and asks the human. */
 export const NO_PROGRESS_LIMIT = 2
@@ -68,7 +69,12 @@ export class GoalStates {
   }
 }
 
-export const newGoalState = (goalId: string, threadId: string, parentGoalId?: string): GoalState => ({
+export const newGoalState = (
+  goalId: string,
+  threadId: string,
+  parentGoalId?: string,
+  baseCommit?: string,
+): GoalState => ({
   goalId,
   threadId,
   status: "running",
@@ -80,6 +86,7 @@ export const newGoalState = (goalId: string, threadId: string, parentGoalId?: st
   loops: [],
   noProgress: 0,
   ...(parentGoalId ? { parentGoalId } : {}),
+  ...(baseCommit ? { baseCommit } : {}),
   updatedAt: Date.now(),
 })
 
@@ -189,8 +196,70 @@ export type Decision =
   | { kind: "no-progress" }
   | { kind: "next-loop" }
 
+/**
+ * Select the best distinct prior commit to backtrack to from the goal's archive (highest acPassed, earliest on tie).
+ * Falls back to `baseCommit` when no archived loop improves on the current commit.
+ */
+export const bestArchiveTarget = (
+  archive: GoalArchiveEntry[],
+  currentCommit: string,
+  baseCommit?: string,
+): { commit: string; acPassed: number } | null => {
+  const candidates = archive.filter((e) => e.commit && e.commit !== currentCommit)
+  if (candidates.length) {
+    let best = candidates[0]!
+    for (const c of candidates.slice(1)) {
+      if (c.acPassed > best.acPassed || (c.acPassed === best.acPassed && c.loop < best.loop)) best = c
+    }
+    return { commit: best.commit, acPassed: best.acPassed }
+  }
+  if (baseCommit && baseCommit !== currentCommit) return { commit: baseCommit, acPassed: 0 }
+  return null
+}
+
+/** Count trailing consecutive loops (after loop 1) that did not strictly improve acPassed over all earlier loops. */
+const trailingAcStalls = (loops: GoalLoop[]): number => {
+  let stalls = 0
+  for (let i = loops.length - 1; i >= 1; i--) {
+    const prevBest = Math.max(...loops.slice(0, i).map((l) => l.acPassed))
+    if (loops[i]!.acPassed <= prevBest) stalls++
+    else break
+  }
+  return stalls
+}
+
+/**
+ * Execute a counterfactual backtrack in a goal's git worktree:
+ * 1. Preserves current HEAD under refs/factory/archive/<goalId>/loop-<n> (zero work lost).
+ * 2. Hard-resets the worktree to `bt.targetCommit`.
+ * 3. Removes stale .factory/design.md and .factory/evidence.md so the next loop is not anchored to the dead-end design.
+ */
+export const backtrackWorktree = (
+  workdir: string,
+  goalId: string,
+  bt: GoalBacktrack,
+): { ok: boolean; archiveRef?: string; error?: string } => {
+  const archiveRef = `refs/factory/archive/${goalId}/loop-${bt.fromLoop}`
+  try {
+    const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: workdir, encoding: "utf8" }).trim()
+    if (head) execFileSync("git", ["update-ref", archiveRef, head], { cwd: workdir, stdio: "pipe" })
+    execFileSync("git", ["reset", "--hard", bt.targetCommit], { cwd: workdir, stdio: "pipe" })
+    for (const stale of ["design.md", "evidence.md"]) {
+      const p = path.join(workdir, ".factory", stale)
+      if (existsSync(p)) rmSync(p, { force: true })
+    }
+    return { ok: true, archiveRef }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) }
+  }
+}
+
 /** Record one loop's report in the goal state and decide what comes next. Pure. */
-export const afterReport = (s: GoalState, r: ReportFacts): { state: GoalState; decision: Decision } => {
+export const afterReport = (
+  s: GoalState,
+  r: ReportFacts,
+  c: FactoryConfig = factoryConfig(),
+): { state: GoalState; decision: Decision } => {
   const loop: GoalLoop = {
     n: s.loop,
     at: r.at,
@@ -213,12 +282,27 @@ export const afterReport = (s: GoalState, r: ReportFacts): { state: GoalState; d
   const livelock = detectLivelock(earlier, loop)
   if (livelock) loop.livelock = true
   const loops = [...earlier, loop]
+  const earlierArchive = (s.archive ?? []).filter((e) => e.loop !== s.loop)
+  const archive: GoalArchiveEntry[] = [
+    ...earlierArchive,
+    {
+      loop: s.loop,
+      commit: r.commit,
+      acPassed: loop.acPassed,
+      acTotal: loop.acTotal,
+      summary: loop.summary,
+      gaps: loop.gaps,
+    },
+  ]
   const base: GoalState = {
     ...s,
     acs: r.acs,
     acSource: r.acSource,
     pr: r.pr,
     loops,
+    archive,
+    pendingBacktrack: undefined,
+    lastBacktrack: undefined,
     next: false,
     reason: undefined,
     // The count before this loop's first report, so a repeated report recomputes from the same start.
@@ -233,6 +317,7 @@ export const afterReport = (s: GoalState, r: ReportFacts): { state: GoalState; d
       state: { ...base, status: "paused", reason: "factory defect" },
       decision: { kind: "factory-defect", defect: r.factoryDefect.trim() },
     }
+
   const before = repeat ? (s.noProgressBefore ?? 0) : s.noProgress
   const noProgress = loop.progress ? 0 : before + 1
   if (livelock && noProgress >= NO_PROGRESS_LIMIT)
@@ -240,6 +325,34 @@ export const afterReport = (s: GoalState, r: ReportFacts): { state: GoalState; d
       state: { ...base, noProgress, status: "paused", reason: livelock },
       decision: { kind: "livelock", reason: livelock },
     }
+
+  const canBacktrack =
+    c.goal_loop.backtrack_enabled && Boolean(s.baseCommit) && (s.backtracks ?? 0) < c.goal_loop.max_backtracks
+  const target = canBacktrack ? bestArchiveTarget(earlierArchive, r.commit, s.baseCommit) : null
+  const prevBestAc = earlier.length ? Math.max(...earlier.map((l) => l.acPassed)) : -1
+  const regressed = earlier.length > 0 && loop.acPassed < prevBestAc
+  const stalled = trailingAcStalls(loops) >= c.goal_loop.backtrack_after_stalls
+
+  if (canBacktrack && target && (regressed || stalled || noProgress >= NO_PROGRESS_LIMIT)) {
+    const reason = regressed
+      ? `AC count regressed (${loop.acPassed}/${loop.acTotal} < best ${prevBestAc}/${loop.acTotal})`
+      : stalled
+        ? `no AC improvement for ${trailingAcStalls(loops)} loops`
+        : `no progress in ${noProgress} loops`
+    const pendingBacktrack: GoalBacktrack = {
+      fromLoop: s.loop,
+      fromCommit: r.commit,
+      targetCommit: target.commit,
+      reason,
+      excludedSummary: loop.summary,
+      excludedGaps: loop.gaps,
+    }
+    return {
+      state: { ...base, noProgress: 0, status: "running", next: true, pendingBacktrack },
+      decision: { kind: "next-loop" },
+    }
+  }
+
   if (noProgress >= NO_PROGRESS_LIMIT)
     return {
       state: {
@@ -262,6 +375,19 @@ export const afterReport = (s: GoalState, r: ReportFacts): { state: GoalState; d
  */
 export const loopSessionId = (subId: string, loop: number, renewals = 0) =>
   `sf-${subId}${loop > 1 ? `-l${loop}` : ""}${renewals > 0 ? `-r${renewals}` : ""}`
+
+/** Format the Counterfactual Exclusion Brief after a git-archive backtrack. */
+const exclusionBrief = (bt: GoalBacktrack | undefined): string => {
+  if (!bt) return ""
+  const gaps = bt.excludedGaps.length ? `\nUnresolved gaps on the abandoned branch: ${bt.excludedGaps.join("; ")}` : ""
+  const ref = bt.archiveRef ? ` (preserved at ${bt.archiveRef})` : ""
+  return [
+    `The worktree was rolled back to ${bt.targetCommit.slice(0, 8)} from loop ${bt.fromLoop} (${bt.fromCommit.slice(0, 8)})${ref}.`,
+    `Reason: ${bt.reason}.`,
+    `Do NOT repeat the abandoned approach: ${bt.excludedSummary.replace(/\s+/g, " ").slice(0, 400)}${gaps}`,
+    `Before writing code, run 2 short read-only hypothesis spikes in parallel to compare distinct architectural approaches, then pick the cleanest one.`,
+  ].join("\n")
+}
 
 /** The first turn of loop n > 1: the goal and its state, so a fresh session continues the work. */
 export const goalLoopPrompt = (
@@ -293,6 +419,7 @@ export const goalLoopPrompt = (
             `- loop ${l.n}: ${l.status}, ${l.acPassed}/${l.acTotal} AC, commit ${l.commit.slice(0, 8)}, $${l.usd.toFixed(2)}${l.livelock ? " (cycle detected)" : ""}: ${l.summary.replace(/\s+/g, " ").slice(0, 300)}${l.gaps.length ? ` Gaps: ${l.gaps.join("; ").slice(0, 300)}` : ""}`,
         )
         .join("\n") || "- none",
+    exclusion: exclusionBrief(s.lastBacktrack),
     note: note ?? "",
     decisions: decisions
       .map(

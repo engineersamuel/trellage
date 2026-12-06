@@ -13,6 +13,7 @@ Changed files:
 {{diff}}
 
 Rules:
+- Narrative-blind: do not read .factory/design.md, .factory/pr.md, .factory/evidence.md, or commit messages (`git log`/`git show`). Judge only from the contract, the code, and actual check output.
 - Run every check yourself, on the code in this worktree. Build it and start the deliverable on your test ports (given below) when a check needs it; stop what you started.
 - Never edit, commit, stash or reset tracked files in the worktree. Write your own notes and scripts only under {{out}}.
 - Checks may write the outputs they normally write (git-ignored results, build and cache folders, temp files).

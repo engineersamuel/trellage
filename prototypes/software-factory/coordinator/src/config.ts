@@ -65,8 +65,36 @@ export const FactoryConfigSchema = Schema.Struct({
     min_severity: Schema.Array(Schema.Literals(["low", "medium", "high", "critical"])),
     rereview_lines: Count,
     max_rounds: Count,
+    convergence_auto_keep: Schema.Boolean,
+    reproduce_disagreements: Schema.Boolean,
   }),
   sdlc: Schema.Struct({ done_below: Probability, max_fix_rounds: Count }),
+  /** Task-contingent execution topology router (flat fast loop / decoupled pods / coupled core). */
+  topology: Schema.Struct({
+    enabled: Schema.Boolean,
+    flat_threshold: Probability,
+    decoupled_threshold: Probability,
+    coupling_threshold: Probability,
+    flat_max_attempts: Count,
+    decoupled_max_pods: Count,
+  }),
+  /** Goal loop git-archive backtracking and counterfactual spike exploration. */
+  goal_loop: Schema.Struct({
+    backtrack_enabled: Schema.Boolean,
+    no_progress_limit: Count,
+    backtrack_after_stalls: Count,
+    max_backtracks: Count,
+    spike_workers: Count,
+  }),
+  /** Prompt evaluation (holdout/SE/counterfactuals) and repo lesson hypothesis ledger. */
+  learning: Schema.Struct({
+    eval_holdout_share: Probability,
+    eval_min_se: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
+    eval_counterfactuals: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    lesson_min_occurrences: Count,
+    lesson_max_active: Count,
+    lesson_expire_after_misses: Count,
+  }),
   fanout: Schema.Struct({ max_workers: Count, select_threshold: Probability }),
   /** Hard limits per worker on paid MCP calls (src/mcp.ts); a call over the limit is refused. */
   mcp: Schema.Struct({ perplexity_max_calls: Count, perplexity_research_max_calls: Count }),
