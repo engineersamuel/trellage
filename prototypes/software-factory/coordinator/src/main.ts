@@ -78,6 +78,7 @@ import {
 import { GoalBudgets, pauseApproval, PAUSE_REASON, readAnswer, shouldPause, type Budget } from "./budget.ts"
 import {
   afterReport,
+  backtrackWorktree,
   childDoneCard,
   childGoalId,
   childGoalPrompt,
@@ -3493,7 +3494,15 @@ const startGoal = async (goalId: string, parentGoalId?: string): Promise<{ threa
   const f = threads.folder(spec.repo) ?? threads.addFolder(spec.repo)
   const t = createThread(spec.prompt, f.id, spec.base)
   threads.setMeta(t.id, { goalId, goalSpec: spec })
-  goalStates.set(newGoalState(goalId, t.id, parentGoalId))
+  let baseCommit: string | undefined
+  if (t.worktree) {
+    try {
+      baseCommit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: t.worktree, encoding: "utf8" }).trim() || undefined
+    } catch {
+      baseCommit = undefined
+    }
+  }
+  goalStates.set(newGoalState(goalId, t.id, parentGoalId, baseCommit))
   logFailure(await deliverToThread(t.id, spec.prompt))
   return { threadId: t.id, resumed: false }
 }
@@ -3631,14 +3640,40 @@ const startNextLoop = async (s: GoalState) => {
       status: "stopped",
       reason: "the goal's conversation is gone",
     })
+  if (factory.workers.has(subId(t.id))) await factory.stop(subId(t.id))
+  let lastBacktrack = s.lastBacktrack
+  let backtracks = s.backtracks ?? 0
+  let archive = s.archive
+  if (s.pendingBacktrack) {
+    const bt = backtrackWorktree(t.worktree, s.goalId, s.pendingBacktrack)
+    if (bt.ok) {
+      backtracks += 1
+      lastBacktrack = { ...s.pendingBacktrack, archiveRef: bt.archiveRef }
+      archive = (s.archive ?? []).map((e) =>
+        e.loop === s.pendingBacktrack!.fromLoop ? { ...e, archiveRef: bt.archiveRef } : e,
+      )
+      cosLog(
+        "CoS",
+        t.id,
+        "goal backtrack",
+        "done",
+        `reset ${s.pendingBacktrack.fromCommit.slice(0, 8)} -> ${s.pendingBacktrack.targetCommit.slice(0, 8)} (${bt.archiveRef})`,
+      )
+    } else {
+      console.error(`goal ${s.goalId} backtrack failed: ${bt.error}`)
+    }
+  }
   const next = goalStates.set({
     ...s,
     loop: s.loop + 1,
     next: false,
     note: undefined,
+    pendingBacktrack: undefined,
+    lastBacktrack,
+    backtracks,
+    archive,
     status: "running",
   })
-  if (factory.workers.has(subId(t.id))) await factory.stop(subId(t.id))
   factory.publish("coordinator", "factory.goal_updated", null, now(), next)
   console.error(`goal ${s.goalId}: loop ${next.loop}`)
   deliverAndLog(

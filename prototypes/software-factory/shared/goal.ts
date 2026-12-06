@@ -117,6 +117,29 @@ export type GoalLoop = {
   progress: boolean
 }
 
+/** One archived checkpoint of a goal loop, used for git-archive counterfactual backtracking. */
+export type GoalArchiveEntry = {
+  loop: number
+  commit: string
+  acPassed: number
+  acTotal: number
+  summary: string
+  gaps: string[]
+  /** Git ref preserving the abandoned tip when backtracked from, if any. */
+  archiveRef?: string
+}
+
+/** Counterfactual backtrack plan or executed record: rolls the worktree back to a better prior commit. */
+export type GoalBacktrack = {
+  fromLoop: number
+  fromCommit: string
+  targetCommit: string
+  archiveRef?: string
+  reason: string
+  excludedSummary: string
+  excludedGaps: string[]
+}
+
 /** The central state of a goal: every loop reads it (its handoff) and the factory updates it after each loop. */
 export type GoalState = {
   goalId: string
@@ -131,6 +154,16 @@ export type GoalState = {
   acSource: "evaluator" | "stale-evaluator" | "evidence" | null
   pr: { url: string; checks: ChecksState } | null
   loops: GoalLoop[]
+  /** Initial HEAD commit of the goal's worktree when loop 1 started. */
+  baseCommit?: string
+  /** Best-known loop checkpoints for counterfactual backtracking. */
+  archive?: GoalArchiveEntry[]
+  /** Number of counterfactual backtracks executed so far. */
+  backtracks?: number
+  /** Backtrack scheduled by afterReport to execute before the next loop starts. */
+  pendingBacktrack?: GoalBacktrack
+  /** Most recent executed backtrack, injected as a Counterfactual Exclusion Brief on the next loop. */
+  lastBacktrack?: GoalBacktrack
   /** Loops in a row without progress. */
   noProgress: number
   /** `noProgress` before the current loop first reported; a repeated report of one loop recounts from it. */

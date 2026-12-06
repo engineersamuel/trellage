@@ -9,6 +9,7 @@ import {
   rebaseChangedLines,
   artifact,
   classify,
+  chooseTopology,
   criteriaMarkdown,
   decide,
   ensureFactoryDir,
@@ -18,7 +19,10 @@ import {
   parseCriteria,
   factoryThreadUrl,
   prBody,
+  readLedger,
   readLessons,
+  recordLessonRunSuccess,
+  recordLessons,
   screenshotsMarkdown,
   repoChecks,
   settleGates,
@@ -28,7 +32,14 @@ import {
   withGates,
   type Sdlc,
 } from "../src/sdlc.ts"
-import { parseReviewFindings, pickLenses, score } from "../src/review.ts"
+import {
+  attachFamilies,
+  lensPermissions,
+  parseReproduction,
+  parseReviewFindings,
+  pickLenses,
+  score,
+} from "../src/review.ts"
 
 const f = (p: string, added = 10, removed = 0) => ({ path: p, added, removed })
 
@@ -536,4 +547,112 @@ test("screenshotsMarkdown lists the newest 4 UI screenshots, or nothing", () => 
     writeFileSync(artifact(wt, `screenshots/${n}`), "")
   const md = screenshotsMarkdown(wt)
   expect(md.match(/!\[[^\]]+\]/g)).toEqual(["![2.png]", "![3.jpg]", "![4.png]", "![5.png]"])
+})
+
+describe("AMS improvements", () => {
+  test("hypothesis ledger: unverified lessons require recurrence across distinct runs and auto-retire on repeated misses", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "sf-ledger-"))
+    // Unverified report_up enters as candidate (not injected on first occurrence or same-run duplicate).
+    recordLessons(dir, "repo-1", ["Run bun install before bun test"], {
+      source: "report_up",
+      verified: false,
+      runId: "run-1",
+    })
+    recordLessons(dir, "repo-1", ["Run bun install before bun test"], {
+      source: "report_up",
+      verified: false,
+      runId: "run-1",
+    })
+    expect(readLessons(dir, "repo-1")).toEqual([])
+    expect(readLedger(dir, "repo-1")[0]?.status).toBe("candidate")
+
+    // Second distinct run promotes to active.
+    recordLessons(dir, "repo-1", ["Run bun install before bun test"], {
+      source: "report_up",
+      verified: false,
+      runId: "run-2",
+    })
+    expect(readLessons(dir, "repo-1")).toEqual(["Run bun install before bun test"])
+    expect(readLedger(dir, "repo-1")[0]?.status).toBe("active")
+
+    // Recurring across 3 consecutive distinct runs after promotion auto-retires the ineffective lesson.
+    for (const runId of ["run-3", "run-4", "run-5"])
+      recordLessons(dir, "repo-1", ["Run bun install before bun test"], {
+        source: "report_up",
+        verified: false,
+        runId,
+      })
+    expect(readLessons(dir, "repo-1")).toEqual([])
+    expect(readLedger(dir, "repo-1")[0]?.status).toBe("retired")
+
+    // Verified lessons (e.g. R31/human) promote immediately, and clean done runs reset miss streaks.
+    addLessons(dir, "repo-1", ["Always pass --frozen-lockfile"])
+    expect(readLessons(dir, "repo-1")).toEqual(["Always pass --frozen-lockfile"])
+    recordLessons(dir, "repo-1", ["Always pass --frozen-lockfile"], {
+      source: "report_up",
+      verified: false,
+      runId: "r6",
+    })
+    recordLessonRunSuccess(dir, "repo-1", [])
+    expect(readLedger(dir, "repo-1").find((e) => e.text.includes("frozen-lockfile"))?.misses).toBe(0)
+  })
+
+  test("lensPermissions enforces narrative-blind and peer-blind firewalls", () => {
+    const gate = lensPermissions("/state/cr-1/correctness.json", "/state/cr-1")
+    const ask = (r: object) => gate(r as never, {} as never) as { kind: string }
+    expect(ask({ kind: "write", fileName: "/state/cr-1/correctness.json" }).kind).not.toBe("reject")
+    expect(ask({ kind: "write", fileName: "/state/cr-1/security.json" }).kind).toBe("reject")
+    expect(ask({ kind: "read", fileName: "/state/cr-1/security.json" }).kind).toBe("reject")
+    expect(ask({ kind: "read", fileName: "/repo/.factory/design.md" }).kind).toBe("reject")
+    expect(ask({ kind: "read", fileName: "/repo/src/app.ts" }).kind).not.toBe("reject")
+    expect(ask({ kind: "shell", fullCommandText: "cat /state/cr-1/security.json" }).kind).toBe("reject")
+    expect(ask({ kind: "shell", fullCommandText: "git log -n 5" }).kind).toBe("reject")
+    expect(ask({ kind: "shell", fullCommandText: "git diff main" }).kind).not.toBe("reject")
+  })
+
+  test("cross-family blind convergence auto-keeps severe findings; disagreement and reproducer parse cleanly", () => {
+    const raw = parseReviewFindings(
+      JSON.stringify([
+        {
+          title: "Race on cache write",
+          file: "src/cache.ts:12",
+          severity: "medium",
+          problem: "Concurrent writes clobber state",
+          fix: "Serialize writes",
+          lenses: ["correctness", "reliability"],
+          disagreement: "correctness flagged medium, reliability called it low",
+        },
+      ]),
+    )
+    expect(raw[0]?.disagreement).toContain("correctness flagged")
+    const withFamilies = attachFamilies(raw, { correctness: "gpt", reliability: "gemini" })
+    expect(withFamilies[0]?.families).toEqual(["gpt", "gemini"])
+    // Even with borderline Jev scores, 2+ distinct blind families on medium+ severity auto-keeps.
+    const kept = score(withFamilies[0]!, 0.5, 0.5)
+    expect(kept.keep).toBe(true)
+    expect(kept.reason).toContain("blind cross-family convergence")
+    // Single-family finding still respects Jev thresholds.
+    const single = score({ ...withFamilies[0]!, families: ["gpt"] }, 0.5, 0.5)
+    expect(single.keep).toBe(false)
+    expect(parseReproduction(JSON.stringify({ reproduced: true, command: "bun test", evidence: "failed" }))).toEqual({
+      reproduced: true,
+      command: "bun test",
+      evidence: "failed",
+    })
+    expect(parseReproduction("not json")).toBeNull()
+  })
+
+  test("chooseTopology routes flat, decoupled, and coupled with coupling precedence and fail-safe default", () => {
+    expect(chooseTopology(null).kind).toBe("coupled")
+    expect(chooseTopology({ flat: 0.9, decoupled: 0.2, coupling: 0.8 }).kind).toBe("coupled")
+    expect(chooseTopology({ flat: 0.85, decoupled: 0.8, coupling: 0.2 }).kind).toBe("decoupled")
+    expect(chooseTopology({ flat: 0.85, decoupled: 0.3, coupling: 0.2 }).kind).toBe("flat")
+    expect(chooseTopology({ flat: 0.4, decoupled: 0.4, coupling: 0.4 }).kind).toBe("coupled")
+    const flatAddendum = implementAddendum({
+      ...newSdlc("sub", null),
+      criteria: ["c1"],
+      topology: chooseTopology({ flat: 0.9, decoupled: 0.1, coupling: 0.1 }),
+    })
+    expect(flatAddendum).toContain("flat fast loop")
+  })
 })

@@ -1,12 +1,15 @@
 // Code review gate: Jev picks the review lenses for the diff, one read-only reviewer per lens writes findings,
 // a synthesis worker merges them, Jev scores each merged finding, and only the high-value ones go to a fix worker
 // and a verify worker. Same shape as security.ts; review workers are started here, so a fix never re-triggers it.
+import { approveAll, type PermissionHandler } from "@github/copilot-sdk"
 import { awaitGateWorker } from "./gateWorker.ts"
 import { mkdirSync, readFileSync } from "node:fs"
 import path from "node:path"
 import { noul } from "@typesafe-ai/sdk"
 import { decisionsAvailable, systemOne } from "./decide.ts"
+import { evaluatorPermissions, narrativeBlindRejection } from "./evaluate.ts"
 import { now, type Auth, type Factory, type Worker } from "./factory.ts"
+import { forbiddenCommand } from "./guard.ts"
 import { stopAll } from "./security.ts"
 import type { Scope } from "./tools.ts"
 import { catalogNames, loadPrompt, promptFile } from "./prompt.ts"
@@ -115,6 +118,10 @@ export type ReviewFinding = {
   problem: string
   fix: string
   lenses: string[]
+  /** Distinct model families that independently flagged this finding (derived in code from lens assignments). */
+  families?: string[]
+  /** Recorded conflict when reviewers disagreed on validity, severity, or fix. */
+  disagreement?: string
 }
 export type ScoredFinding = ReviewFinding & {
   real: number | null
@@ -131,9 +138,63 @@ type Raw = {
   severity?: unknown
   fix?: unknown
   lenses?: unknown
+  families?: unknown
+  disagreement?: unknown
 }
 
-/** findings.json: an array of {title, file, severity, problem, fix, lenses?}. Malformed input yields []. */
+const MUTATING_GIT =
+  /(^|[\s;&|(])git\s+(-C\s+\S+\s+)?(commit|add|rm|mv|reset|checkout|switch|restore|stash|apply|am|rebase|merge|cherry-pick|revert|clean|tag|push)\b/
+
+const requestPath = (request: unknown): string => {
+  const r = request as { fileName?: unknown; path?: unknown }
+  return String(r.fileName ?? r.path ?? "")
+}
+
+/**
+ * Narrative-blind and peer-blind permissions for one review lens worker:
+ * - writes only its own `outFile`
+ * - never reads builder narratives (.factory/design.md, pr.md, evidence.md, git log/show)
+ * - never reads sibling lenses' files inside `reviewDir`
+ * - never mutates git state
+ */
+export const lensPermissions =
+  (outFile: string, reviewDir: string): PermissionHandler =>
+  (request, invocation) => {
+    const blind = narrativeBlindRejection(request as { kind: string; fullCommandText?: string })
+    if (blind) return blind
+    const resolvedOut = path.resolve(outFile)
+    const resolvedDir = path.resolve(reviewDir)
+    const dirPrefix = resolvedDir + path.sep
+    if (request.kind === "read") {
+      const file = requestPath(request)
+      if (file) {
+        const resolved = path.resolve(file)
+        if (resolved.startsWith(dirPrefix) && resolved !== resolvedOut)
+          return {
+            kind: "reject",
+            feedback: "Peer-blind firewall: do not read other reviewers' files.",
+          }
+      }
+    }
+    if (request.kind === "write") {
+      const file = path.resolve(requestPath(request))
+      if (file !== resolvedOut) return { kind: "reject", feedback: `Read-only reviewer: write only to ${outFile}.` }
+    }
+    if (request.kind === "shell") {
+      const cmd = String(request.fullCommandText ?? "")
+      if (forbiddenCommand(cmd) || MUTATING_GIT.test(cmd))
+        return { kind: "reject", feedback: "Read-only reviewer: never change git state." }
+      const withoutOwn = cmd.replaceAll(resolvedOut, "").replaceAll(outFile, "")
+      if (withoutOwn.includes(resolvedDir) || withoutOwn.includes(reviewDir))
+        return {
+          kind: "reject",
+          feedback: "Peer-blind firewall: do not inspect other reviewers' files.",
+        }
+    }
+    return approveAll(request, invocation)
+  }
+
+/** findings.json: an array of {title, file, severity, problem, fix, lenses?, disagreement?}. Malformed input yields []. */
 export const parseReviewFindings = (text: string): ReviewFinding[] => {
   let doc: unknown
   try {
@@ -144,25 +205,70 @@ export const parseReviewFindings = (text: string): ReviewFinding[] => {
   if (!Array.isArray(doc)) return []
   return doc
     .filter((r): r is Raw => typeof r?.title === "string" && typeof r?.problem === "string")
-    .map((r, i) => ({
-      id: `cr${i + 1}`,
-      title: r.title,
-      file: typeof r.file === "string" ? r.file : "unknown",
-      severity: typeof r.severity === "string" ? r.severity : "unknown",
-      problem: r.problem,
-      fix: typeof r.fix === "string" ? r.fix : "",
-      lenses: Array.isArray(r.lenses) ? r.lenses.map(String) : [],
-    }))
+    .map((r, i) => {
+      const families = Array.isArray(r.families) ? [...new Set(r.families.map(String).filter(Boolean))] : []
+      const disagreement = typeof r.disagreement === "string" && r.disagreement.trim() ? r.disagreement.trim() : ""
+      return {
+        id: `cr${i + 1}`,
+        title: r.title,
+        file: typeof r.file === "string" ? r.file : "unknown",
+        severity: typeof r.severity === "string" ? r.severity : "unknown",
+        problem: r.problem,
+        fix: typeof r.fix === "string" ? r.fix : "",
+        lenses: Array.isArray(r.lenses) ? r.lenses.map(String) : [],
+        ...(families.length ? { families } : {}),
+        ...(disagreement ? { disagreement } : {}),
+      }
+    })
 }
 
-/** Keep a finding only when both scores clear their thresholds; no score (Jev down) keeps high and critical only. */
+/** Derive distinct reviewer model families in code from each finding's lenses (never trust self-reported families). */
+export const attachFamilies = (
+  findings: ReviewFinding[],
+  lensFamilies: Record<string, string | null>,
+): ReviewFinding[] =>
+  findings.map((f) => {
+    const families = [...new Set(f.lenses.map((id) => lensFamilies[id]).filter((fam): fam is string => Boolean(fam)))]
+    return families.length ? { ...f, families } : f
+  })
+
+/** Parse the JSON output of a 1-step disagreement reproducer worker. */
+export const parseReproduction = (text: string): { reproduced: boolean; command: string; evidence: string } | null => {
+  try {
+    const doc = JSON.parse(text) as { reproduced?: unknown; command?: unknown; evidence?: unknown }
+    if (typeof doc?.reproduced !== "boolean") return null
+    return {
+      reproduced: doc.reproduced,
+      command: typeof doc.command === "string" ? doc.command.trim() : "",
+      evidence: typeof doc.evidence === "string" ? doc.evidence.trim() : "",
+    }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Keep a finding when blind cross-family convergence (>= 2 distinct families on a severe finding) occurs,
+ * or when both Jev scores clear their thresholds; no score (Jev down) keeps high and critical (or converged severe).
+ */
 export const score = (
   f: ReviewFinding,
   real: number | undefined,
   worth: number | undefined,
   c: FactoryConfig = factoryConfig(),
 ): ScoredFinding => {
-  const { real_threshold: REAL, worth_threshold: WORTH, min_severity } = c.review
+  const { real_threshold: REAL, worth_threshold: WORTH, min_severity, convergence_auto_keep } = c.review
+  const severe = (min_severity as readonly string[]).includes(f.severity.toLowerCase())
+  const families = [...new Set((f.families ?? []).filter(Boolean))]
+  if (convergence_auto_keep && severe && families.length >= 2) {
+    return {
+      ...f,
+      real: real ?? null,
+      worth: worth ?? null,
+      keep: true,
+      reason: `blind cross-family convergence (${families.join(", ")}), severity ${f.severity}: kept`,
+    }
+  }
   if (real === undefined || worth === undefined) {
     const keep = /^(high|critical)$/i.test(f.severity)
     return {
@@ -173,7 +279,6 @@ export const score = (
       reason: `Jev unavailable; ${keep ? "kept: high severity" : "dropped: not high severity"}`,
     }
   }
-  const severe = (min_severity as readonly string[]).includes(f.severity.toLowerCase())
   const keep = severe && real >= REAL && worth >= WORTH
   return {
     ...f,
@@ -279,7 +384,14 @@ export const synthesisTask = (inputs: string[], out: string) =>
   loadPrompt("tasks/synthesis", {
     inputs: inputs.join(", "),
     out,
-    schema: FINDING_SCHEMA.replace("}", ',"lenses":[...]}'),
+    schema: FINDING_SCHEMA.replace("}", ',"lenses":[...],"disagreement?":"..."}'),
+  })
+
+export const reproduceTask = (finding: ReviewFinding, base: string, out: string) =>
+  loadPrompt("tasks/review-reproduce", {
+    base,
+    finding: `[${finding.severity}] ${finding.title} (${finding.file})\nProblem: ${finding.problem}${finding.disagreement ? `\nDisagreement: ${finding.disagreement}` : ""}`,
+    out,
   })
 
 const list = (fs: ScoredFinding[]) =>
@@ -338,7 +450,7 @@ export const codeReview = async (
   set({})
   const started: string[] = []
   const gemini = geminiReachable(f.settings.workers.harness)
-  const spawn = async (name: string, step: string, task: string, model?: string) => {
+  const spawn = async (name: string, step: string, task: string, model?: string, permissions?: PermissionHandler) => {
     const route = model ? reviewerRoute(model, f.settings.workers.harness) : {}
     const w = await f.spawn({
       name,
@@ -350,6 +462,7 @@ export const codeReview = async (
       group: { id: r.id, title: "Code review", after: opts.after ?? null },
       workdir: opts.workdir,
       ...(model ? { model } : {}),
+      ...(permissions ? { permissions } : {}),
       ...route,
     })
     started.push(w.id)
@@ -367,16 +480,21 @@ export const codeReview = async (
     const dir = path.join(f.root, r.id)
     mkdirSync(dir, { recursive: true })
     const wait = (start: () => Promise<Worker>, what: string) => awaitGateWorker(start, what, (id) => f.stop(id), c)
+    const lensFamilies: Record<string, string | null> = {}
     await Promise.all(
       chosen.map((id, i) => {
         const lens = lenses(c).find((l) => l.id === id)!
         const t0 = Date.now()
+        const model = lensModel(opts.implementerModel, i, gemini, undefined, c)
+        lensFamilies[id] = familyOf(model)
+        const outFile = path.join(dir, `${id}.json`)
         return wait(async () => {
           const w = await spawn(
             `review-${id}`,
             "review",
-            lensTask(lens, opts.base, opts.criteria, path.join(dir, `${id}.json`)),
-            lensModel(opts.implementerModel, i, gemini, undefined, c),
+            lensTask(lens, opts.base, opts.criteria, outFile),
+            model,
+            lensPermissions(outFile, dir),
           )
           lensWorkers.set(id, { workerId: w.id, startedAt: t0 })
           return w
@@ -406,7 +524,41 @@ export const codeReview = async (
         ...x,
         lenses: chosen,
       }))
+    merged = attachFamilies(merged, lensFamilies)
     const scored = await scoreFindings(merged, opts.request, c)
+    if (c.review.reproduce_disagreements) {
+      const disputed = scored.filter(
+        (x) =>
+          (c.review.min_severity as readonly string[]).includes(x.severity.toLowerCase()) &&
+          Boolean(x.disagreement) &&
+          (x.families?.length ?? 0) < 2,
+      )
+      await Promise.all(
+        disputed.map(async (finding) => {
+          const reproOut = path.join(dir, `repro-${finding.id}.json`)
+          try {
+            await wait(
+              () =>
+                spawn(
+                  `review-repro-${finding.id}`,
+                  "verify",
+                  reproduceTask(finding, opts.base, reproOut),
+                  reviewModelFor(opts.implementerModel, undefined, gemini, c),
+                  evaluatorPermissions(dir),
+                ),
+              "review reproduce",
+            )
+            const repro = parseReproduction(readFileSync(reproOut, "utf8"))
+            if (repro) {
+              finding.keep = repro.reproduced
+              finding.reason = `${finding.reason}; ${repro.reproduced ? "reproduced" : "not reproduced"}${repro.command ? ` via \`${repro.command}\`` : ""}${repro.evidence ? `: ${repro.evidence.slice(0, 200)}` : ""}`
+            }
+          } catch {
+            // Reproducer failure leaves the existing score intact.
+          }
+        }),
+      )
+    }
     set({ status: "scored", findings: scored })
     const kept = scored.filter((x) => x.keep)
     opts.onFindings?.(kept.length, scored.length - kept.length)

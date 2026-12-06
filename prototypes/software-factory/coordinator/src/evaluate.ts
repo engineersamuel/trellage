@@ -527,12 +527,49 @@ export const contractMarkdown = (criteria: string[], contract: ContractItem[]): 
 const MUTATING_GIT =
   /(^|[\s;&|(])git\s+(-C\s+\S+\s+)?(commit|add|rm|mv|reset|checkout|switch|restore|stash|apply|am|rebase|merge|cherry-pick|revert|clean|tag|push)\b/
 
-/** The evaluator may read, build, run and call the deliverable; it writes only under `out`, never changes git state. */
+/** Builder-authored narrative artifacts that bias evaluators and blind reviewers. */
+const NARRATIVE_PATH = /(^|[\\/])\.factory[\\/](design|pr|evidence)\.md$/i
+const NARRATIVE_SHELL_PATH = /\.factory[\\/](design|pr|evidence)\.md\b/i
+const NARRATIVE_GIT = /(^|[\s;&|(])git\s+(-C\s+\S+\s+)?(log|show|shortlog)\b/
+
+const requestPath = (request: unknown): string => {
+  const r = request as { fileName?: unknown; path?: unknown }
+  return String(r.fileName ?? r.path ?? "")
+}
+
+/** Reject narrative reads/commands (design.md, pr.md, evidence.md, git log/show) to prevent anchoring and sycophancy. */
+export const narrativeBlindRejection = (request: {
+  kind: string
+  fullCommandText?: string
+}): { kind: "reject"; feedback: string } | null => {
+  if (request.kind === "read") {
+    const file = requestPath(request)
+    if (file && NARRATIVE_PATH.test(file))
+      return {
+        kind: "reject",
+        feedback: "Narrative-blind firewall: do not read .factory/design.md, .factory/pr.md, or .factory/evidence.md.",
+      }
+  }
+  if (request.kind === "shell") {
+    const cmd = String(request.fullCommandText ?? "")
+    if (NARRATIVE_SHELL_PATH.test(cmd) || NARRATIVE_GIT.test(cmd))
+      return {
+        kind: "reject",
+        feedback:
+          "Narrative-blind firewall: do not read builder narratives (.factory/design.md, pr.md, evidence.md) or git commit messages (git log/show).",
+      }
+  }
+  return null
+}
+
+/** The evaluator may read, build, run and call the deliverable; it writes only under `out`, never changes git state, and stays narrative-blind. */
 export const evaluatorPermissions =
   (out: string): PermissionHandler =>
   (request, invocation) => {
+    const blind = narrativeBlindRejection(request as { kind: string; fullCommandText?: string })
+    if (blind) return blind
     if (request.kind === "write") {
-      const file = path.resolve(String((request as { fileName?: unknown }).fileName ?? ""))
+      const file = path.resolve(requestPath(request))
       if (!file.startsWith(path.resolve(out) + path.sep))
         return {
           kind: "reject",

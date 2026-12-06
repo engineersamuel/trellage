@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { stopReason, type Run } from "../../shared/goal.ts"
 import {
   afterReport,
+  backtrackWorktree,
+  bestArchiveTarget,
   childGoalId,
   detectLivelock,
   goalLoopPrompt,
@@ -299,4 +301,100 @@ test("startAction: a live goal thread is resumed, one whose first prompt never a
   expect(startAction({ hasState: true, liveWorktree: false, messageCount: 3 })).toBe("new")
   expect(startAction({ hasState: true, liveWorktree: true, messageCount: 3 })).toBe("resume")
   expect(startAction({ hasState: true, liveWorktree: true, messageCount: 0 })).toBe("resend")
+})
+
+test("git-archive counterfactual backtracking triggers on AC regression and stalls, respects max_backtracks, and renders exclusion brief", () => {
+  let s = newGoalState("g", "t", undefined, "base0")
+  // Loop 1 achieves 2/3 ACs on commit c1.
+  s = afterReport(
+    s,
+    facts({ commit: "c1", acs: { "AC-1": "pass", "AC-2": "pass", "AC-3": "fail" }, summary: "v1" }),
+  ).state
+  expect(s.pendingBacktrack).toBeUndefined()
+
+  // Loop 2 regresses to 1/3 ACs on commit c2 -> immediately schedules backtrack to c1.
+  const reg = afterReport(
+    { ...s, loop: 2 },
+    facts({
+      commit: "c2",
+      acs: { "AC-1": "pass", "AC-2": "fail", "AC-3": "fail" },
+      summary: "rewrote parser",
+      gaps: ["AC-2 broke"],
+    }),
+  )
+  expect(reg.decision).toEqual({ kind: "next-loop" })
+  expect(reg.state.pendingBacktrack).toMatchObject({
+    fromLoop: 2,
+    fromCommit: "c2",
+    targetCommit: "c1",
+    excludedSummary: "rewrote parser",
+  })
+
+  // Rendered handoff carries the Counterfactual Exclusion Brief when lastBacktrack is present.
+  const brief = goalLoopPrompt(
+    {
+      ...reg.state,
+      loop: 3,
+      lastBacktrack: {
+        ...reg.state.pendingBacktrack!,
+        archiveRef: "refs/factory/archive/g/loop-2",
+      },
+    },
+    { id: "g", prompt: "Build X", usd: 100 },
+  )
+  expect(brief).toContain("Counterfactual backtrack")
+  expect(brief).toContain("refs/factory/archive/g/loop-2")
+  expect(brief).toContain("Do NOT repeat the abandoned approach: rewrote parser")
+  expect(brief).toContain("2 short read-only hypothesis spikes in parallel")
+
+  // Trailing AC stalls across distinct commits also backtrack to the earliest best commit.
+  let stalled = newGoalState("g2", "t2", undefined, "base0")
+  stalled = afterReport(stalled, facts({ commit: "c1", acs: { "AC-1": "pass", "AC-2": "fail" } })).state
+  stalled = afterReport({ ...stalled, loop: 2 }, facts({ commit: "c2", acs: { "AC-1": "pass", "AC-2": "fail" } })).state
+  expect(stalled.pendingBacktrack).toBeUndefined()
+  const onThird = afterReport({ ...stalled, loop: 3 }, facts({ commit: "c3", acs: { "AC-1": "pass", "AC-2": "fail" } }))
+  expect(onThird.state.pendingBacktrack?.targetCommit).toBe("c1")
+  expect(bestArchiveTarget(stalled.archive ?? [], "c3", "base0")?.commit).toBe("c1")
+
+  // Exhausted max_backtracks falls back to pausing on no-progress.
+  const capped = afterReport(
+    { ...stalled, loop: 3, backtracks: 3, noProgress: 1 },
+    facts({ commit: "c2", acs: { "AC-1": "pass", "AC-2": "fail" } }),
+  )
+  expect(capped.decision).toEqual({ kind: "no-progress" })
+})
+
+test("backtrackWorktree preserves abandoned HEAD in an archive ref, resets to target, and clears stale design/evidence", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "sf-bt-"))
+  const git = (...a: string[]) => execFileSync("git", ["-C", dir, ...a], { encoding: "utf8" }).trim()
+  git("init", "-q", "-b", "main")
+  git("config", "user.email", "a@b")
+  git("config", "user.name", "a")
+  writeFileSync(path.join(dir, "app.ts"), "export const v = 1\n")
+  git("add", ".")
+  git("commit", "-q", "-m", "good")
+  const goodSha = git("rev-parse", "HEAD")
+
+  writeFileSync(path.join(dir, "app.ts"), "export const v = 2 // broken\n")
+  git("commit", "-q", "-am", "dead end")
+  const badSha = git("rev-parse", "HEAD")
+  mkdirSync(path.join(dir, ".factory"), { recursive: true })
+  writeFileSync(path.join(dir, ".factory", "acceptance.md"), "AC-1: works\n")
+  writeFileSync(path.join(dir, ".factory", "design.md"), "bad design\n")
+  writeFileSync(path.join(dir, ".factory", "evidence.md"), "stale evidence\n")
+
+  const res = backtrackWorktree(dir, "goal-x", {
+    fromLoop: 2,
+    fromCommit: badSha,
+    targetCommit: goodSha,
+    reason: "regressed",
+    excludedSummary: "dead end",
+    excludedGaps: [],
+  })
+  expect(res).toEqual({ ok: true, archiveRef: "refs/factory/archive/goal-x/loop-2" })
+  expect(git("rev-parse", "HEAD")).toBe(goodSha)
+  expect(git("rev-parse", "refs/factory/archive/goal-x/loop-2")).toBe(badSha)
+  expect(existsSync(path.join(dir, ".factory", "acceptance.md"))).toBe(true)
+  expect(existsSync(path.join(dir, ".factory", "design.md"))).toBe(false)
+  expect(existsSync(path.join(dir, ".factory", "evidence.md"))).toBe(false)
 })

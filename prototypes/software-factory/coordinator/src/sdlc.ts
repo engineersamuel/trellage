@@ -172,7 +172,10 @@ export const classify = (files: DiffFile[]): Risk => {
 export const diffFiles = (workdir: string, base: string): DiffFile[] => {
   try {
     return parseNumstat(
-      execFileSync("git", ["-C", workdir, "diff", "--numstat", base], { encoding: "utf8", maxBuffer: 8 << 20 }),
+      execFileSync("git", ["-C", workdir, "diff", "--numstat", base], {
+        encoding: "utf8",
+        maxBuffer: 8 << 20,
+      }),
     )
   } catch {
     return []
@@ -207,7 +210,9 @@ const changedLines = (workdir: string, base: string, head: string): Map<string, 
  */
 export const rebaseChangedLines = (workdir: string, oldHead: string, newBase: string): number | null => {
   try {
-    const oldBase = execFileSync("git", ["-C", workdir, "merge-base", oldHead, newBase], { encoding: "utf8" }).trim()
+    const oldBase = execFileSync("git", ["-C", workdir, "merge-base", oldHead, newBase], {
+      encoding: "utf8",
+    }).trim()
     const a = changedLines(workdir, oldBase, oldHead)
     const b = changedLines(workdir, newBase, "HEAD")
     let n = 0
@@ -221,7 +226,9 @@ export const rebaseChangedLines = (workdir: string, oldHead: string, newBase: st
 /** True when `commit` is in HEAD's history (false after a rebase rewrote it). */
 export const inHistory = (workdir: string, commit: string): boolean => {
   try {
-    execFileSync("git", ["-C", workdir, "merge-base", "--is-ancestor", commit, "HEAD"], { stdio: "ignore" })
+    execFileSync("git", ["-C", workdir, "merge-base", "--is-ancestor", commit, "HEAD"], {
+      stdio: "ignore",
+    })
     return true
   } catch {
     return false
@@ -327,6 +334,108 @@ export const askGates = async (
   }
 }
 
+// ---------- Task-contingent topology router ----------
+
+export type TopologyKind = "flat" | "decoupled" | "coupled"
+export type TopologyScores = {
+  flat: number | null
+  decoupled: number | null
+  coupling: number | null
+}
+export type TopologyDecision = {
+  kind: TopologyKind
+  scores: TopologyScores
+  reason: string
+}
+
+const fmtProb = (p: number | null) => (p === null ? "n/a" : p.toFixed(2))
+
+/**
+ * Choose execution topology from Jev probabilities. Pure.
+ * Precedence: high coupling -> coupled (fail-safe); else high decoupled -> decoupled; else high flat -> flat; else coupled.
+ */
+export const chooseTopology = (scores: TopologyScores | null, c: FactoryConfig = factoryConfig()): TopologyDecision => {
+  const s: TopologyScores = scores ?? { flat: null, decoupled: null, coupling: null }
+  if (!c.topology.enabled) return { kind: "coupled", scores: s, reason: "topology router disabled; default coupled" }
+  if (s.flat === null && s.decoupled === null && s.coupling === null)
+    return {
+      kind: "coupled",
+      scores: s,
+      reason: `${decisionLabel()} unavailable; default coupled (fail safe)`,
+    }
+  const { flat_threshold, decoupled_threshold, coupling_threshold } = c.topology
+  if (s.coupling !== null && s.coupling >= coupling_threshold)
+    return {
+      kind: "coupled",
+      scores: s,
+      reason: `coupled core: coupling ${fmtProb(s.coupling)} >= ${coupling_threshold} (flat=${fmtProb(s.flat)}, decoupled=${fmtProb(s.decoupled)})`,
+    }
+  if (s.decoupled !== null && s.decoupled >= decoupled_threshold)
+    return {
+      kind: "decoupled",
+      scores: s,
+      reason: `decoupled pods: decoupled ${fmtProb(s.decoupled)} >= ${decoupled_threshold}, coupling ${fmtProb(s.coupling)} < ${coupling_threshold}`,
+    }
+  if (s.flat !== null && s.flat >= flat_threshold)
+    return {
+      kind: "flat",
+      scores: s,
+      reason: `flat fast loop: flat ${fmtProb(s.flat)} >= ${flat_threshold}, coupling ${fmtProb(s.coupling)} < ${coupling_threshold}`,
+    }
+  return {
+    kind: "coupled",
+    scores: s,
+    reason: `coupled core: default (flat=${fmtProb(s.flat)}, decoupled=${fmtProb(s.decoupled)}, coupling=${fmtProb(s.coupling)})`,
+  }
+}
+
+/** One Jev call to route a task to flat / decoupled / coupled topology. */
+export const askTopology = async (
+  state: Record<string, unknown>,
+  c: FactoryConfig = factoryConfig(),
+): Promise<TopologyDecision> => {
+  if (!c.topology.enabled || !decisionsAvailable()) return chooseTopology(null, c)
+  try {
+    const res = await systemOne({
+      state: JSON.stringify(state),
+      questions: {
+        flat: noul(loadPrompt("jev/topology-flat")),
+        decoupled: noul(loadPrompt("jev/topology-decoupled")),
+        coupling: noul(loadPrompt("jev/topology-coupling")),
+      },
+    })
+    const scores: TopologyScores = {
+      flat: typeof res.answers?.flat?.noul === "number" ? res.answers.flat.noul : null,
+      decoupled: typeof res.answers?.decoupled?.noul === "number" ? res.answers.decoupled.noul : null,
+      coupling: typeof res.answers?.coupling?.noul === "number" ? res.answers.coupling.noul : null,
+    }
+    if (scores.flat !== null)
+      recordCase({
+        prompt: "jev/topology-flat",
+        vars: {},
+        state: JSON.stringify(state),
+        answer: scores.flat,
+      })
+    if (scores.decoupled !== null)
+      recordCase({
+        prompt: "jev/topology-decoupled",
+        vars: {},
+        state: JSON.stringify(state),
+        answer: scores.decoupled,
+      })
+    if (scores.coupling !== null)
+      recordCase({
+        prompt: "jev/topology-coupling",
+        vars: {},
+        state: JSON.stringify(state),
+        answer: scores.coupling,
+      })
+    return chooseTopology(scores, c)
+  } catch {
+    return chooseTopology(null, c)
+  }
+}
+
 // ---------- Per-conversation state ----------
 
 /** The evaluator's answer for one criterion at sdlc_plan (src/evaluate.ts). */
@@ -395,6 +504,8 @@ export type Sdlc = {
   firstLines: number | null
   /** Set when the diff grew past twice the first implement and Jev judged the growth not needed. */
   scopeWarning: string | null
+  /** Task-contingent execution topology routed at sdlc_plan (may escalate from flat -> coupled on T2 diff). */
+  topology?: TopologyDecision
   /** Snapshot id of the factory config this delivery run pinned at sdlc_plan; later config edits apply to new runs. */
   configId?: string
   /** Snapshot id of the prompt files this run pinned at sdlc_plan ($SF_STATE_DIR/prompt-snapshots/). */
@@ -539,11 +650,19 @@ export const shipBlockers = (
 
 // ---------- Task additions (code appends them, so a prompt cannot forget them) ----------
 
+const topologyRule = (t: TopologyDecision | undefined): string =>
+  t?.kind === "flat"
+    ? "Topology (flat fast loop): implement and verify in one direct pass; do not split into sub-workers."
+    : t?.kind === "decoupled"
+      ? "Topology (decoupled pods): stay strictly within your assigned file/module boundary; do not edit sibling pods' files."
+      : ""
+
 export const implementAddendum = (s: Sdlc): string =>
   `\n\n${loadPrompt("tasks/implement-rules", {
     criteria: criteriaWithChecks(s.criteria, contractFor(s)),
     design: isOn(s, "design"),
     docs: isOn(s, "docs"),
+    topology: topologyRule(s.topology),
     scopeWarning: s.scopeWarning ?? "",
   })}`
 
@@ -577,6 +696,7 @@ export const prBody = (
     `## Summary\n${summary.trim()}`,
     `## Acceptance criteria\n${s.criteria.map((c, i) => `- [${unproven.has(`AC-${i + 1}`) ? " " : "x"}] AC-${i + 1}: ${c}`).join("\n")}`,
     `## Risk\nTier ${s.risk?.tier ?? "?"}${s.risk?.reasons.length ? `: ${s.risk.reasons.join("; ")}` : ""}`,
+    ...(s.topology ? [`## Topology\n${s.topology.kind} (${s.topology.reason})`] : []),
     `## Gates\n${s.gates.map((g) => `- ${g.id}: ${g.chosen ? g.status : "skipped"} (${g.reason})${g.detail ? ` — ${g.detail}` : ""}`).join("\n")}`,
     ...(evaluation ? [`## Independent evaluation\n${evaluation}`] : []),
     `## Evidence\n\`\`\`\n${evidence.trim().slice(0, 6000)}\n\`\`\``,
@@ -657,7 +777,10 @@ export const supplyChainScan = async (workdir: string, base: string): Promise<{ 
     : ""
   return problems.length
     ? { ok: false, detail: problems.join("; ") + note }
-    : { ok: true, detail: `betterleaks clean; ${lockfiles.length} changed lockfile(s) scanned, no new flags${note}` }
+    : {
+        ok: true,
+        detail: `betterleaks clean; ${lockfiles.length} changed lockfile(s) scanned, no new flags${note}`,
+      }
 }
 
 type OsvReport = {
@@ -714,20 +837,15 @@ const baseLockfile = (workdir: string, base: string, lf: string): string | null 
   }
 }
 
-// ---------- Lessons per repo folder ----------
+// ---------- Lessons per repo folder (delegated to evidence-gated ledger in src/lessons.ts) ----------
 
-export const lessonsFile = (root: string, folderId: string) => path.join(root, "lessons", `${folderId}.md`)
-export const readLessons = (root: string, folderId: string): string[] =>
-  (readOr(lessonsFile(root, folderId)) ?? "")
-    .split("\n")
-    .filter((l) => l.startsWith("- "))
-    .map((l) => l.slice(2))
-
-/** Add lessons (deduplicated), keep the newest 20. */
-export const addLessons = (root: string, folderId: string, lessons: string[]): string[] => {
-  const all = [...readLessons(root, folderId), ...lessons.map((l) => l.trim()).filter(Boolean)]
-  const kept = [...new Set(all.reverse())].reverse().slice(-20)
-  mkdirSync(path.dirname(lessonsFile(root, folderId)), { recursive: true })
-  writeFileSync(lessonsFile(root, folderId), `${kept.map((l) => `- ${l}`).join("\n")}\n`)
-  return kept
-}
+export {
+  addLessons,
+  ledgerFile,
+  lessonKey,
+  lessonsFile,
+  readLedger,
+  readLessons,
+  recordLessons,
+  recordLessonRunSuccess,
+} from "./lessons.ts"

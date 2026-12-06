@@ -68,12 +68,58 @@ min_severity = ["medium", "high", "critical"]
 # Changed lines since the last review at or above this re-run the review.
 rereview_lines = 100
 max_rounds = 2
+# Keep medium+ findings independently flagged by 2+ distinct model families even if Jev prose score is borderline.
+convergence_auto_keep = true
+# Run a 1-step executable reproducer when model families disagree on a medium+ finding.
+reproduce_disagreements = true
 
 [sdlc]
 # The delivery loop stops when Jev's moreWork is below this.
 done_below = 0.3
 # Fix rounds after the first push, per ship approval.
 max_fix_rounds = 5
+
+# Task-contingent execution topology (selected at sdlc_plan by Jev coupling/edge-case classification).
+[topology]
+enabled = true
+# Jev probability at or above which a localized, deterministic task uses a flat fast loop.
+flat_threshold = 0.7
+# Jev probability at or above which separable subtasks use decoupled parallel pods.
+decoupled_threshold = 0.65
+# Jev probability at or above which tight cross-module coupling forces coupled core mode.
+coupling_threshold = 0.65
+# Max edit-test iterations inside a flat fast loop before escalating.
+flat_max_attempts = 3
+# Max isolated parallel workers in decoupled pods mode.
+decoupled_max_pods = 3
+
+# Goal loop backtracking and counterfactual exploration.
+[goal_loop]
+# Enable git-archive counterfactual backtracking when loops regress or stall.
+backtrack_enabled = true
+# Consecutive loops without progress before pausing for the human.
+no_progress_limit = 2
+# Consecutive loops without AC improvement before backtracking to the best archived commit.
+backtrack_after_stalls = 2
+# Maximum automatic backtracks per goal before pausing for human direction.
+max_backtracks = 3
+# Parallel decoupled spike workers to run after backtracking to escape a failed idea basin.
+spike_workers = 2
+
+# Anti-superstitious learning controls (prompt replay and repo lesson ledger).
+[learning]
+# Fraction of recorded cases reserved as a temporal holdout set when evaluating prompt proposals.
+eval_holdout_share = 0.4
+# Minimum paired standard-error gain (z-score) on holdout required to recommend Apply.
+eval_min_se = 1.0
+# Synthetic counterfactual perturbations evaluated per prompt proposal.
+eval_counterfactuals = 3
+# Distinct runs that must observe a candidate lesson before it enters sub-coordinator prompts.
+lesson_min_occurrences = 2
+# Maximum active lessons injected per repo.
+lesson_max_active = 20
+# Consecutive active-run recurrences before a lesson auto-retires as ineffective.
+lesson_expire_after_misses = 3
 
 [fanout]
 # Most research or optimize workers per fan-out.

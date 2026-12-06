@@ -109,15 +109,27 @@ test("tasks and contract.md carry each criterion's agreed check", () => {
   expect(contractMarkdown(["x works", "y works"], contract)).toContain("## AC-2: y works\n- no check agreed")
 })
 
-test("the evaluator may write only under its output folder and never change git state", () => {
+test("the evaluator may write only under its output folder, never change git state, and stays narrative-blind", () => {
   const gate = evaluatorPermissions("/state/w-1/evaluate")
   const ask = (r: object) => gate(r as never, {} as never) as { kind: string }
   expect(ask({ kind: "write", fileName: "/state/w-1/evaluate/verdicts.json" }).kind).not.toBe("reject")
   expect(ask({ kind: "write", fileName: "/repo/src/main.rs" }).kind).toBe("reject")
   expect(ask({ kind: "write", fileName: "/state/w-1/evaluate/../../x" }).kind).toBe("reject")
-  for (const cmd of ["git commit -am x", "git -C /r stash", "cd /r && git checkout .", "git push origin x"])
+  for (const file of ["/repo/.factory/design.md", "/repo/.factory/pr.md", "/repo/.factory/evidence.md"])
+    expect(ask({ kind: "read", fileName: file }).kind).toBe("reject")
+  expect(ask({ kind: "read", fileName: "/repo/.factory/contract.md" }).kind).not.toBe("reject")
+  for (const cmd of [
+    "git commit -am x",
+    "git -C /r stash",
+    "cd /r && git checkout .",
+    "git push origin x",
+    "git log --oneline",
+    "git show HEAD",
+    "cat .factory/design.md",
+    "head .factory/evidence.md",
+  ])
     expect(ask({ kind: "shell", fullCommandText: cmd }).kind).toBe("reject")
-  for (const cmd of ["cargo build", "git diff main", "curl -s :18080/v1/models", "git log --oneline"])
+  for (const cmd of ["cargo build", "git diff main", "curl -s :18080/v1/models"])
     expect(ask({ kind: "shell", fullCommandText: cmd }).kind).not.toBe("reject")
 })
 
