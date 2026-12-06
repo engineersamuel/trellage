@@ -1,4 +1,10 @@
 {
+  "jsPlugins": [
+    {
+      "name": "landmines",
+      "specifier": "@interfere/landmines"
+    }
+  ],
   "plugins": ["typescript", "vitest"],
   "env": {
     "node": true
@@ -12,6 +18,14 @@
     "no-dupe-keys": "error",
     "@typescript-eslint/no-explicit-any": "warn",
     "@typescript-eslint/no-unused-vars": "error",
+    "landmines/no-clipboard-read-text": "error",
+    "landmines/no-imported-mutation": "error",
+    "landmines/no-project-max-workers": "error",
+    "landmines/no-self-container-query": "error",
+    "landmines/no-shared-signal": "error",
+    "landmines/no-stale-render-assertion": "error",
+    "landmines/no-styling-class-assertion": "error",
+    "landmines/strict-msw": "error",
     "no-control-regex": "off"
   }
 }

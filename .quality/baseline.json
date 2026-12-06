@@ -286,7 +286,7 @@
         "types:packages/trellage-runtime/src/native-run/prime-runtime.ts:PrimeRuntimeIdentity"
       ],
       "reason": "Existing graph findings at adoption; new findings fail.",
-      "settings": "02b4b553f35e35cb40caec72e5a956cc780bb09302585ec2fb291c62b5d70d8d"
+      "settings": "a5aa291add7b29119b3412a2e139d8871168ecd7f5c002fb862b59b7e284b6e5"
     },
     "oxfmt": {
       "files": {
@@ -3642,7 +3642,7 @@
           "sha256": "077b6f37f4d39226afd426b8a2663afc7b44afeef1db45174db25d0782276230"
         }
       },
-      "settings": "68e817cdf22356ce2504eed5e784750e736c76190fd71dc0d8a9e6336a48a594"
+      "settings": "349ee7656eea4d4dc709a9338aa967f2228e24c4a4ff29b28d5b80ce6e7b62bb"
     },
     "ruff": {
       "files": {
