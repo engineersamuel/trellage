@@ -267,6 +267,15 @@ export const synthesisTask = (inputs: string[], out: string) =>
 const list = (fs: ScoredFinding[]) =>
   fs.map((x) => `- [${x.severity}] ${x.title} (${x.file}): ${x.problem}${x.fix ? ` Fix: ${x.fix}` : ""}`).join("\n")
 
+/** Kept findings of the thread's earlier reviews, for the fix worker (oldest first). */
+export const earlierFindings = (all: Iterable<CodeReview>, r: CodeReview, max = 30): string =>
+  [...all]
+    .filter((x) => x.id !== r.id && (r.threadId ? x.threadId === r.threadId : x.scopeId === r.scopeId))
+    .sort((a, b) => a.at - b.at)
+    .flatMap((x) => x.findings.filter((y) => y.keep).map((y) => `- ${x.id}: [${y.severity}] ${y.title} (${y.file})`))
+    .slice(-max)
+    .join("\n") || "(none)"
+
 /**
  * Run the code review of the scope's worktree diff against `base`. Never throws: failures land in the review.
  * `fixWith` lets the caller reuse the idle implement worker; otherwise a new implement worker fixes.
@@ -375,11 +384,12 @@ export const codeReview = async (
       console.log(`[code-review] ${r.id} dropped ${x.id} "${x.title}": ${x.reason}`)
     if (kept.length) {
       set({ status: "fixing" })
-      await wait(
-        () =>
-          spawn("review-fix", "implement", loadPrompt("tasks/review-fix", { base: opts.base, findings: list(kept) })),
-        "review fix",
-      )
+      const task = loadPrompt("tasks/review-fix", {
+        base: opts.base,
+        findings: list(kept),
+        earlier: earlierFindings(f.codeReviews.values(), r),
+      })
+      await wait(() => spawn("review-fix", "implement", task), "review fix")
       set({ status: "verifying" })
       await wait(
         () => spawn("review-verify", "verify", loadPrompt("tasks/review-verify", { findings: list(kept) })),
