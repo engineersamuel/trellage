@@ -47,6 +47,8 @@ export type Evaluation = {
   workerIds: string[]
   /** Things the human should know (the evaluator changed files, a check had no verdict). */
   notes: string[]
+  /** Every failed verdict of every round, kept so later fix rounds see what already failed. */
+  failures?: { round: number; id: string; note: string }[]
   error?: string
   at: number
 }
@@ -248,6 +250,15 @@ export const lastEvaluation = (all: Iterable<Evaluation>, scopeId: string): Eval
     .sort((a, b) => a.at - b.at)
     .at(-1)
 
+/** Failed verdicts of the thread's earlier rounds and evaluations, for the fix worker (newest last). */
+export const earlierFailures = (all: Iterable<Evaluation>, e: Evaluation, max = 30): string =>
+  [...all]
+    .filter((x) => (e.threadId ? x.threadId === e.threadId : x.scopeId === e.scopeId))
+    .sort((a, b) => a.at - b.at)
+    .flatMap((x) => (x.failures ?? []).map((v) => `- ${x.id} round ${v.round}, ${v.id}: ${v.note.slice(0, 300)}`))
+    .slice(-max)
+    .join("\n") || "(none)"
+
 /** Verdicts as grade results: AC id → pass or fail. */
 export const verdictResults = (e: Evaluation): Record<string, "pass" | "fail"> =>
   Object.fromEntries(e.verdicts.map((v) => [v.id, v.verdict]))
@@ -338,6 +349,9 @@ export const evaluate = async (f: Factory, scope: Scope, s: Sdlc, c: FactoryConf
         notes.push(`evaluator round ${round} changed files in the worktree; check git status`)
       set({ verdicts, notes, file: { path: file, sha256: createHash("sha256").update(text).digest("hex") } })
       const failed = verdicts.filter((v) => v.verdict === "fail")
+      // The ledger before this round: the fix worker sees this round's failures in `failed`.
+      const earlier = earlierFailures(f.evaluations.values(), e)
+      set({ failures: [...(e.failures ?? []), ...failed.map((v) => ({ round, id: v.id, note: v.note }))] })
       if (!failed.length || round >= c.evaluate.max_rounds) break
       set({ status: "fixing" })
       const list = failed
@@ -352,7 +366,7 @@ export const evaluate = async (f: Factory, scope: Scope, s: Sdlc, c: FactoryConf
           name: "evaluate-fix",
           step: "implement",
           ...(s.implementerModel ? { model: s.implementerModel } : {}),
-          task: loadPrompt("tasks/evaluate-fix", { failed: list, contract }) + implementAddendum(s),
+          task: loadPrompt("tasks/evaluate-fix", { failed: list, contract, earlier }) + implementAddendum(s),
         },
         track,
       )
