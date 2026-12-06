@@ -141,7 +141,7 @@ export const codeChecks = (
 }
 
 const evaluationResult = (evaluation: readonly { verdict: "pass" | "fail" }[] | null): Result => {
-  if (evaluation === null) return "n/a"
+  if (evaluation === null || evaluation.length === 0) return "n/a"
   return evaluation.every((x) => x.verdict === "pass") ? "pass" : "fail"
 }
 

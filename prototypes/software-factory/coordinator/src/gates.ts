@@ -131,7 +131,8 @@ export const planSdlc = async (
  */
 export const planApprovalCheck = (f: Factory, scopeId: string): { wait: string | null; notes: string[] } => {
   const k = f.sdlc.get(scopeId)?.contractState
-  const line = (x: { id: string; problem: string; rewrite: string }) => `${x.id}: ${x.problem} Suggested: ${x.rewrite}`
+  const line = (x: { id: string; problem: string; rewrite: string; rejectedCheck?: string }) =>
+    `${x.id}: ${x.problem}${x.rejectedCheck ? ` Rejected check: \`${x.rejectedCheck}\`.` : ""} Suggested: ${x.rewrite}`
   if (!k || k.status === "failed") return { wait: null, notes: [] }
   if (k.status === "running")
     return {

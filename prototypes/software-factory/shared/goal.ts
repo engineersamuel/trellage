@@ -103,9 +103,17 @@ export type GoalLoop = {
   commit: string
   acPassed: number
   acTotal: number
+  /** Failing or missing AC ids at the end of this loop. */
+  failedAcs?: string[]
+  /** PR check status when this loop reported. */
+  prChecks?: ChecksState | null
+  /** Hash of the normalized worktree diff against base when this loop reported. */
+  diffHash?: string | null
+  /** True when this loop repeated an earlier state without progress. */
+  livelock?: boolean
   /** The goal's spend when this loop reported (all loops so far). */
   usd: number
-  /** More ACs pass than in any earlier loop, or a new commit. */
+  /** Monotone progress: more ACs pass, criteria established, or PR checks improved without AC regression. */
   progress: boolean
 }
 
@@ -120,7 +128,7 @@ export type GoalState = {
   /** True when the next loop should start once the conversation is idle. */
   next: boolean
   acs: Record<string, Verdict>
-  acSource: "evaluator" | "evidence" | null
+  acSource: "evaluator" | "stale-evaluator" | "evidence" | null
   pr: { url: string; checks: ChecksState } | null
   loops: GoalLoop[]
   /** Loops in a row without progress. */
