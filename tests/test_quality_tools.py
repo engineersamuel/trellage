@@ -69,6 +69,9 @@ class InstalledToolTests(unittest.TestCase):
         for name in set(checks.CONFIGS.values()) | {"mise.toml", "package.json", str(quality.SCANNER_CONFIG)}:
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(checks.ROOT / name, self.root / name)
+        landmines = self.root / "node_modules" / "@interfere" / "landmines"
+        landmines.parent.mkdir(parents=True, exist_ok=True)
+        landmines.symlink_to(checks.ROOT / "node_modules" / "@interfere" / "landmines", target_is_directory=True)
 
     def write(self, name, text):
         path = self.root / name

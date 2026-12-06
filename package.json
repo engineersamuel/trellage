@@ -67,6 +67,7 @@
     "url": "git+https://github.com/engineersamuel/trellage.git"
   },
   "devDependencies": {
+    "@interfere/landmines": "0.4.0",
     "@swc/core": "1.16.22",
     "@types/bun": "1.4.4",
     "@types/node": "26.5.1",
