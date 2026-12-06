@@ -26,6 +26,8 @@
 import "./src/windowsHome.ts"
 import { Console, Effect, Stream } from "effect"
 import { goalCommand } from "./goal-cli.ts"
+import { evalCommand } from "./eval-cli.ts"
+import { epicCommand } from "./epic-cli.ts"
 import { tournamentCommand } from "./tournament-cli.ts"
 import { syncUserConfig } from "./src/configSync.ts"
 import { accountabilityCommand } from "./accountability-cli.ts"
@@ -206,6 +208,10 @@ const program = (() => {
       )
     case "tournament":
       return tournamentCommand(json, rest)
+    case "eval":
+      return evalCommand(rest)
+    case "epic":
+      return epicCommand(rest)
     case "accountability":
       return Effect.tryPromise({
         try: () => accountabilityCommand(rest),

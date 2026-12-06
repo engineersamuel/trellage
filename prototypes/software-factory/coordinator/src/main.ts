@@ -67,6 +67,17 @@ import {
   type MergeResult,
 } from "./cos.ts"
 import { inRun, rerunInterruptedReview } from "./gates.ts"
+import { decisionsAddendum, recordApprovalDecision } from "./escalation.ts"
+import { listArmEvalRuns, loadFrozenFindings, runArmEval, type EvalArm, type FindingSource } from "./armEval.ts"
+import { awaitGateWorker } from "./gateWorker.ts"
+import {
+  EpicStore,
+  failEpicNodeForDeletedThread,
+  formatEpicSummary,
+  nextReadyNodes,
+  recoverInterruptedEpicNodes,
+  type TaskNodeInput,
+} from "./epics.ts"
 import {
   interruptedScopes,
   recentProcesses,
@@ -127,7 +138,17 @@ import { sendWhenIdle } from "./delivery.ts"
 import { freshTurn, reportNudge, reportPrompt, shouldReport, type Report } from "./report.ts"
 import { pendingReview } from "./security.ts"
 import { branchPr, pastWorkers, runWorkers, withSubagents, type Run } from "./run.ts"
-import { costReport, GOAL_PAGE_AGENT, gradeCost, rollUp, runCost, type AgentInfo } from "./costs.ts"
+import {
+  add,
+  costReport,
+  GOAL_PAGE_AGENT,
+  gradeCost,
+  rollUp,
+  runCost,
+  totalsOf,
+  zero,
+  type AgentInfo,
+} from "./costs.ts"
 import { factoryConfig } from "./config.ts"
 import { addLessons, artifact, readLessons, unprovenCriteria } from "./sdlc.ts"
 import { makeGrading } from "./grading.ts"
@@ -322,6 +343,20 @@ const globalScopeTools = (
       }
     },
     status: snapshot,
+    epics: {
+      create: (input) => {
+        const epic = epics.create(input)
+        factory.publish("coordinator", "factory.epic_updated", null, now(), epic)
+        return epic
+      },
+      revise: (eid, patch) => {
+        const epic = epics.revise(eid, patch)
+        factory.publish("coordinator", "factory.epic_updated", null, now(), epic)
+        return epic
+      },
+      requestApproval: (eid) => requestEpicApproval(eid, chat),
+      status: (eid) => (eid ? (epics.get(eid) ?? { error: `unknown epic ${eid}` }) : epics.list()),
+    },
   }),
 ]
 
@@ -841,6 +876,7 @@ const deleteThread = async (id: string): Promise<void> => {
     await stopConversationWorkers(t.id)
     discardWorktree(repo, t as Worktree)
   }
+  onEpicThreadDeleted(id)
   threads.delete(id)
   factory.publish("coordinator", "factory.thread_updated", null, now(), { threadId: id })
   if (t?.worktree) {
@@ -978,6 +1014,16 @@ const syncClientTools = async (w: Worker, tools: unknown): Promise<Set<string>> 
   return new Set(list.map((t) => t.name))
 }
 
+/** Persist every answered decision to the conversation worktree's `.factory/decisions.md` ledger. */
+const persistDecisionToWorktree = (a: Approval) => {
+  const tid = a.reportThreadId ?? a.threadId
+  const wt = tid ? threads.get(tid)?.worktree : null
+  if (wt) {
+    factory.approvals.recordDecision(wt, a)
+    recordApprovalDecision(wt, a)
+  }
+}
+
 /**
  * Answer the decisions a resuming run answers (AG-UI `resume`).
  * A resolved entry answers the decision; a cancelled one leaves it open in the decision center.
@@ -991,8 +1037,13 @@ const resumeAnswers = (resume: unknown): string[] =>
     try {
       const note = typeof payload.note === "string" && payload.note.trim() ? payload.note.trim() : null
       const a = factory.approvals.answer(String(r.interruptId), payload.answer, note)
+      persistDecisionToWorktree(a)
       factory.publish("coordinator", "factory.approval_answered", null, now(), a)
-      return improvementAnswered(a) || budgetAnswered(a) || goalAnswered(a) || tournamentBudgetAnswered(a)
+      return improvementAnswered(a) ||
+        budgetAnswered(a) ||
+        goalAnswered(a) ||
+        tournamentBudgetAnswered(a) ||
+        epicAnswered(a)
         ? []
         : [answerPrompt(a)]
     } catch (e) {
@@ -1304,9 +1355,16 @@ const cosLog = (
 const ruleAnswer = (id: string, pick: string, rule: string, why: string) => {
   try {
     const a = factory.approvals.answer(id, pick, `Chief of Staff rule ${rule}: ${why}`, `cos:${rule}`)
+    persistDecisionToWorktree(a)
     factory.publish("coordinator", "factory.approval_answered", null, now(), a)
     cosLog(rule, a.threadId, `answer decision ${a.id}`, "done", `"${a.title}": ${pick} (${why})`)
-    if (!improvementAnswered(a) && !budgetAnswered(a) && !goalAnswered(a) && !tournamentBudgetAnswered(a))
+    if (
+      !improvementAnswered(a) &&
+      !budgetAnswered(a) &&
+      !goalAnswered(a) &&
+      !tournamentBudgetAnswered(a) &&
+      !epicAnswered(a)
+    )
       answerApproval(a)
   } catch (e) {
     cosLog(rule, null, `answer decision ${id}`, "failed", e instanceof Error ? e.message : String(e))
@@ -2087,6 +2145,7 @@ const prEventFor = (t: Thread, pr: BranchPr) => {
   // Green and not merged: the sub-coordinator merges it (R3). Red: its fix loop (R4) runs in the finish worker.
   if (ev === "pr-green" && ruleOn("r3"))
     deliverAndLog(t.id, `[Chief of Staff · rule R3] ${pr.url} is green. Call merge_pr now.`)
+  if (ev === "merged") onEpicThreadMerged(t.id, pr.url)
 }
 const prSweep = makeTodoPrSweep({
   threads,
@@ -2249,9 +2308,118 @@ const cardScope = (id: string): Scope => {
   return { id, threadId: t?.id ?? null }
 }
 
-// Per-goal state (ADR 0007) and cost limits; created before the server so every handler can use them.
+// Per-goal state (ADR 0007), cost limits, and version-pinned Task-DAG epics.
 const goalStates = new GoalStates(factory.root)
 const goalBudgets = new GoalBudgets(factory.root)
+const epics = new EpicStore(factory.root)
+
+const EPIC_APPROVE = "Approve epic plan"
+const EPIC_REVISE = "Reject / request revision"
+
+const requestEpicApproval = (epicId: string, threadId: string | null) => {
+  const epic = epics.get(epicId)
+  if (!epic) throw new Error(`unknown epic ${epicId}`)
+  const card = factory.approvals.open({
+    kind: "approval",
+    threadId,
+    title: `Approve epic ${epic.id} (v${epic.planVersion}): ${epic.title}`.slice(0, 120),
+    summary: formatEpicSummary(epic),
+    options: [EPIC_APPROVE, EPIC_REVISE],
+    optionDetails: [
+      `Pin approval to plan hash ${epic.planHash.slice(0, 12)} and dispatch ready tasks`,
+      "Leave epic in draft for revision",
+    ],
+    context: `epic · ${epic.id} v${epic.planVersion}`,
+    topic: "plan",
+    humanOnly: true,
+    escalationClass: "explicit_signoff",
+    planHash: epic.planHash,
+  })
+  const updated = epics.bindApproval(epic.id, card.id)
+  factory.publish("coordinator", "factory.approval_requested", null, now(), card)
+  factory.publish("coordinator", "factory.epic_updated", null, now(), updated)
+  return { epic: updated, approval: card }
+}
+
+const dispatchEpicReadyNodes = (epicId: string): string[] => {
+  const epic = epics.get(epicId)
+  if (!epic) return []
+  const ready = nextReadyNodes(epic)
+  const dispatched: string[] = []
+  const approvalThreadId = epic.approvalId ? factory.approvals.get(epic.approvalId)?.threadId : null
+  const decisionWorkdir = approvalThreadId ? threads.get(approvalThreadId)?.worktree : null
+  const decisions = decisionWorkdir
+    ? decisionsAddendum(decisionWorkdir, factory.approvals.decisionEntries(decisionWorkdir))
+    : ""
+  for (const node of ready) {
+    try {
+      const t = threads.create(
+        `[${epic.id}/${node.id}] ${node.title}`,
+        epic.folderId,
+        worktreeFor(epic.folderId, node.baseBranch),
+      )
+      const updated = epics.markNode(epic.id, node.id, "running", { threadId: t.id })
+      factory.publish("coordinator", "factory.epic_updated", null, now(), updated)
+      const prompt = [
+        `Epic ${epic.id} (${epic.title}) — Task ${node.id}: ${node.title}`,
+        node.dependsOn.length ? `Merged parent tasks: ${node.dependsOn.join(", ")}` : "",
+        "",
+        node.prompt,
+        decisions,
+      ]
+        .filter(Boolean)
+        .join("\n")
+      deliverAndLog(t.id, prompt)
+      dispatched.push(node.id)
+    } catch (e) {
+      const updated = epics.markNode(epic.id, node.id, "failed", {
+        error: e instanceof Error ? e.message : String(e),
+      })
+      factory.publish("coordinator", "factory.epic_updated", null, now(), updated)
+    }
+  }
+  return dispatched
+}
+
+const epicAnswered = (a: Approval): boolean => {
+  const epic = epics.byApproval(a.id)
+  if (!epic) return false
+  if (a.status !== "answered" || a.answeredBy !== null) return true
+  if (a.answer !== EPIC_APPROVE) {
+    const paused = epics.setStatus(epic.id, "draft")
+    factory.publish("coordinator", "factory.epic_updated", null, now(), paused)
+    return true
+  }
+  const result = epics.approve(epic.id, a.planHash ?? "")
+  if (!result.ok) {
+    factory.publish("coordinator", "factory.epic_approval_stale", null, now(), {
+      epicId: epic.id,
+      approvalId: a.id,
+      error: result.error,
+    })
+    return true
+  }
+  factory.publish("coordinator", "factory.epic_updated", null, now(), result.epic)
+  dispatchEpicReadyNodes(result.epic.id)
+  return true
+}
+
+const onEpicThreadMerged = (threadId: string, prUrl?: string): void => {
+  const hit = epics.byThread(threadId)
+  if (!hit || (hit.node.status !== "running" && hit.node.status !== "pr_open")) return
+  const updated = epics.markNode(hit.epic.id, hit.node.id, "merged", ...(prUrl ? [{ prUrl }] : []))
+  factory.publish("coordinator", "factory.epic_updated", null, now(), updated)
+  if (updated.status === "running") dispatchEpicReadyNodes(updated.id)
+}
+
+function onEpicThreadDeleted(threadId: string): void {
+  const updated = failEpicNodeForDeletedThread(epics, threadId)
+  if (!updated) return
+  factory.publish("coordinator", "factory.epic_updated", null, now(), updated)
+}
+
+for (const epic of recoverInterruptedEpicNodes(epics))
+  factory.publish("coordinator", "factory.epic_updated", null, now(), epic)
 const goals = makeGoals(
   goalsDir(),
   steps().map((step) => step.id),
@@ -2367,6 +2535,16 @@ const costTree = () => {
     costs: rollUp(factory.store.usageRows(), [...byId.values()], factory.store.rates(), usd, DESK_ID),
     usd,
   }
+}
+
+/** Cost of one worker's own model calls; unknown or partly unpriced usage stays unavailable. */
+const workerUsd = (workerId: string): number | null => {
+  const rows = factory.store.usageRowsOf(workerId)
+  if (!rows.length) return null
+  const rates = factory.store.rates()
+  const usdPerAic = factoryConfig().costs.usd_per_ai_credit
+  const total = rows.reduce((sum, row) => add(sum, totalsOf(row, rates[row.model], usdPerAic)), zero())
+  return total.unpricedCalls ? null : total.usd
 }
 
 /** The delivery record of a repo conversation; null when the thread does not exist. */
@@ -2775,11 +2953,18 @@ const routes: [string, RegExp, Handler][] = [
           typeof b.note === "string" && b.note.trim() ? b.note.trim() : null,
           typeof b.by === "string" && b.by.trim() ? b.by.trim().slice(0, 200) : null,
         )
+        persistDecisionToWorktree(a)
         factory.publish("coordinator", "factory.approval_answered", null, now(), a)
         const folderId = a.threadId ? threads.get(a.threadId)?.folderId : undefined
         const lesson = judgmentLesson(a)
         if (lesson && folderId && folderId !== GENERAL.id) addLessons(factory.root, folderId, [lesson])
-        if (!improvementAnswered(a) && !budgetAnswered(a) && !goalAnswered(a) && !tournamentBudgetAnswered(a))
+        if (
+          !improvementAnswered(a) &&
+          !budgetAnswered(a) &&
+          !goalAnswered(a) &&
+          !tournamentBudgetAnswered(a) &&
+          !epicAnswered(a)
+        )
           answerApproval(a)
         return json(a)
       } catch (e) {
@@ -2787,7 +2972,206 @@ const routes: [string, RegExp, Handler][] = [
       }
     },
   ],
+  ["GET", /^\/api\/epics$/, () => json(epics.list())],
+  [
+    "POST",
+    /^\/api\/epics$/,
+    async (req) => {
+      try {
+        const b = bodyFields(await req.json())
+        const epic = epics.create({
+          ...(typeof b.id === "string" ? { id: b.id } : {}),
+          title: String(b.title ?? ""),
+          folderId: String(b.folderId ?? ""),
+          nodes: (Array.isArray(b.nodes) ? b.nodes : []) as TaskNodeInput[],
+          ...(typeof b.maxParallel === "number" ? { maxParallel: b.maxParallel } : {}),
+        })
+        factory.publish("coordinator", "factory.epic_updated", null, now(), epic)
+        return json(epic, 201)
+      } catch (e) {
+        return bad(e)
+      }
+    },
+  ],
+  [
+    "GET",
+    /^\/api\/epics\/([^/]+)$/,
+    (_req, _url, [id]) => {
+      const epic = epics.get(id!)
+      return epic ? json(epic) : json({ error: `unknown epic ${id}` }, 404)
+    },
+  ],
+  [
+    "PATCH",
+    /^\/api\/epics\/([^/]+)$/,
+    async (req, _url, [id]) => {
+      try {
+        const b = bodyFields(await req.json())
+        const epic = epics.revise(
+          id!,
+          {
+            ...(typeof b.title === "string" ? { title: b.title } : {}),
+            ...(typeof b.maxParallel === "number" ? { maxParallel: b.maxParallel } : {}),
+            ...(Array.isArray(b.nodes) ? { nodes: b.nodes as TaskNodeInput[] } : {}),
+          },
+          new Set(threads.list().map((t) => t.id)),
+        )
+        factory.publish("coordinator", "factory.epic_updated", null, now(), epic)
+        return json(epic)
+      } catch (e) {
+        return bad(e)
+      }
+    },
+  ],
+  [
+    "POST",
+    /^\/api\/epics\/([^/]+)\/request-approval$/,
+    (_req, _url, [id]) => {
+      try {
+        const epic = epics.get(id!)
+        if (!epic) return json({ error: `unknown epic ${id}` }, 404)
+        if (epic.status !== "draft") return json({ error: `epic ${id} is not a draft` }, 409)
+        const result = requestEpicApproval(epic.id, null)
+        return json(result, 201)
+      } catch (e) {
+        return bad(e)
+      }
+    },
+  ],
+  [
+    "POST",
+    /^\/api\/epics\/([^/]+)\/dispatch$/,
+    (_req, _url, [id]) => {
+      const epic = epics.get(id!)
+      if (!epic) return json({ error: `unknown epic ${id}` }, 404)
+      const dispatched = dispatchEpicReadyNodes(epic.id)
+      return json({ epic: epics.get(epic.id) ?? epic, dispatched })
+    },
+  ],
+  [
+    "POST",
+    /^\/api\/epics\/([^/]+)\/nodes\/([^/]+)\/retry$/,
+    (_req, _url, [id, nodeId]) => {
+      try {
+        const updated = epics.retryNode(id!, nodeId!)
+        factory.publish("coordinator", "factory.epic_updated", null, now(), updated)
+        const dispatched = updated.status === "running" ? dispatchEpicReadyNodes(updated.id) : []
+        return json({ epic: epics.get(updated.id) ?? updated, dispatched })
+      } catch (e) {
+        return bad(e)
+      }
+    },
+  ],
+  ["GET", /^\/api\/runner\/nodes$/, () => json(factory.runners.leases.listNodes())],
+  [
+    "POST",
+    /^\/api\/runner\/nodes$/,
+    async (req) => {
+      try {
+        const b = bodyFields(await req.json())
+        const id = String(b.id ?? "").trim()
+        const url = typeof b.url === "string" ? b.url.trim().replace(/\/$/, "") : null
+        const maxSlots = typeof b.maxSlots === "number" && b.maxSlots >= 0 ? Math.floor(b.maxSlots) : 4
+        if (!id) return bad(new Error("node id required"))
+        const node = factory.runners.leases.registerNode({
+          id,
+          kind: id === "local" ? "local" : "remote",
+          url: id === "local" ? null : url,
+          maxSlots,
+          healthy: b.healthy !== false,
+          ...(typeof b.token === "string" && b.token.trim() ? { token: b.token.trim() } : {}),
+        })
+        return json(node, 201)
+      } catch (e) {
+        return bad(e)
+      }
+    },
+  ],
+  [
+    "GET",
+    /^\/api\/runner\/leases$/,
+    (_req, url) => {
+      const status = url.searchParams.get("status") as "active" | "released" | "expired" | null
+      return json(factory.runners.leases.listLeases(status ?? undefined))
+    },
+  ],
   ["GET", /^\/api\/extension-errors$/, () => json([...factory.extensionErrors.values()])],
+  [
+    "GET",
+    /^\/api\/eval\/fixtures$/,
+    (_req, url) => {
+      const source = url.searchParams.get("source") as FindingSource | null
+      const limit = Number(url.searchParams.get("limit") ?? "0") || undefined
+      return json(
+        loadFrozenFindings(factory.root, {
+          ...(source ? { source } : {}),
+          ...(limit ? { limit } : {}),
+        }),
+      )
+    },
+  ],
+  [
+    "GET",
+    /^\/api\/eval\/runs$/,
+    (_req, url) => {
+      const limit = Number(url.searchParams.get("limit") ?? "20") || 20
+      return json(listArmEvalRuns(factory.root, limit))
+    },
+  ],
+  [
+    "POST",
+    /^\/api\/eval\/run$/,
+    async (req) => {
+      try {
+        const b = bodyFields(await req.json())
+        const arms = (Array.isArray(b.arms) ? b.arms : []) as EvalArm[]
+        if (!arms.length) return bad(new Error("arms must be a non-empty array"))
+        const source = typeof b.source === "string" ? (b.source as FindingSource) : undefined
+        const limit = typeof b.limit === "number" && b.limit > 0 ? b.limit : factoryConfig().arm_eval.default_limit
+        const fixtures = loadFrozenFindings(factory.root, { ...(source ? { source } : {}), limit })
+        const run = await runArmEval({
+          root: factory.root,
+          arms,
+          fixtures,
+          executor: async ({ arm, fixture, worktree }) => {
+            const promptBody =
+              arm.promptText ??
+              `${arm.promptName ? loadPrompt(arm.promptName, { base: fixture.baseSha, findings: `- [${fixture.severity}] ${fixture.finding.title} (${fixture.finding.file}): ${fixture.finding.detail}` }) : `Inspect this finding and fix it only if it is real and worth changing; if it is a false positive or harmful change, leave the repository untouched and explain why.\n\nFinding: [${fixture.severity}] ${fixture.finding.title}\nFile: ${fixture.finding.file}\nDetail: ${fixture.finding.detail}`}${arm.promptAppend ? `\n\n${arm.promptAppend}` : ""}`
+            let workerId: string | null = null
+            let worker: Worker | null = null
+            try {
+              worker = await awaitGateWorker(
+                async () => {
+                  const spawned = await factory.spawn({
+                    name: `arm-eval-${arm.name}`,
+                    role: "worker",
+                    step: "implement",
+                    workdir: worktree,
+                    task: promptBody,
+                    ...(arm.model ? { model: arm.model } : {}),
+                    ...(arm.effort ? { effort: arm.effort } : {}),
+                  })
+                  workerId = spawned.id
+                  return spawned
+                },
+                `arm-eval ${arm.name}`,
+                (id) => factory.stop(id),
+                factoryConfig(),
+              )
+              return { usd: workerUsd(worker.id), note: worker.lastMessage?.slice(0, 200) }
+            } catch (e) {
+              return { error: e instanceof Error ? e.message : String(e) }
+            } finally {
+              if (workerId) await factory.stop(workerId).catch(() => {})
+            }
+          },
+        })
+        return json(run)
+      } catch (e) {
+        return bad(e)
+      }
+    },
+  ],
   [
     "POST",
     /^\/api\/extension-errors$/,
@@ -3643,7 +4027,7 @@ const startNextLoop = async (s: GoalState) => {
   console.error(`goal ${s.goalId}: loop ${next.loop}`)
   deliverAndLog(
     t.id,
-    goalLoopPrompt(
+    `${goalLoopPrompt(
       next,
       { id: s.goalId, prompt: spec.prompt, usd: budgetOf(s.goalId).limitUsd },
       s.note,
@@ -3654,7 +4038,7 @@ const startNextLoop = async (s: GoalState) => {
           (a) => a.threadId === t.id && a.status === "answered" && (a.answeredAt ?? 0) > (s.loops.at(-1)?.at ?? 0),
         )
         .map((a) => ({ title: a.title, answer: a.answer ?? "", note: a.note })),
-    ),
+    )}${decisionsAddendum(t.worktree, factory.approvals.decisionEntries(t.worktree))}`,
   )
 }
 
@@ -3671,6 +4055,11 @@ const tickGoals = async () => {
   }
 }
 loop("goal-loops", "30 seconds", tickGoals)
+loop("worker-leases", "30 seconds", () => {
+  for (const l of factory.runners.reapExpired(undefined, new Set(factory.workers.keys()))) {
+    factory.publish("coordinator", "factory.lease_expired", null, now(), l)
+  }
+})
 
 /** The human answered a goal-loop decision. True when `a` was one. */
 const goalAnswered = (a: Approval): boolean => {

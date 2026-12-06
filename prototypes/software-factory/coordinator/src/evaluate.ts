@@ -14,6 +14,7 @@ import type { FactoryConfig } from "./config.ts"
 import { now, type Auth, type Factory, type GateGroup, type Worker } from "./factory.ts"
 import { forbiddenCommand } from "./guard.ts"
 import { awaitGateWorker } from "./gateWorker.ts"
+import { captureFrozenFinding } from "./armEval.ts"
 import { loadPrompt } from "./prompt.ts"
 import { familyOf, geminiReachable, reviewModelFor, reviewerRoute } from "./review.ts"
 import { workersCostUsd, yieldOf } from "./yield.ts"
@@ -852,6 +853,21 @@ export const evaluate = async (f: Factory, scope: Scope, s: Sdlc, c: FactoryConf
       const earlier = earlierFailures(f.evaluations.values(), e)
       set({ failures: [...(e.failures ?? []), ...failed.map((v) => ({ round, id: v.id, note: v.note }))] })
       if (failed.length) caughtFailures += failed.length
+      for (const v of failed) {
+        captureFrozenFinding(f.root, {
+          workdir,
+          source: "evaluate",
+          severity: "unclassified",
+          expectedAction: "fix",
+          finding: {
+            id: v.id,
+            title: `${v.id}: ${v.note.slice(0, 120)}`,
+            file: "",
+            detail: `${v.note}${v.output ? `\n${v.output}` : ""}`,
+          },
+          ...(v.command ? { testCmd: v.command } : {}),
+        })
+      }
       if (!failed.length || round >= c.evaluate.max_rounds) break
       set({ status: "fixing" })
       const list = failed

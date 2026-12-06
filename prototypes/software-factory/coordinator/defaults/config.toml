@@ -289,3 +289,34 @@ axe = ""
 home_viewport = "1440,1560"
 desktop_viewport = "1440,900"
 mobile_viewport = "390,844"
+
+# Fail-closed human escalation intake gate (src/escalation.ts).
+[escalation]
+# When true, non-ship/non-plan ask_user and request_approval calls must declare one of the 6 human-only classes
+# (credentials, spend, live_infra, irreversible, product_decision, explicit_signoff) and pass Jev's must-ask-human check.
+enforce = true
+# Jev probability at or above which an escalation may interrupt the human.
+jev_threshold = 0.5
+
+# Frozen-finding arm-replay evaluation (src/armEval.ts): capture real findings and replay candidate prompt/model arms.
+[arm_eval]
+# Automatically record kept findings and decline-calibration findings from production reviews.
+capture = true
+# Maximum declined/false-positive findings captured per review for decline-accuracy testing.
+max_declines_per_review = 2
+# Maximum fixtures replayed in one arm-eval run by default.
+default_limit = 20
+
+# Version-pinned Task-DAG epics (src/epics.ts): parallel small-PR execution above goalLoop.
+[epics]
+# Default maximum concurrent task nodes running per epic.
+max_parallel = 3
+
+# Lease-based worker execution boundary (src/workerLeases.ts, src/workerRunner.ts).
+[runner]
+# Maximum local worker slots before spilling new workers to registered remote nodes (0 = unlimited local slots).
+max_local_workers = 0
+# Seconds without a heartbeat before a worker lease expires and releases its slot.
+lease_ttl_seconds = 120
+# Registered remote worker node URLs (e.g. ["http://100.64.0.10:7790"]). Empty = local only.
+remote_nodes = []

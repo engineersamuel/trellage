@@ -23,6 +23,8 @@ import { briefProblem } from "./reports.ts"
 import { diffSummary, reportFindings } from "./cards.ts"
 import { pendingReview, reviewIn } from "./security.ts"
 import { codeReviewIn, pendingCodeReview } from "./review.ts"
+import { checkEscalation, decisionsAddendum, ESCALATION_CLASSES, type EscalationScorer } from "./escalation.ts"
+import type { TaskNodeInput } from "./epics.ts"
 import { evaluationIn, evaluationMarkdown, lastEvaluation, pendingEvaluation } from "./evaluate.ts"
 import {
   afterImplement,
@@ -714,7 +716,10 @@ const spawnWorker = (f: Factory, scope: Scope) =>
         role: "worker",
         auth,
         ...(typeof a.model === "string" && !dropped ? { model: a.model } : {}),
-        task: withHome(sdlcTask(f, scope, a.step as string | undefined, str(a, "task")), scope),
+        task: `${withHome(sdlcTask(f, scope, a.step as string | undefined, str(a, "task")), scope)}${decisionsAddendum(
+          scope.workdir,
+          scope.workdir ? f.approvals.decisionEntries(scope.workdir) : [],
+        )}`,
         ...(typeof a.step === "string" ? { step: a.step } : {}),
         ...(ship
           ? {
@@ -807,6 +812,12 @@ const decisionTool = (f: Factory, scope: Scope, name: "request_approval" | "ask_
           description:
             "Optional human attention bucket: ops (host/auth/tooling setup), taste (design/plan/findings preference), or accountability (ship/merge/cost/irreversible sign-off).",
         },
+        escalationClass: {
+          type: "string",
+          enum: [...ESCALATION_CLASSES],
+          description:
+            "Required for non-ship escalations unless the coordinator has verified a request_approval plan. Must be one of: credentials, spend, live_infra, irreversible, product_decision, explicit_signoff.",
+        },
         ...(ships
           ? {
               ship: {
@@ -828,7 +839,7 @@ const decisionTool = (f: Factory, scope: Scope, name: "request_approval" | "ask_
       },
       ["title", "summary", "options"],
     ),
-    handler: (a: Args) => {
+    handler: async (a: Args) => {
       const reportThreadId = relays && typeof a.reportThreadId === "string" ? a.reportThreadId : undefined
       if (reportThreadId !== undefined && !scope.knownThread?.(reportThreadId))
         return json({
@@ -845,9 +856,33 @@ const decisionTool = (f: Factory, scope: Scope, name: "request_approval" | "ask_
       const shipBranch = ships && a.ship === true ? gitOr(scope.workdir!, "--abbrev-ref", "HEAD") : null
       if (shipBranch !== null && !shipBranch.startsWith("factory/"))
         return json({ error: `Only factory/* branches ship; this worktree is on ${shipBranch}` })
-      // A plan approval waits for the contract and names the criteria the evaluator could not test.
       const plan = ships && a.topic === "plan" && !shipBranch ? planApprovalCheck(f, scope.id) : null
       if (plan?.wait) return json({ error: `Not ready for the plan approval: ${plan.wait}` })
+      const topic = shipBranch ? "ship" : a.topic === "plan" || a.topic === "findings" ? a.topic : "other"
+      const scorer = (f as { escalationScorer?: EscalationScorer }).escalationScorer
+      const gate = await checkEscalation(
+        {
+          title: str(a, "title"),
+          summary: str(a, "summary"),
+          escalationClass: a.escalationClass,
+          topic,
+          ship: shipBranch !== null,
+          verifiedPlanApproval: plan !== null,
+        },
+        factoryConfig(),
+        scorer,
+      )
+      if (!gate.ok) {
+        f.publish?.(scope.id, "factory.escalation_rejected", null, now(), {
+          tool: name,
+          threadId: scope.threadId ?? f.currentThread,
+          title: str(a, "title"),
+          escalationClass: gate.escalationClass,
+          probability: gate.probability,
+          reason: gate.error,
+        })
+        return json({ error: gate.error })
+      }
       // The independent evaluation runs before the final security review, so security sees the evaluator's fixes.
       const evaluation = shipBranch !== null ? startEvaluation(f, scope) : null
       if (evaluation) return json({ error: `Not ready to ship yet: ${evaluation}` })
@@ -889,7 +924,8 @@ const decisionTool = (f: Factory, scope: Scope, name: "request_approval" | "ask_
         ...(typeof a.attentionKind === "string" && (ATTENTION_KINDS as readonly string[]).includes(a.attentionKind)
           ? { attentionKind: a.attentionKind as AttentionKind }
           : {}),
-        topic: shipBranch ? "ship" : a.topic === "plan" || a.topic === "findings" ? a.topic : "other",
+        topic,
+        escalationClass: gate.escalationClass,
       })
       if (shipBranch) f.approvals.addShip(item.id, scope.id, shipBranch)
       scope.opened?.(item.id)
@@ -1200,6 +1236,14 @@ const gitOr = (workdir: string, ...args: string[]): string => {
 export const optimizeRepoTask = (request: string) =>
   `Optimize: ${request.replace(/\s+/g, " ").trim()}\n\nUser request (exact): ${JSON.stringify(request)}\n\nCall fanout with this exact request. Do not analyze the repo yourself. Collect every worker, spawn step=synthesis with all report paths, and report_up with the ranked result and reports/synthesis.md.`
 
+/** Epic DAG bridge provided by main.ts to the global coordinator. */
+export type EpicBridge = {
+  create: (input: { title: string; folderId: string; nodes: TaskNodeInput[]; maxParallel?: number }) => unknown
+  revise: (id: string, patch: { title?: string; nodes?: TaskNodeInput[]; maxParallel?: number }) => unknown
+  requestApproval: (id: string) => unknown
+  status: (id?: string) => unknown
+}
+
 /** What the global coordinator can do with conversations; main.ts implements it. */
 export type Conversations = {
   list: () => unknown
@@ -1210,6 +1254,7 @@ export type Conversations = {
   read: (threadId: string, wait: boolean) => Promise<unknown>
   /** Compact live snapshot of every conversation, worker and pending decision. */
   status: () => unknown
+  epics?: EpicBridge
 }
 
 /** Tools only the global coordinator gets: manage repo conversations and their sub-coordinators. */
@@ -1285,6 +1330,84 @@ export const globalTools = (c: Conversations): Tool<Args>[] => [
     parameters: obj({ threadId: { type: "string" }, wait: { type: "boolean" } }, ["threadId"]),
     handler: async (a: Args) => json(await c.read(str(a, "threadId"), a.wait === true)),
   }),
+  ...(c.epics
+    ? [
+        defineTool("create_epic", {
+          description:
+            "Create a version-pinned Task-DAG epic of small PR-sized tasks for a repo folder. Validates the DAG (no cycles, valid dependencies) and computes its planHash.",
+          parameters: obj(
+            {
+              title: { type: "string", description: "Short epic title." },
+              folderId: { type: "string", description: "Repo folder id from list_conversations." },
+              maxParallel: { type: "number", description: "Optional max concurrent task PRs (default from config)." },
+              nodes: {
+                type: "array",
+                description: "DAG task nodes: { id, title, prompt, dependsOn?, baseBranch? }.",
+                items: { type: "object" },
+              },
+            },
+            ["title", "folderId", "nodes"],
+          ),
+          handler: (a: Args) => {
+            try {
+              return json(
+                c.epics!.create({
+                  title: str(a, "title"),
+                  folderId: str(a, "folderId"),
+                  nodes: (Array.isArray(a.nodes) ? a.nodes : []) as TaskNodeInput[],
+                  ...(typeof a.maxParallel === "number" ? { maxParallel: a.maxParallel } : {}),
+                }),
+              )
+            } catch (e) {
+              return json({ error: e instanceof Error ? e.message : String(e) })
+            }
+          },
+        }),
+        defineTool("revise_epic", {
+          description:
+            "Revise an epic's title, maxParallel, or task DAG. Any plan change increments planVersion, recomputes planHash, and invalidates prior approval.",
+          parameters: obj(
+            {
+              id: { type: "string", description: "Epic id." },
+              title: { type: "string" },
+              maxParallel: { type: "number" },
+              nodes: { type: "array", items: { type: "object" } },
+            },
+            ["id"],
+          ),
+          handler: (a: Args) => {
+            try {
+              return json(
+                c.epics!.revise(str(a, "id"), {
+                  ...(typeof a.title === "string" ? { title: a.title } : {}),
+                  ...(typeof a.maxParallel === "number" ? { maxParallel: a.maxParallel } : {}),
+                  ...(Array.isArray(a.nodes) ? { nodes: a.nodes as TaskNodeInput[] } : {}),
+                }),
+              )
+            } catch (e) {
+              return json({ error: e instanceof Error ? e.message : String(e) })
+            }
+          },
+        }),
+        defineTool("request_epic_approval", {
+          description:
+            "Open a version-pinned human approval card for an epic's current planHash. Editing the epic later invalidates this card.",
+          parameters: obj({ id: { type: "string", description: "Epic id." } }, ["id"]),
+          handler: (a: Args) => {
+            try {
+              return json(c.epics!.requestApproval(str(a, "id")))
+            } catch (e) {
+              return json({ error: e instanceof Error ? e.message : String(e) })
+            }
+          },
+        }),
+        defineTool("epic_status", {
+          description: "Inspect one epic by id or list all epics with their DAG node statuses and plan hashes.",
+          parameters: obj({ id: { type: "string", description: "Optional epic id; omit to list all." } }),
+          handler: (a: Args) => json(c.epics!.status(typeof a.id === "string" ? a.id : undefined)),
+        }),
+      ]
+    : []),
 ]
 
 /** The checked-out branch of a worktree, or null when git cannot tell. */

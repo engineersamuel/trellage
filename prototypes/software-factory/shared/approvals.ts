@@ -46,6 +46,10 @@ export const Decision = Schema.Struct({
   topic: Schema.Literals(["plan", "findings", "ship", "other", "budget", "goal"]).pipe(withDefault("other")),
   /** Bottleneck category: hands-on ops setup, subjective taste choice, or irreversible accountability sign-off. */
   attentionKind: Schema.optionalKey(Schema.Literals(ATTENTION_KINDS)),
+  /** Human-only escalation class (credentials, spend, live_infra, irreversible, product_decision, explicit_signoff). */
+  escalationClass: Schema.optionalKey(Schema.String),
+  /** Version-pinned plan hash for epic plan approvals; stale hashes are rejected on answer. */
+  planHash: Schema.optionalKey(Schema.String),
   /** Shadow mode: undefined while Jev predicts, null when no prediction is available. */
   shadow: Schema.optionalKey(Schema.NullOr(Shadow)),
 })

@@ -63,6 +63,8 @@ import { acquireStateLock, migrateLegacyState, stateDir } from "./statedir.ts"
 import { trackSubagent } from "./subagents.ts"
 import { grantedTools, roleCard } from "./roleCard.ts"
 import { freePortBlock, testPortNote } from "./testPorts.ts"
+import { WorkerRunnerRegistry, type RemoteSession } from "./workerRunner.ts"
+import type { WorkerNode } from "./workerLeases.ts"
 
 const LOG_CAP = 4000
 
@@ -270,6 +272,7 @@ export class Worker {
   /** Names of the client tools the session has now; "" when it has only its own. */
   clientToolKey = ""
   roleCard: string | null = null
+  leaseHeartbeat: ReturnType<typeof setInterval> | null = null
 
   constructor(
     readonly id: string,
@@ -278,7 +281,7 @@ export class Worker {
     readonly auth: Auth,
     readonly home: string,
     readonly task: string | null,
-    readonly client: CopilotClient | ClaudeSession | PiSession,
+    readonly client: CopilotClient | ClaudeSession | PiSession | RemoteSession,
     model: string,
   ) {
     this.model = model
@@ -641,6 +644,8 @@ export class Factory {
   readonly evaluations = new Map<string, Evaluation>()
   /** Chief of Staff merge holds per repo path (rules R15, R17). */
   readonly repoGates: RepoGates
+  /** Lease-based worker node registry and remote runner boundary (src/workerRunner.ts). */
+  readonly runners: WorkerRunnerRegistry
   /** Why no new worker or conversation may start now (rules R28, R29), or null. */
   spawnHold: string | null = null
   /** SDLC state per sub-coordinator id: criteria, risk tier, gates. */
@@ -663,6 +668,7 @@ export class Factory {
     this.store = new EventStore(path.join(this.root, "events.db"))
     this.store.importAll(this.root)
     this.repoGates = new RepoGates(this.root)
+    this.runners = new WorkerRunnerRegistry(this.root)
     this.seq = Math.max(Date.now() * 1000, this.store.maxSeq() + 1)
     // Copilot SDK runtimes use the GitHub token; only models native Copilot does not serve go through the proxy.
     this.defaultAuth = "native"
@@ -760,71 +766,191 @@ export class Factory {
     if (effort) spec = { ...spec, reasoningEffort: effort }
     // Skill preflight runs first, so a worker with an unusable skill fails before any model call.
     const { workdir, setup, skills } = this.prepareSpawn(spec, id, home, step)
-    const setting = this.settings.workers.harness
-    const chosen = spec.harness ?? step?.harness
-    // With no harness chosen, the worker's model (pinned, routed or default) decides the SDK: route it first.
-    const routed = spec.role === "worker" && !chosen && setting === "auto" ? await this.spawnModel(spec, profile) : null
-    const harness = workerHarness(
-      setting,
+    let leasedNode: WorkerNode | null = null
+    if (spec.role === "worker") {
+      const local = this.runners.leases.listNodes().find((node) => node.id === "local")
+      if (local && local.maxSlots > 0 && local.activeLeases >= local.maxSlots) await this.runners.refreshRemoteHealth()
+      const alloc = this.runners.allocate({
+        workerId: id,
+        ownerId: spec.owner ?? id,
+        workdir,
+        liveWorkerIds: [...this.workers.keys()],
+      })
+      if (!alloc.ok) throw new Error(`worker lease refused: ${alloc.error}`)
+      leasedNode = alloc.node
+    }
+    try {
+      const setting = this.settings.workers.harness
+      const chosen = spec.harness ?? step?.harness
+      // With no harness chosen, the worker's model (pinned, routed or default) decides the SDK: route it first.
+      const routed =
+        spec.role === "worker" && !chosen && setting === "auto" ? await this.spawnModel(spec, profile) : null
+      if (leasedNode?.kind === "remote") {
+        const remoteRequirements = [
+          ...(chosen ? ["a harness profile"] : []),
+          ...(setting !== "auto" ? ["a non-auto harness setting"] : []),
+          ...(spec.permissions ? ["permission handlers"] : []),
+          ...(spec.tools?.length ? ["custom tools"] : []),
+          ...(Object.keys(mcp.servers).length ? ["MCP servers"] : []),
+          ...(skills.length || setup.skillDirectories.length ? ["skills"] : []),
+          ...(spec.plugins?.length ? ["plugins"] : []),
+          ...(spec.isolated ? ["isolated harness settings"] : []),
+          ...(spec.toolGuard ? ["tool guards"] : []),
+          ...(setup.extraPath.length ? ["tool executable paths"] : []),
+          ...(spec.reasoningEffort ? ["reasoning effort"] : []),
+          ...(spec.shareRuntimeOf ? ["shared local runtime"] : []),
+        ]
+        if (remoteRequirements.length)
+          throw new Error(
+            `remote runner cannot enforce ${remoteRequirements.join(", ")}; refusing an ungoverned remote worker`,
+          )
+        const chosenModel = routed ?? (await this.spawnModel(spec, profile))
+        const c = factoryConfig()
+        if (spec.role === "worker" && c.accountability.enabled) {
+          const card = roleCard(spec.step ?? null, spec.task ?? "", grantedTools(spec, mcp.servers, "copilot"), c)
+          spec = card
+            ? { ...spec, roleCard: card, system: spec.system ? `${spec.system}\n\n${card}` : card }
+            : { ...spec, roleCard: null }
+        }
+        const articleInstructions = loadPrompt("x-articles", {
+          bun: process.execPath,
+          script: fileURLToPath(new URL("../../../../scripts/read-x-article.ts", import.meta.url)),
+        }).trim()
+        spec = { ...spec, system: [spec.system, articleInstructions].filter(Boolean).join("\n\n") }
+        const remotePrompt = [setup.prefix, spec.system, spec.task].filter(Boolean).join("\n\n")
+        return await this.spawnRemoteWorker(
+          spec,
+          id,
+          home,
+          workdir,
+          leasedNode,
+          chosenModel.model,
+          chosenModel.source,
+          remotePrompt,
+        )
+      }
+      const harness = workerHarness(
+        setting,
+        spec.role,
+        chosen,
+        spec.role === "worker" && !!spec.permissions,
+        id.startsWith("sub-"),
+        routed?.model ?? spec.model,
+      )
+      const c = factoryConfig()
+      if (spec.role === "worker" && c.accountability.enabled) {
+        const actualHarness = harness?.kind ?? "copilot"
+        const card = roleCard(spec.step ?? null, spec.task ?? "", grantedTools(spec, mcp.servers, actualHarness), c)
+        spec = card
+          ? { ...spec, roleCard: card, system: spec.system ? `${spec.system}\n\n${card}` : card }
+          : { ...spec, roleCard: null }
+      }
+      const articleInstructions = loadPrompt("x-articles", {
+        bun: process.execPath,
+        script: fileURLToPath(new URL("../../../../scripts/read-x-article.ts", import.meta.url)),
+      }).trim()
+      spec = { ...spec, system: [spec.system, articleInstructions].filter(Boolean).join("\n\n") }
+      if (harness) {
+        // Under a profile the Claude Agent SDK runs Claude models only: a routed other model becomes claude_worker.
+        const claudeOnly = profile && harness.kind === "claude" && spec.model === undefined
+        const own = routed && !(claudeOnly && !/^claude/.test(routed.model)) ? routed.model : undefined
+        const model = own ?? (claudeOnly ? profile.claude_worker : undefined)
+        const pinned = model ? { ...spec, model } : spec
+        return await this.spawnHarness(pinned, id, home, workdir, harness, skills, routed?.source, mcp.servers, profile)
+      }
+      const { model, source } = routed ?? (await this.spawnModel(spec, profile))
+      // A worker model the native Copilot runtime does not serve goes through copilot-proxy-rs (BYOK).
+      if (spec.role === "worker" && auth === "native" && !(await this.nativeServes(model))) auth = "proxy"
+      const host = spec.shareRuntimeOf ? this.workers.get(spec.shareRuntimeOf) : undefined
+      if (host && !(host.client instanceof CopilotClient))
+        throw new Error(`cannot share the runtime of ${host.id}: not a Copilot runtime`)
+      const client = host
+        ? (host.client as CopilotClient)
+        : await this.startClient(home, workdir, auth, setup, spec.role === "worker")
+      const worker = new Worker(id, spec.name, spec.role, auth, home, spec.task ?? null, client, model)
+      worker.modelSource = source
+      this.configureWorker(worker, spec)
+      worker.spec = {
+        step: step?.id ?? null,
+        workdir,
+        skills: skills.map(({ name, dir, healed }) => ({ name, dir, healed })),
+        skillDirectories: setup.skillDirectories,
+        extraPath: setup.extraPath,
+        tools: (spec.tools ?? []).map((t) => t.name),
+        systemPrompt: spec.system ? `${spec.system.length} chars appended` : null,
+        sessionId: spec.sessionId ?? null,
+      }
+      const config = this.sessionConfig(spec, worker, model, workdir, setup, auth, mcp.servers)
+      worker.session = await this.openSession(client, spec, config)
+      worker.renewSession = async (sessionId) => {
+        const old = worker.session
+        worker.session = await client.createSession({ ...config, model: worker.model, sessionId })
+        worker.context = null
+        await old.disconnect().catch(() => {})
+      }
+      const prefix = setup.prefix
+      return this.register(worker, spec.task && (prefix ? `${prefix}\n\n${spec.task}` : spec.task))
+    } catch (e) {
+      if (leasedNode) this.runners.release(id)
+      throw e
+    }
+  }
+
+  /** Run a leased worker on a remote headless worker daemon over HTTP/SSE + git bundle handoff. */
+  private async spawnRemoteWorker(
+    spec: SpawnSpec,
+    id: string,
+    home: string,
+    workdir: string,
+    node: WorkerNode,
+    model: string,
+    source: ModelSource,
+    prompt: string,
+  ): Promise<Worker> {
+    let workerRef: Worker | null = null
+    const session = await this.runners.startRemote(node, {
+      workerId: id,
+      name: spec.name,
+      model,
+      workdir,
+      task: prompt,
+      onEvent: (ev) => {
+        if (!workerRef) return
+        const synthetic = {
+          type: ev.type,
+          timestamp: new Date().toISOString(),
+          data: ev.data,
+        } as unknown as SessionEvent
+        workerRef.observe(this, synthetic)
+        workerRef.events.send(synthetic)
+      },
+      onHeartbeat: () => void this.runners.heartbeat(id),
+    })
+    const worker = new Worker(
+      id,
+      spec.name,
       spec.role,
-      chosen,
-      spec.role === "worker" && !!spec.permissions,
-      id.startsWith("sub-"),
-      routed?.model ?? spec.model,
+      spec.auth ?? this.defaultAuth,
+      home,
+      spec.task ?? null,
+      session,
+      model,
     )
-    const c = factoryConfig()
-    if (spec.role === "worker" && c.accountability.enabled) {
-      const actualHarness = harness?.kind ?? "copilot"
-      const card = roleCard(spec.step ?? null, spec.task ?? "", grantedTools(spec, mcp.servers, actualHarness), c)
-      spec = card
-        ? { ...spec, roleCard: card, system: spec.system ? `${spec.system}\n\n${card}` : card }
-        : { ...spec, roleCard: null }
-    }
-    const articleInstructions = loadPrompt("x-articles", {
-      bun: process.execPath,
-      script: fileURLToPath(new URL("../../../../scripts/read-x-article.ts", import.meta.url)),
-    }).trim()
-    spec = { ...spec, system: [spec.system, articleInstructions].filter(Boolean).join("\n\n") }
-    if (harness) {
-      // Under a profile the Claude Agent SDK runs Claude models only: a routed other model becomes claude_worker.
-      const claudeOnly = profile && harness.kind === "claude" && spec.model === undefined
-      const own = routed && !(claudeOnly && !/^claude/.test(routed.model)) ? routed.model : undefined
-      const model = own ?? (claudeOnly ? profile.claude_worker : undefined)
-      const pinned = model ? { ...spec, model } : spec
-      return this.spawnHarness(pinned, id, home, workdir, harness, skills, routed?.source, mcp.servers, profile)
-    }
-    const { model, source } = routed ?? (await this.spawnModel(spec, profile))
-    // A worker model the native Copilot runtime does not serve goes through copilot-proxy-rs (BYOK).
-    if (spec.role === "worker" && auth === "native" && !(await this.nativeServes(model))) auth = "proxy"
-    const host = spec.shareRuntimeOf ? this.workers.get(spec.shareRuntimeOf) : undefined
-    if (host && !(host.client instanceof CopilotClient))
-      throw new Error(`cannot share the runtime of ${host.id}: not a Copilot runtime`)
-    const client = host
-      ? (host.client as CopilotClient)
-      : await this.startClient(home, workdir, auth, setup, spec.role === "worker")
-    const worker = new Worker(id, spec.name, spec.role, auth, home, spec.task ?? null, client, model)
+    workerRef = worker
     worker.modelSource = source
+    worker.session = session
     this.configureWorker(worker, spec)
     worker.spec = {
-      step: step?.id ?? null,
+      step: spec.step ?? null,
       workdir,
-      skills: skills.map(({ name, dir, healed }) => ({ name, dir, healed })),
-      skillDirectories: setup.skillDirectories,
-      extraPath: setup.extraPath,
-      tools: (spec.tools ?? []).map((t) => t.name),
+      skills: [],
+      skillDirectories: [],
+      extraPath: [],
+      tools: [],
       systemPrompt: spec.system ? `${spec.system.length} chars appended` : null,
-      sessionId: spec.sessionId ?? null,
+      sessionId: null,
     }
-    const config = this.sessionConfig(spec, worker, model, workdir, setup, auth, mcp.servers)
-    worker.session = await this.openSession(client, spec, config)
-    worker.renewSession = async (sessionId) => {
-      const old = worker.session
-      worker.session = await client.createSession({ ...config, model: worker.model, sessionId })
-      worker.context = null
-      await old.disconnect().catch(() => {})
-    }
-    const prefix = setup.prefix
-    return this.register(worker, spec.task && (prefix ? `${prefix}\n\n${spec.task}` : spec.task))
+    return this.register(worker, undefined)
   }
 
   /** A Claude Agent SDK or Pi SDK worker with trx-composed profiles; the task runs through the profile's entry command. */
@@ -1370,6 +1496,12 @@ export class Factory {
   async register(worker: Worker, prompt?: string | null): Promise<Worker> {
     if (worker.role === "coordinator") worker.handoff = takeHandoff(this.root, worker.id)
     this.workers.set(worker.id, worker)
+    if (worker.role === "worker" && this.runners.leases.getLease(worker.id)?.status === "active") {
+      const interval = Math.max(250, Math.floor((factoryConfig().runner.lease_ttl_seconds * 1000) / 3))
+      worker.leaseHeartbeat = setInterval(() => {
+        if (!this.runners.heartbeat(worker.id)) console.error(`worker lease heartbeat failed for ${worker.id}`)
+      }, interval)
+    }
     this.publish(worker.id, "factory.worker_started", null, now(), worker.summary())
     if (!prompt) return worker
     try {
@@ -1685,6 +1817,10 @@ export class Factory {
     this.workers.delete(id)
     // Release every read_worker wait on it: a stopped session sends no idle.
     w.status = "stopped"
+    if (w.leaseHeartbeat) {
+      clearInterval(w.leaseHeartbeat)
+      w.leaseHeartbeat = null
+    }
     w.events.send({
       type: WORKER_STOPPED,
       timestamp: new Date().toISOString(),
@@ -1692,6 +1828,7 @@ export class Factory {
     } as unknown as SessionEvent)
     await w.session.disconnect().catch(() => {})
     if (!w.sharedRuntime) await w.client.stop().catch(() => {})
+    this.runners.release(id)
     this.publish(id, "factory.worker_stopped", null, now(), { id })
     this.onWorkerEnd?.(w, "stopped")
   }

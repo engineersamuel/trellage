@@ -19,6 +19,7 @@ const fakeFactory = () => {
     securityReviews: new Map(),
     codeReviews: new Map(),
     evaluations: new Map(),
+    approvals: { decisionEntries: () => [] },
     sdlc: new Map(),
     researchBatches: new Map(),
     turns: new Map(),
@@ -27,6 +28,7 @@ const fakeFactory = () => {
     stored: defaultSettings(),
     published: [] as unknown[],
     spawned: [] as unknown[],
+    escalationScorer: async () => 1,
   })
   f.publish = (_w: string, type: string, _a: null, _t: string, data: unknown) => f.published.push({ type, data })
   f.spawn = async (spec: SpawnSpec) => (f.spawned.push(spec), { id: "w-1", summary: () => ({ id: "w-1" }) })
@@ -349,12 +351,36 @@ test("only the global coordinator's request_approval stores the report conversat
     threadId: null,
     knownThread: (id) => id === "t-7",
   })
-  await tool(global, "request_approval")({ title: "Next?", summary: "s", options: ["Merge"], reportThreadId: "t-7" })
-  await tool(global, "ask_user")({ title: "Q", summary: "s", options: [], reportThreadId: "t-7" })
+  await tool(
+    global,
+    "request_approval",
+  )({
+    title: "Next?",
+    summary: "s",
+    options: ["Merge"],
+    reportThreadId: "t-7",
+    escalationClass: "live_infra",
+  })
+  await tool(
+    global,
+    "ask_user",
+  )({
+    title: "Q",
+    summary: "s",
+    options: [],
+    reportThreadId: "t-7",
+    escalationClass: "product_decision",
+  })
   await tool(
     coordinatorTools(f, { id: "sub-1", threadId: "t", workdir: "/wt" }),
     "request_approval",
-  )({ title: "Plan", summary: "s", options: ["Ok"], reportThreadId: "t-7" })
+  )({
+    title: "Plan",
+    summary: "s",
+    options: ["Ok"],
+    reportThreadId: "t-7",
+    escalationClass: "explicit_signoff",
+  })
   expect(opened.map((a) => a.reportThreadId)).toEqual(["t-7", undefined, undefined])
 })
 
@@ -371,11 +397,29 @@ test("the global coordinator opens no second decision while the conversation alr
     knownThread: () => true,
   })
   const r = JSON.parse(
-    await tool(global, "request_approval")({ title: "Unblock?", summary: "s", options: ["A"], reportThreadId: "t-7" }),
+    await tool(
+      global,
+      "request_approval",
+    )({
+      title: "Unblock?",
+      summary: "s",
+      options: ["A"],
+      reportThreadId: "t-7",
+      escalationClass: "explicit_signoff",
+    }),
   )
   expect(r.error).toContain("q9")
   expect(opened).toEqual([])
-  await tool(global, "request_approval")({ title: "Next?", summary: "s", options: ["A"], reportThreadId: "t-8" })
+  await tool(
+    global,
+    "request_approval",
+  )({
+    title: "Next?",
+    summary: "s",
+    options: ["A"],
+    reportThreadId: "t-8",
+    escalationClass: "explicit_signoff",
+  })
   expect(opened).toHaveLength(1)
 })
 
