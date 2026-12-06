@@ -26,5 +26,89 @@
   "prototypes/software-factory/web-foldkit/package-lock.json|npm|picomatch|4.0.7|GHSA-fc5q-39xc-vjpf": {
     "reviewBy": "2026-12-09",
     "reason": "No published picomatch fix (<=4.0.7 affected). Dev and test tools only; renew only after a new review."
+  },
+  "bun.lock|npm|tar|7.5.24|GHSA-25mm-r35j-6hgm": {
+    "reviewBy": "2026-12-20",
+    "reason": "skills (latest 1.10.1) requires tar ^7; no tar 7 release fixes this (fix: tar 8). tar 8 removes the ReadEntry export that skills uses, so an override breaks extraction. Trellage runs skills add only on local checkouts (scripts/floating-skills.ts), not its archive-download path. Remove when skills supports tar 8."
+  },
+  "bun.lock|npm|tar|7.5.24|GHSA-3wwj-8j6r-q339": {
+    "reviewBy": "2026-12-20",
+    "reason": "skills (latest 1.10.1) requires tar ^7; no tar 7 release fixes this (fix: tar 8). tar 8 removes the ReadEntry export that skills uses, so an override breaks extraction. Trellage runs skills add only on local checkouts (scripts/floating-skills.ts), not its archive-download path. Remove when skills supports tar 8."
+  },
+  "bun.lock|npm|tar|7.5.24|GHSA-4pf9-5fpx-xmr6": {
+    "reviewBy": "2026-12-20",
+    "reason": "skills (latest 1.10.1) requires tar ^7; no tar 7 release fixes this (fix: tar 8). tar 8 removes the ReadEntry export that skills uses, so an override breaks extraction. Trellage runs skills add only on local checkouts (scripts/floating-skills.ts), not its archive-download path. Remove when skills supports tar 8."
+  },
+  "bun.lock|npm|tar|7.5.24|GHSA-6wwr-g865-f46r": {
+    "reviewBy": "2026-12-20",
+    "reason": "skills (latest 1.10.1) requires tar ^7; no tar 7 release fixes this (fix: tar 8). tar 8 removes the ReadEntry export that skills uses, so an override breaks extraction. Trellage runs skills add only on local checkouts (scripts/floating-skills.ts), not its archive-download path. Remove when skills supports tar 8."
+  },
+  "bun.lock|npm|tar|7.5.24|GHSA-72fp-85cc-g945": {
+    "reviewBy": "2026-12-20",
+    "reason": "skills (latest 1.10.1) requires tar ^7; no tar 7 release fixes this (fix: tar 8). tar 8 removes the ReadEntry export that skills uses, so an override breaks extraction. Trellage runs skills add only on local checkouts (scripts/floating-skills.ts), not its archive-download path. Remove when skills supports tar 8."
+  },
+  "bun.lock|npm|tar|7.5.24|GHSA-7c32-79xj-j3jp": {
+    "reviewBy": "2026-12-20",
+    "reason": "skills (latest 1.10.1) requires tar ^7; no tar 7 release fixes this (fix: tar 8). tar 8 removes the ReadEntry export that skills uses, so an override breaks extraction. Trellage runs skills add only on local checkouts (scripts/floating-skills.ts), not its archive-download path. Remove when skills supports tar 8."
+  },
+  "bun.lock|npm|tar|7.5.24|GHSA-9239-v992-p74f": {
+    "reviewBy": "2026-12-20",
+    "reason": "skills (latest 1.10.1) requires tar ^7; no tar 7 release fixes this (fix: tar 8). tar 8 removes the ReadEntry export that skills uses, so an override breaks extraction. Trellage runs skills add only on local checkouts (scripts/floating-skills.ts), not its archive-download path. Remove when skills supports tar 8."
+  },
+  "bun.lock|npm|tar|7.5.24|GHSA-98v3-7xjr-fg83": {
+    "reviewBy": "2026-12-20",
+    "reason": "skills (latest 1.10.1) requires tar ^7; no tar 7 release fixes this (fix: tar 8). tar 8 removes the ReadEntry export that skills uses, so an override breaks extraction. Trellage runs skills add only on local checkouts (scripts/floating-skills.ts), not its archive-download path. Remove when skills supports tar 8."
+  },
+  "bun.lock|npm|tar|7.5.24|GHSA-9hmx-4f52-v64x": {
+    "reviewBy": "2026-12-20",
+    "reason": "skills (latest 1.10.1) requires tar ^7; no tar 7 release fixes this (fix: tar 8). tar 8 removes the ReadEntry export that skills uses, so an override breaks extraction. Trellage runs skills add only on local checkouts (scripts/floating-skills.ts), not its archive-download path. Remove when skills supports tar 8."
+  },
+  "bun.lock|npm|tar|7.5.24|GHSA-ffhw-4r4q-5cwv": {
+    "reviewBy": "2026-12-20",
+    "reason": "skills (latest 1.10.1) requires tar ^7; no tar 7 release fixes this (fix: tar 8). tar 8 removes the ReadEntry export that skills uses, so an override breaks extraction. Trellage runs skills add only on local checkouts (scripts/floating-skills.ts), not its archive-download path. Remove when skills supports tar 8."
+  },
+  "bun.lock|npm|tar|7.5.24|GHSA-gvrf-jx37-rjv5": {
+    "reviewBy": "2026-12-20",
+    "reason": "skills (latest 1.10.1) requires tar ^7; no tar 7 release fixes this (fix: tar 8). tar 8 removes the ReadEntry export that skills uses, so an override breaks extraction. Trellage runs skills add only on local checkouts (scripts/floating-skills.ts), not its archive-download path. Remove when skills supports tar 8."
+  },
+  "bun.lock|npm|tar|7.5.24|GHSA-hqgx-p3r3-2cfg": {
+    "reviewBy": "2026-12-20",
+    "reason": "skills (latest 1.10.1) requires tar ^7; no tar 7 release fixes this (fix: tar 8). tar 8 removes the ReadEntry export that skills uses, so an override breaks extraction. Trellage runs skills add only on local checkouts (scripts/floating-skills.ts), not its archive-download path. Remove when skills supports tar 8."
+  },
+  "bun.lock|npm|tar|7.5.24|GHSA-jmj2-9c5q-vw73": {
+    "reviewBy": "2026-12-20",
+    "reason": "skills (latest 1.10.1) requires tar ^7; no tar 7 release fixes this (fix: tar 8). tar 8 removes the ReadEntry export that skills uses, so an override breaks extraction. Trellage runs skills add only on local checkouts (scripts/floating-skills.ts), not its archive-download path. Remove when skills supports tar 8."
+  },
+  "bun.lock|npm|tar|7.5.24|GHSA-mhqm-9wj8-w7r4": {
+    "reviewBy": "2026-12-20",
+    "reason": "skills (latest 1.10.1) requires tar ^7; no tar 7 release fixes this (fix: tar 8). tar 8 removes the ReadEntry export that skills uses, so an override breaks extraction. Trellage runs skills add only on local checkouts (scripts/floating-skills.ts), not its archive-download path. Remove when skills supports tar 8."
+  },
+  "bun.lock|npm|tar|7.5.24|GHSA-mpg7-vg3p-wc3m": {
+    "reviewBy": "2026-12-20",
+    "reason": "skills (latest 1.10.1) requires tar ^7; no tar 7 release fixes this (fix: tar 8). tar 8 removes the ReadEntry export that skills uses, so an override breaks extraction. Trellage runs skills add only on local checkouts (scripts/floating-skills.ts), not its archive-download path. Remove when skills supports tar 8."
+  },
+  "bun.lock|npm|tar|7.5.24|GHSA-p96f-8xj2-g85p": {
+    "reviewBy": "2026-12-20",
+    "reason": "skills (latest 1.10.1) requires tar ^7; no tar 7 release fixes this (fix: tar 8). tar 8 removes the ReadEntry export that skills uses, so an override breaks extraction. Trellage runs skills add only on local checkouts (scripts/floating-skills.ts), not its archive-download path. Remove when skills supports tar 8."
+  },
+  "bun.lock|npm|tar|7.5.24|GHSA-qv2w-fc3h-pm27": {
+    "reviewBy": "2026-12-20",
+    "reason": "skills (latest 1.10.1) requires tar ^7; no tar 7 release fixes this (fix: tar 8). tar 8 removes the ReadEntry export that skills uses, so an override breaks extraction. Trellage runs skills add only on local checkouts (scripts/floating-skills.ts), not its archive-download path. Remove when skills supports tar 8."
+  },
+  "bun.lock|npm|tar|7.5.24|GHSA-rgjp-p5j7-w36x": {
+    "reviewBy": "2026-12-20",
+    "reason": "skills (latest 1.10.1) requires tar ^7; no tar 7 release fixes this (fix: tar 8). tar 8 removes the ReadEntry export that skills uses, so an override breaks extraction. Trellage runs skills add only on local checkouts (scripts/floating-skills.ts), not its archive-download path. Remove when skills supports tar 8."
+  },
+  "bun.lock|npm|tar|7.5.24|GHSA-wpwg-r92p-fjjh": {
+    "reviewBy": "2026-12-20",
+    "reason": "skills (latest 1.10.1) requires tar ^7; no tar 7 release fixes this (fix: tar 8). tar 8 removes the ReadEntry export that skills uses, so an override breaks extraction. Trellage runs skills add only on local checkouts (scripts/floating-skills.ts), not its archive-download path. Remove when skills supports tar 8."
+  },
+  "bun.lock|npm|tar|7.5.24|GHSA-xm6h-2993-3ch9": {
+    "reviewBy": "2026-12-20",
+    "reason": "skills (latest 1.10.1) requires tar ^7; no tar 7 release fixes this (fix: tar 8). tar 8 removes the ReadEntry export that skills uses, so an override breaks extraction. Trellage runs skills add only on local checkouts (scripts/floating-skills.ts), not its archive-download path. Remove when skills supports tar 8."
+  },
+  "prototypes/software-factory/coordinator/bun.lock|npm|minimatch|10.2.6|GHSA-c859-jr93-m5j4": {
+    "reviewBy": "2026-12-20",
+    "reason": "Existing Pi SDK transitive dependency. The fix requires minimatch 11 rather than the SDK's supported 10.x; upgrade the owning SDK before removing this exception. No Native workspace dependency is exempt."
   }
 }
