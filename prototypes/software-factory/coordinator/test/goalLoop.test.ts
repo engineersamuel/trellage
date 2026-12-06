@@ -1,18 +1,22 @@
 import { expect, test } from "bun:test"
-import { mkdtempSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import { mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { stopReason, type Run } from "../../shared/goal.ts"
 import {
   afterReport,
   childGoalId,
+  detectLivelock,
   goalLoopPrompt,
   goalVerdict,
   GoalStates,
+  livelockCard,
   loopSessionId,
   startAction,
   madeProgress,
   newGoalState,
+  normalizedDiffHash,
   type ReportFacts,
 } from "../src/goalLoop.ts"
 
@@ -52,16 +56,139 @@ test("a loop that is not done starts the next loop; done ends the goal", () => {
   expect(done.state.status).toBe("done")
 })
 
-test("two loops in a row without progress pause the goal; progress resets the count", () => {
+test("two loops in a row without monotone progress pause the goal; a new commit alone does not reset noProgress", () => {
   let s = afterReport(newGoalState("g", "t"), facts()).state
-  s = afterReport({ ...s, loop: 2 }, facts()).state
+  s = afterReport({ ...s, loop: 2 }, facts({ commit: "c2" })).state
   expect(s).toMatchObject({ noProgress: 1, next: true })
-  const paused = afterReport({ ...s, loop: 3 }, facts())
+  // A third loop with yet another commit SHA but flat AC count and flat PR checks still pauses.
+  const paused = afterReport({ ...s, loop: 3 }, facts({ commit: "c3" }))
   expect(paused.decision).toEqual({ kind: "no-progress" })
   expect(paused.state).toMatchObject({ status: "paused", noProgress: 2, next: false })
-  const moved = afterReport({ ...s, loop: 3 }, facts({ commit: "c9" }))
-  expect(moved.state.noProgress).toBe(0)
-  expect(madeProgress([{ acPassed: 1, commit: "a" } as never], { acPassed: 2, commit: "a" })).toBe(true)
+  // Passing a new AC resets noProgress.
+  const movedAc = afterReport(
+    { ...s, loop: 3 },
+    facts({ commit: "c4", acs: { "AC-1": "pass", "AC-2": "pass", "AC-3": "fail" } }),
+  )
+  expect(movedAc.state.noProgress).toBe(0)
+  // Improving PR check health without regressing passed ACs counts as progress; regressing ACs does not.
+  const ciFail = afterReport(newGoalState("g", "t"), facts({ pr: { url: "u", checks: "FAILURE" } })).state
+  const ciFixed = afterReport({ ...ciFail, loop: 2 }, facts({ commit: "c2", pr: { url: "u", checks: "SUCCESS" } }))
+  expect(ciFixed.state.noProgress).toBe(0)
+  const ciRegressedAc = afterReport(
+    { ...ciFail, loop: 2 },
+    facts({
+      commit: "c2",
+      acs: { "AC-1": "fail", "AC-2": "fail" },
+      pr: { url: "u", checks: "SUCCESS" },
+    }),
+  )
+  expect(ciRegressedAc.state.noProgress).toBe(1)
+  expect(madeProgress([{ acPassed: 1, acTotal: 2 } as never], { acPassed: 2, acTotal: 2 })).toBe(true)
+  expect(madeProgress([{ acPassed: 0, acTotal: 0 } as never], { acPassed: 0, acTotal: 3 })).toBe(true)
+})
+
+test("one detected diff cycle counts as no progress and does not pause before the limit", () => {
+  const first = afterReport(newGoalState("g", "t"), facts({ diffHash: "same" })).state
+  const cycle = afterReport({ ...first, loop: 2 }, facts({ commit: "c2", diffHash: "same" }))
+  expect(cycle.decision).toEqual({ kind: "next-loop" })
+  expect(cycle.state).toMatchObject({ status: "running", noProgress: 1, next: true })
+  expect(cycle.state.loops.at(-1)?.livelock).toBe(true)
+})
+
+test("unknown legacy PR state does not count as progress when checks first appear", () => {
+  const legacy = {
+    ...newGoalState("g", "t"),
+    loop: 2,
+    noProgress: 1,
+    loops: [
+      {
+        n: 1,
+        at: 1,
+        status: "blocked",
+        summary: "old loop",
+        gaps: [],
+        commit: "c1",
+        acPassed: 1,
+        acTotal: 2,
+        usd: 1,
+        progress: true,
+      },
+    ],
+  }
+  const result = afterReport(legacy, facts({ commit: "c2", pr: { url: "u", checks: "FAILURE" } }))
+  expect(result.state.noProgress).toBe(2)
+  expect(result.decision).toEqual({ kind: "no-progress" })
+})
+
+test("livelock detection pauses after the no-progress limit on diff-state cycles and failing-AC oscillation", () => {
+  // Diff-state cycle: loop 1 (h1) -> loop 2 (h2) -> loop 3 commits back to h1.
+  let s = afterReport(newGoalState("g", "t"), facts({ commit: "c1", diffHash: "h1" })).state
+  s = afterReport({ ...s, loop: 2 }, facts({ commit: "c2", diffHash: "h2" })).state
+  expect(s.status).toBe("running")
+  const cycle = afterReport({ ...s, loop: 3 }, facts({ commit: "c3", diffHash: "h1" }))
+  expect(cycle.decision).toEqual({
+    kind: "livelock",
+    reason: "livelock: loop 3 returned to the same worktree diff as loop 1",
+  })
+  expect(cycle.state.status).toBe("paused")
+  expect(cycle.state.loops.at(-1)?.livelock).toBe(true)
+  const livelockReason = cycle.decision.kind === "livelock" ? cycle.decision.reason : ""
+  expect(livelockCard(cycle.state, livelockReason).title).toBe("Livelock: goal g")
+
+  // Failing-AC oscillation: AC-2 fails -> AC-1 fails -> AC-2 fails again with distinct diffs.
+  let osc = afterReport(
+    newGoalState("g", "t"),
+    facts({ commit: "c1", diffHash: "d1", acs: { "AC-1": "pass", "AC-2": "fail" } }),
+  ).state
+  osc = afterReport(
+    { ...osc, loop: 2 },
+    facts({ commit: "c2", diffHash: "d2", acs: { "AC-1": "fail", "AC-2": "pass" } }),
+  ).state
+  const bounced = afterReport(
+    { ...osc, loop: 3 },
+    facts({ commit: "c3", diffHash: "d3", acs: { "AC-1": "pass", "AC-2": "fail" } }),
+  )
+  expect(bounced.decision).toEqual({
+    kind: "livelock",
+    reason: "livelock: failing criteria oscillated back to loop 1 (AC-2)",
+  })
+  expect(
+    detectLivelock(osc.loops, {
+      n: 3,
+      commit: "c3",
+      diffHash: "d3",
+      failedAcs: ["AC-2"],
+      progress: true,
+    }),
+  ).toBeNull()
+})
+
+test("normalizedDiffHash ignores .factory artifacts and matches identical reverted tree diffs", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "sf-diff-"))
+  const git = (...a: string[]) =>
+    execFileSync("git", ["-C", dir, "-c", "user.email=a@b", "-c", "user.name=a", ...a], {
+      encoding: "utf8",
+    }).trim()
+  git("init", "-q")
+  writeFileSync(path.join(dir, "a.txt"), "base\n")
+  git("add", "a.txt")
+  git("commit", "-q", "-m", "base")
+  const base = git("rev-parse", "HEAD")
+  expect(normalizedDiffHash(dir)).toBeNull()
+
+  writeFileSync(path.join(dir, "a.txt"), "v1\n")
+  git("commit", "-q", "-am", "v1")
+  const h1 = normalizedDiffHash(dir, base)
+
+  writeFileSync(path.join(dir, "a.txt"), "v2\n")
+  git("commit", "-q", "-am", "v2")
+  const h2 = normalizedDiffHash(dir, base)
+  expect(h2).not.toBe(h1)
+
+  writeFileSync(path.join(dir, "a.txt"), "v1\n")
+  git("commit", "-q", "-am", "back to v1")
+  const h3 = normalizedDiffHash(dir, base)
+  expect(h3).toBe(h1)
 })
 
 test("a factory defect and needs-decision stop the loop for the human", () => {
@@ -84,7 +211,9 @@ test("a repeated report of one loop does not count twice toward no progress", ()
   expect(again.state.noProgress).toBe(1)
   expect(again.decision).toEqual({ kind: "next-loop" })
   // Loop 3 without progress is the second loop in a row: it pauses.
-  expect(afterReport({ ...again.state, loop: 3 }, facts()).decision).toEqual({ kind: "no-progress" })
+  expect(afterReport({ ...again.state, loop: 3 }, facts()).decision).toEqual({
+    kind: "no-progress",
+  })
 })
 
 test("a repeated report of the same loop replaces its entry", () => {
@@ -101,7 +230,10 @@ test("loop sessions: loop 1 keeps the old id, later loops get a fresh one", () =
 })
 
 test("the handoff names the loop, the AC status, the PR, earlier loops and the human's direction", () => {
-  const s = { ...afterReport(newGoalState("g", "t"), facts({ gaps: ["AC-2 stub"] })).state, loop: 2 }
+  const s = {
+    ...afterReport(newGoalState("g", "t"), facts({ gaps: ["AC-2 stub"] })).state,
+    loop: 2,
+  }
   const text = goalLoopPrompt(s, { id: "g", prompt: "Build X", usd: 250 }, "try the other API")
   expect(text).toContain("[goal loop 2]")
   expect(text).toContain("Build X")
@@ -111,6 +243,9 @@ test("the handoff names the loop, the AC status, the PR, earlier loops and the h
   expect(text).toContain("loop 1: blocked, 1/2 AC")
   expect(text).toContain("Gaps: AC-2 stub")
   expect(text).toContain("try the other API")
+  expect(goalLoopPrompt({ ...s, acSource: "stale-evaluator" }, { id: "g", prompt: "p", usd: 1 })).toContain(
+    "stale for this code",
+  )
   expect(goalLoopPrompt(s, { id: "g", prompt: "p", usd: 1 })).not.toContain("Direction from the human")
   expect(text).toContain("may have changed things since")
   expect(text).not.toContain("Human decisions since")
@@ -147,7 +282,12 @@ test("a stopped goal ends the watch even while a question is open; a goal's bloc
     approvals: [{ id: "q", title: "merge?", topic: "other", status: "pending", answer: null, options: ["a"] }],
     report: { status: "blocked", summary: "x", gaps: [] },
   } as Run
-  expect(stopReason({ ...run, goal: { ...newGoalState("g", "t"), status: "stopped", reason: "by you" } })).toEqual({
+  expect(
+    stopReason({
+      ...run,
+      goal: { ...newGoalState("g", "t"), status: "stopped", reason: "by you" },
+    }),
+  ).toEqual({
     code: 3,
     reason: "goal stopped: by you",
   })

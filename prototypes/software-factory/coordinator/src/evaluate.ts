@@ -4,9 +4,10 @@
 // 2. Evaluation, when the sub-coordinator first asks to ship: it runs every check itself and writes verdicts outside
 //    the worktree. A failed criterion gets a fix and a verify worker, then a new evaluation, at most
 //    [evaluate].max_rounds evaluations. It never blocks shipping: the verdicts go to the PR body and the grade (g2).
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawn } from "node:child_process"
 import { createHash } from "node:crypto"
-import { mkdirSync, readFileSync } from "node:fs"
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
 import path from "node:path"
 import { approveAll, type PermissionHandler } from "@github/copilot-sdk"
 import type { FactoryConfig } from "./config.ts"
@@ -21,6 +22,7 @@ import {
   criteriaWithChecks,
   diffFiles,
   implementAddendum,
+  isVacuousOutput,
   verifyAddendum,
   type ContractItem,
   type ContractProblem,
@@ -28,7 +30,14 @@ import {
 } from "./sdlc.ts"
 import type { Scope } from "./tools.ts"
 
-export type AcVerdict = { id: string; verdict: "pass" | "fail"; command: string; output: string; note: string }
+export type AcVerdict = {
+  id: string
+  verdict: "pass" | "fail"
+  command: string
+  output: string
+  note: string
+  cases?: number
+}
 export type EvaluationStatus = "evaluating" | "fixing" | "verifying" | "done" | "failed"
 export type Evaluation = {
   id: string
@@ -46,6 +55,9 @@ export type Evaluation = {
   /** Worker the evaluation waits on; review and resume code treat it as the gate's. */
   workerId?: string
   workerIds: string[]
+  /** Worktree identity and implementation timestamp captured before the last evaluator round. */
+  checkedWorktree?: string | null
+  checkedCodeChangedAt?: number
   /** Things the human should know (the evaluator changed files, a check had no verdict). */
   notes: string[]
   /** Every failed verdict of every round, kept so later fix rounds see what already failed. */
@@ -71,30 +83,409 @@ export const parseContract = (text: string, n: number): ContractItem[] => {
     const o = (r ?? {}) as Record<string, unknown>
     const id = str(o.id)
     if (!/^AC-\d+$/.test(id)) continue
-    if (str(o.check)) byId.set(id, { id, check: str(o.check), expect: str(o.expect) })
-    else if (str(o.problem)) byId.set(id, { id, problem: str(o.problem), rewrite: str(o.rewrite) })
+    if (str(o.check)) {
+      const baselineReason = str(o.baselineReason)
+      const baseline = o.baseline === "pass" && baselineReason.length >= 20 ? "pass" : undefined
+      byId.set(id, {
+        id,
+        check: str(o.check),
+        expect: str(o.expect),
+        ...(baseline ? { baseline } : {}),
+        ...(baseline ? { baselineReason } : {}),
+      })
+    } else if (str(o.problem)) byId.set(id, { id, problem: str(o.problem), rewrite: str(o.rewrite) })
   }
   return Array.from({ length: n }, (_, i) => `AC-${i + 1}`).flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []))
 }
 
-/** verdicts.json for criteria AC-1..AC-n. A criterion with no valid verdict fails: the evaluator did not prove it. */
+/** verdicts.json for criteria AC-1..AC-n. Missing, invalid, or vacuous (0-case) verdicts fail. */
 export const parseVerdicts = (text: string, n: number): AcVerdict[] => {
   const byId = new Map<string, AcVerdict>()
   for (const r of parseArray(text)) {
     const o = (r ?? {}) as Record<string, unknown>
     const id = str(o.id)
     if (!/^AC-\d+$/.test(id) || (o.verdict !== "pass" && o.verdict !== "fail")) continue
+    const rawOutput = str(o.output)
+    const output = rawOutput.slice(-2000)
+    const cases = typeof o.cases === "number" && Number.isFinite(o.cases) ? Math.trunc(o.cases) : undefined
+    let verdict: "pass" | "fail" = o.verdict
+    let note = str(o.note)
+    if (verdict === "pass" && cases !== undefined && cases <= 0) {
+      verdict = "fail"
+      note = `${note ? `${note} — ` : ""}vacuous pass: 0 cases executed`
+    } else if (verdict === "pass" && isVacuousOutput(rawOutput)) {
+      verdict = "fail"
+      note = `${note ? `${note} — ` : ""}vacuous pass: output reports 0 executed tests`
+    }
     byId.set(id, {
       id,
-      verdict: o.verdict,
+      verdict,
       command: str(o.command),
-      output: str(o.output).slice(0, 2000),
-      note: str(o.note),
+      output,
+      note,
+      ...(cases !== undefined ? { cases } : {}),
     })
   }
   return Array.from({ length: n }, (_, i) => `AC-${i + 1}`).map(
-    (id) => byId.get(id) ?? { id, verdict: "fail", command: "", output: "", note: "no verdict from the evaluator" },
+    (id) =>
+      byId.get(id) ?? {
+        id,
+        verdict: "fail",
+        command: "",
+        output: "",
+        note: "no verdict from the evaluator",
+      },
   )
+}
+
+export const FALSIFY_TIMEOUT_MS = 15_000
+export const FALSIFY_TOTAL_TIMEOUT_MS = 60_000
+const MAX_CHECK_OUTPUT = 256 * 1024
+
+export type BaseCheckResult = { exitCode: number | null; output: string; timedOut?: boolean; error?: string }
+export type BaseCheckRunner = (
+  command: string,
+  workdir: string,
+  timeoutMs?: number,
+) => BaseCheckResult | Promise<BaseCheckResult>
+
+const GENERIC_EXPECT = /^(?:exit\s*0|0|ok|pass(?:es|ed)?|success|succeeds?|green|all\s+tests?\s+pass|no\s+errors?)$/i
+const TEST_RUNNER_CMD =
+  /(?:^|[\s;&|(])(?:bun\s+(?:run\s+)?(?:test|check)|(?:npm|pnpm|yarn)\s+(?:run\s+)?(?:test|check)|cargo\s+test|go\s+test|pytest\b|python3?\s+-m\s+(?:pytest|unittest)|vitest\b|jest\b|mocha\b|rspec\b|dotnet\s+test|swift\s+test|mix\s+test|make\s+(?:test|check))\b/i
+const COMMAND_SETUP_FAILURE =
+  /command not found|not found:|no such file or directory|cannot find module|cannot find package|module not found|failed to resolve|not recognized as an internal or external command|package .* not found/i
+
+const killTree = (pid: number | undefined, child: ReturnType<typeof spawn>) => {
+  if (!pid) return child.kill("SIGKILL")
+  if (process.platform === "win32") {
+    const killer = spawn("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" })
+    killer.on("error", () => child.kill("SIGKILL"))
+    return true
+  }
+  try {
+    process.kill(-pid, "SIGKILL")
+    return true
+  } catch {
+    return child.kill("SIGKILL")
+  }
+}
+
+const runBaseCheck: BaseCheckRunner = (command, workdir, timeoutMs = FALSIFY_TIMEOUT_MS) =>
+  new Promise((resolve) => {
+    const child = spawn(
+      process.platform === "win32" ? (process.env.ComSpec ?? "cmd.exe") : "sh",
+      process.platform === "win32" ? ["/d", "/s", "/c", command] : ["-c", command],
+      {
+        cwd: workdir,
+        detached: process.platform !== "win32",
+        env: { ...process.env, CI: "true" },
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    )
+    let output = ""
+    let outputSize = 0
+    let timedOut = false
+    let exceededOutput = false
+    let finished = false
+    const append = (chunk: Buffer) => {
+      outputSize += chunk.length
+      output += chunk.toString("utf8")
+      if (output.length > MAX_CHECK_OUTPUT) output = output.slice(-MAX_CHECK_OUTPUT)
+      if (outputSize > MAX_CHECK_OUTPUT && !exceededOutput) {
+        exceededOutput = true
+        killTree(child.pid, child)
+      }
+    }
+    const timer = setTimeout(() => {
+      timedOut = true
+      killTree(child.pid, child)
+    }, timeoutMs)
+    const finish = (result: BaseCheckResult) => {
+      if (finished) return
+      finished = true
+      clearTimeout(timer)
+      resolve({ ...result, output: output.trim() })
+    }
+    child.stdout?.on("data", append)
+    child.stderr?.on("data", append)
+    child.once("error", (error) => finish({ exitCode: null, output: "", error: error.message, timedOut }))
+    child.once("close", (code) => {
+      finish({
+        exitCode: code,
+        output: "",
+        ...(timedOut ? { timedOut: true } : {}),
+        ...(exceededOutput ? { error: "check output exceeded 256 KiB" } : {}),
+      })
+    })
+  })
+
+const matchesExpectOnBase = (command: string, output: string, expect: string): boolean => {
+  const want = expect.trim()
+  if (!want || GENERIC_EXPECT.test(want) || TEST_RUNNER_CMD.test(command)) return true
+  const lower = output.toLowerCase()
+  if (lower.includes(want.toLowerCase())) return true
+  const quoted = [...want.matchAll(/`([^`]+)`|"([^"]+)"/g)].map((m) => (m[1] ?? m[2] ?? "").trim()).filter(Boolean)
+  return quoted.length > 0 && quoted.every((token) => lower.includes(token.toLowerCase()))
+}
+
+const casesInOutput = (output: string): number | undefined => {
+  const patterns = [
+    /\bRan\s+(\d+)\s+tests?\b/i,
+    /\b(\d+)\s+(?:passed|pass)\b/i,
+    /\btests?\s*:\s*(\d+)\s+passed\b/i,
+    /\b(\d+)\s+tests?\s+passed\b/i,
+    /\b(\d+)\s+examples?\b/i,
+  ]
+  for (const pattern of patterns) {
+    const match = output.match(pattern)
+    if (match) return Number(match[1])
+  }
+  return undefined
+}
+
+const verifyTestRunnerVerdicts = async (
+  workdir: string,
+  verdicts: AcVerdict[],
+  contract: readonly ContractItem[],
+): Promise<AcVerdict[]> => {
+  const checks = new Map(
+    contract.flatMap((item) =>
+      "check" in item && TEST_RUNNER_CMD.test(item.check) ? [[item.id, item.check] as const] : [],
+    ),
+  )
+  const results = new Map<string, BaseCheckResult>()
+  const deadline = Date.now() + FALSIFY_TOTAL_TIMEOUT_MS
+  const checked: AcVerdict[] = []
+  for (const verdict of verdicts) {
+    const command = checks.get(verdict.id)
+    if (verdict.verdict !== "pass" || !command) {
+      checked.push(verdict)
+      continue
+    }
+    let result = results.get(command)
+    if (!result) {
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) {
+        checked.push({
+          ...verdict,
+          verdict: "fail",
+          note: `${verdict.note} — coordinator check not run: time budget reached`,
+        })
+        continue
+      }
+      if (forbiddenCommand(command) || MUTATING_GIT.test(command)) {
+        checked.push({
+          ...verdict,
+          verdict: "fail",
+          note: `${verdict.note} — coordinator could not safely run the agreed check`,
+        })
+        continue
+      }
+      result = await runBaseCheck(command, workdir, Math.min(30_000, remaining))
+      results.set(command, result)
+    }
+    if (result.timedOut || result.error || result.exitCode === null || result.exitCode !== 0) {
+      const reason = result.timedOut
+        ? "coordinator timed out running the agreed check"
+        : `coordinator check failed${result.error ? `: ${result.error}` : ` with exit ${result.exitCode}`}`
+      checked.push({
+        ...verdict,
+        verdict: "fail",
+        command,
+        output: result.output.slice(-2000),
+        note: `${verdict.note} — ${reason}`,
+      })
+      continue
+    }
+    const cases = casesInOutput(result.output)
+    if (isVacuousOutput(result.output) || cases === 0) {
+      checked.push({
+        ...verdict,
+        verdict: "fail",
+        command,
+        output: result.output.slice(-2000),
+        cases: 0,
+        note: `${verdict.note} — coordinator check reports 0 executed tests`,
+      })
+      continue
+    }
+    const validated: AcVerdict = {
+      ...verdict,
+      command,
+      output: result.output.slice(-2000),
+      note: `${verdict.note} — coordinator ran the agreed check`,
+    }
+    if (cases !== undefined) validated.cases = cases
+    else delete validated.cases
+    checked.push(validated)
+  }
+  return checked
+}
+
+const skippedCheck = (item: Extract<ContractItem, { check: string }>, note: string): ContractItem => ({
+  ...item,
+  falsification: { status: "skipped", note },
+})
+
+const falsifiedCheck = (item: Extract<ContractItem, { check: string }>, problem: string): ContractItem => ({
+  id: item.id,
+  problem,
+  rejectedCheck: item.check,
+  falsified: true,
+  rewrite:
+    "Use a check that runs at least one real test or assertion and fails on the base branch before implementation, or provide a justified baseline pass for a pure regression criterion.",
+})
+
+const withBaseWorktree = async <T>(
+  repo: string,
+  base: string,
+  run: (workdir: string) => Promise<T>,
+): Promise<{ value?: T; error?: string }> => {
+  const root = mkdtempSync(path.join(tmpdir(), "sf-falsify-"))
+  const workdir = path.join(root, "base")
+  let added = false
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn("git", ["-C", repo, "worktree", "add", "--detach", workdir, base], {
+        stdio: ["ignore", "ignore", "pipe"],
+      })
+      let stderr = ""
+      child.stderr?.on("data", (chunk: Buffer) => {
+        stderr += chunk.toString("utf8")
+      })
+      const timer = setTimeout(() => {
+        killTree(child.pid, child)
+        reject(new Error("timed out creating base worktree"))
+      }, 10_000)
+      child.once("error", (error) => {
+        clearTimeout(timer)
+        reject(error)
+      })
+      child.once("close", (code) => {
+        clearTimeout(timer)
+        if (code === 0) {
+          added = true
+          resolve()
+        } else reject(new Error(stderr.trim() || `git worktree add exited ${code}`))
+      })
+    })
+    return { value: await run(workdir) }
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) }
+  } finally {
+    if (added) {
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const child = spawn("git", ["-C", repo, "worktree", "remove", "--force", workdir], {
+            stdio: "ignore",
+          })
+          const timer = setTimeout(() => {
+            killTree(child.pid, child)
+            reject(new Error("timed out removing base worktree"))
+          }, 10_000)
+          child.once("error", (error) => {
+            clearTimeout(timer)
+            reject(error)
+          })
+          child.once("close", (code) => {
+            clearTimeout(timer)
+            if (code === 0) resolve()
+            else reject(new Error(`git worktree remove exited ${code}`))
+          })
+        })
+      } catch (error) {
+        console.error(`falsification worktree cleanup failed: ${error instanceof Error ? error.message : error}`)
+      }
+    }
+    rmSync(root, { recursive: true, force: true })
+  }
+}
+
+/** Run contract checks in fresh throwaway worktrees at the base, without blocking the coordinator event loop. */
+export const falsifyContract = async (
+  repo: string,
+  base: string | undefined,
+  items: readonly ContractItem[],
+  runner: BaseCheckRunner = runBaseCheck,
+): Promise<ContractItem[]> => {
+  const deadline = Date.now() + FALSIFY_TOTAL_TIMEOUT_MS
+  const result: ContractItem[] = []
+  for (const item of items) {
+    if ("problem" in item) {
+      result.push(item)
+      continue
+    }
+    if (!base) {
+      result.push(skippedCheck(item, "the goal has no base revision"))
+      continue
+    }
+    if (Date.now() >= deadline) {
+      result.push(skippedCheck(item, "the total falsification time limit was reached"))
+      continue
+    }
+    if (forbiddenCommand(item.check) || MUTATING_GIT.test(item.check)) {
+      result.push(skippedCheck(item, "the command is not allowed for base falsification"))
+      continue
+    }
+    const remaining = Math.max(1, deadline - Date.now())
+    const worktree = await withBaseWorktree(repo, base, (dir) => {
+      const activeRoot = path.resolve(repo)
+      const isolatedRoot = path.resolve(dir)
+      const check = item.check
+        .split(activeRoot)
+        .join(isolatedRoot)
+        .split(activeRoot.replaceAll(path.sep, "/"))
+        .join(isolatedRoot.replaceAll(path.sep, "/"))
+      return Promise.resolve(runner(check, dir, Math.min(FALSIFY_TIMEOUT_MS, remaining)))
+    })
+    if (worktree.error || !worktree.value) {
+      result.push(
+        skippedCheck(item, `could not prepare an isolated base worktree: ${worktree.error ?? "unknown error"}`),
+      )
+      continue
+    }
+    const res = worktree.value
+    if (res.timedOut) {
+      result.push(skippedCheck(item, "the check timed out on base"))
+      continue
+    }
+    if (res.error || res.exitCode === null) {
+      result.push(skippedCheck(item, `the check could not run on base: ${res.error ?? "no exit status"}`))
+      continue
+    }
+    if (res.exitCode !== 0) {
+      if (COMMAND_SETUP_FAILURE.test(res.output)) {
+        result.push(skippedCheck(item, `the check failed to start on base: ${res.output.slice(-400)}`))
+        continue
+      }
+      result.push({
+        ...item,
+        falsification: { status: "passed", note: `check exited ${res.exitCode} on base` },
+      })
+      continue
+    }
+    if (isVacuousOutput(res.output)) {
+      result.push(falsifiedCheck(item, `vacuous check on base: \`${item.check}\` exited 0 with 0 executed tests`))
+      continue
+    }
+    if (item.baseline !== "pass" && matchesExpectOnBase(item.check, res.output, item.expect)) {
+      result.push(
+        falsifiedCheck(item, `check already passes on base before implementation: \`${item.check}\` exited 0`),
+      )
+      continue
+    }
+    result.push({
+      ...item,
+      falsification: {
+        status: "passed",
+        note:
+          item.baseline === "pass"
+            ? "baseline pass accepted with the stated rationale"
+            : "expected result absent on base",
+      },
+    })
+  }
+  return result
 }
 
 /** How many criteria the goal page locked: its launch prompt says "AC-1..AC-<n> word for word". */
@@ -105,7 +496,10 @@ export const lockedCount = (request: string): number =>
 export const contractProblems = (items: ContractItem[], locked: number) => {
   const problems = items.filter((x): x is ContractProblem => "problem" in x)
   const isLocked = (id: string) => Number(id.slice(3)) <= locked
-  return { open: problems.filter((p) => !isLocked(p.id)), locked: problems.filter((p) => isLocked(p.id)) }
+  return {
+    open: problems.filter((p) => !isLocked(p.id)),
+    locked: problems.filter((p) => isLocked(p.id)),
+  }
 }
 
 export const contractMarkdown = (criteria: string[], contract: ContractItem[]): string =>
@@ -115,8 +509,17 @@ export const contractMarkdown = (criteria: string[], contract: ContractItem[]): 
       const how = !k
         ? "- no check agreed"
         : "check" in k
-          ? `- check: \`${k.check}\`\n- expect: ${k.expect || "(not given)"}`
-          : `- problem: ${k.problem}\n- rewrite: ${k.rewrite}`
+          ? [
+              `- check: \`${k.check}\``,
+              `- expect: ${k.expect || "(not given)"}`,
+              ...(k.baselineReason ? [`- baseline pass rationale: ${k.baselineReason}`] : []),
+              ...(k.falsification ? [`- base falsification ${k.falsification.status}: ${k.falsification.note}`] : []),
+            ].join("\n")
+          : [
+              `- problem: ${k.problem}`,
+              `- rewrite: ${k.rewrite}`,
+              ...(k.rejectedCheck ? [`- rejected check: \`${k.rejectedCheck}\``] : []),
+            ].join("\n")
       return `## AC-${i + 1}: ${c}\n${how}`
     })
     .join("\n\n")}\n`
@@ -131,13 +534,19 @@ export const evaluatorPermissions =
     if (request.kind === "write") {
       const file = path.resolve(String((request as { fileName?: unknown }).fileName ?? ""))
       if (!file.startsWith(path.resolve(out) + path.sep))
-        return { kind: "reject", feedback: `The evaluator never edits the worktree. Write only under ${out}.` }
+        return {
+          kind: "reject",
+          feedback: `The evaluator never edits the worktree. Write only under ${out}.`,
+        }
     }
     if (
       request.kind === "shell" &&
       (forbiddenCommand(request.fullCommandText) || MUTATING_GIT.test(request.fullCommandText))
     )
-      return { kind: "reject", feedback: "The evaluator never changes git state. Report what you found instead." }
+      return {
+        kind: "reject",
+        feedback: "The evaluator never changes git state. Report what you found instead.",
+      }
     return approveAll(request, invocation)
   }
 
@@ -149,7 +558,56 @@ const status = (workdir: string): string => {
   }
 }
 
-type Run = { f: Factory; scope: Scope; workdir: string; auth: Auth | undefined; c: FactoryConfig; group?: GateGroup }
+const worktreeFingerprint = (workdir: string): string | null => {
+  try {
+    const head = execFileSync("git", ["-C", workdir, "rev-parse", "HEAD"], { encoding: "utf8" }).trim()
+    const diff = execFileSync("git", ["-C", workdir, "diff", "--binary", "HEAD", "--", ".", ":(exclude).factory"], {
+      encoding: "buffer",
+      maxBuffer: 8 * 1024 * 1024,
+    })
+    const untracked = execFileSync(
+      "git",
+      ["-C", workdir, "ls-files", "--others", "--exclude-standard", "-z", "--", ".", ":(exclude).factory"],
+      { encoding: "buffer", maxBuffer: 1024 * 1024 },
+    )
+      .toString("utf8")
+      .split("\0")
+      .filter(Boolean)
+    const hash = createHash("sha256").update(head).update(diff)
+    for (const file of untracked) {
+      const absolute = path.resolve(workdir, file)
+      if (!absolute.startsWith(`${path.resolve(workdir)}${path.sep}`)) return null
+      const stat = lstatSync(absolute)
+      hash.update(file)
+      if (stat.isSymbolicLink()) hash.update(readlinkSync(absolute))
+      else if (stat.isFile()) hash.update(readFileSync(absolute))
+      else return null
+    }
+    return hash.digest("hex")
+  } catch {
+    return null
+  }
+}
+
+const codeChangedAt = (s: Sdlc): number => s.codeChangedAt ?? s.implementDoneAt ?? 0
+
+/** True only when the finished evaluation covers the exact current worktree and latest implementation. */
+export const evaluationIsCurrent = (e: Evaluation, workdir: string, latestCodeChangedAt: number): boolean =>
+  e.status === "done" &&
+  e.checkedWorktree !== null &&
+  e.checkedWorktree !== undefined &&
+  e.checkedWorktree === worktreeFingerprint(workdir) &&
+  e.checkedCodeChangedAt !== undefined &&
+  e.checkedCodeChangedAt >= latestCodeChangedAt
+
+type Run = {
+  f: Factory
+  scope: Scope
+  workdir: string
+  auth: Auth | undefined
+  c: FactoryConfig
+  group?: GateGroup
+}
 
 const work = async (
   r: Run,
@@ -229,7 +687,8 @@ export const agreeContract = async (
         out,
       }),
     })
-    return parseContract(readFileSync(path.join(out, "contract.json"), "utf8"), p.criteria.length)
+    const parsed = parseContract(readFileSync(path.join(out, "contract.json"), "utf8"), p.criteria.length)
+    return await falsifyContract(scope.workdir, scope.base, parsed)
   } catch (e) {
     console.error(`evaluator contract for ${scope.id}: ${e instanceof Error ? e.message : e}`)
     return null
@@ -278,6 +737,18 @@ export const evaluationMarkdown = (e: Evaluation): string =>
 /** Run the evaluation rounds. Never throws: an error ends it as `failed`, which does not block shipping. */
 export const evaluate = async (f: Factory, scope: Scope, s: Sdlc, c: FactoryConfig): Promise<Evaluation> => {
   const workdir = scope.workdir!
+  const contractItems = contractFor(s) ?? []
+  const contract = criteriaWithChecks(s.criteria, contractItems)
+  const contractNotes = contractItems.flatMap((item) => {
+    if ("problem" in item)
+      return item.falsified ? [`${item.id} check rejected by base falsification: ${item.problem}`] : []
+    return [
+      ...(item.baselineReason ? [`${item.id} baseline pass accepted: ${item.baselineReason}`] : []),
+      ...(item.falsification?.status === "skipped"
+        ? [`${item.id} base falsification skipped: ${item.falsification.note}`]
+        : []),
+    ]
+  })
   const e: Evaluation = {
     id: `ev-${crypto.randomUUID().slice(0, 8)}`,
     scopeId: scope.id,
@@ -288,7 +759,7 @@ export const evaluate = async (f: Factory, scope: Scope, s: Sdlc, c: FactoryConf
     model: evaluatorModel(f, s.implementerModel, c),
     verdicts: [],
     workerIds: [],
-    notes: [],
+    notes: contractNotes,
     at: Date.now(),
   }
   const set = (patch: Partial<Evaluation>) => {
@@ -307,12 +778,17 @@ export const evaluate = async (f: Factory, scope: Scope, s: Sdlc, c: FactoryConf
     group: { id: e.id, title: "Evaluation", after: null },
   }
   const track = (w: Worker) => set({ workerId: w.id, workerIds: [...e.workerIds, w.id] })
-  const contract = criteriaWithChecks(s.criteria, contractFor(s))
   const startedAt = Date.now()
   let caughtFailures = 0
   try {
     for (let round = 1; ; round++) {
-      set({ status: "evaluating", round })
+      const currentSdlc = f.sdlc.get(scope.id) ?? s
+      set({
+        status: "evaluating",
+        round,
+        checkedWorktree: worktreeFingerprint(workdir),
+        checkedCodeChangedAt: codeChangedAt(currentSdlc),
+      })
       const { id, out } = outDir(f)
       const before = status(workdir)
       await work(
@@ -346,11 +822,31 @@ export const evaluate = async (f: Factory, scope: Scope, s: Sdlc, c: FactoryConf
           return ""
         }
       })()
-      const verdicts = parseVerdicts(text, s.criteria.length)
+      let verdicts = parseVerdicts(text, s.criteria.length)
+      verdicts = await verifyTestRunnerVerdicts(workdir, verdicts, contractItems)
+      const falsified = new Map(
+        contractItems.flatMap((item) =>
+          "problem" in item && item.falsified ? [[item.id, item.problem] as const] : [],
+        ),
+      )
+      verdicts = verdicts.map((v) => {
+        const problem = falsified.get(v.id)
+        return problem && v.verdict === "pass"
+          ? {
+              ...v,
+              verdict: "fail",
+              note: `${v.note} — rejected contract check cannot prove this criterion: ${problem}`,
+            }
+          : v
+      })
       const notes = [...e.notes]
       if (status(workdir) !== before)
         notes.push(`evaluator round ${round} changed files in the worktree; check git status`)
-      set({ verdicts, notes, file: { path: file, sha256: createHash("sha256").update(text).digest("hex") } })
+      set({
+        verdicts,
+        notes,
+        file: { path: file, sha256: createHash("sha256").update(text).digest("hex") },
+      })
       const failed = verdicts.filter((v) => v.verdict === "fail")
       // The ledger before this round: the fix worker sees this round's failures in `failed`.
       const earlier = earlierFailures(f.evaluations.values(), e)

@@ -84,11 +84,13 @@ import {
   defectCard,
   goalVerdict,
   GoalStates,
+  livelockCard,
   LOOP_ANYWAY,
   goalLoopPrompt,
   loopSessionId,
   newGoalState,
   noProgressCard,
+  normalizedDiffHash,
   OPEN_CHILD,
   RESUME,
   RUN_AGAIN,
@@ -100,7 +102,7 @@ import { criteriaResults, factoryThreadUrl } from "./sdlc.ts"
 import type { Verdict } from "../../shared/goal.ts"
 import { DEFAULT_RUN_USD } from "../../shared/goal.ts"
 import type { Approval } from "./approvals.ts"
-import { lastEvaluation, verdictResults } from "./evaluate.ts"
+import { evaluationIsCurrent, lastEvaluation, verdictResults } from "./evaluate.ts"
 import { humanInstructionsBlock, instructionsPath, predict, readInstructions, shadowStats } from "./shadow.ts"
 import { findingTask, findReport } from "./reports.ts"
 import { CARD_TOOLS, cardOpenUi, reportFindings } from "./cards.ts"
@@ -3499,8 +3501,15 @@ const startGoal = async (goalId: string, parentGoalId?: string): Promise<{ threa
 /** AC results of a goal loop: the independent evaluator's verdicts, else the run's own evidence. */
 const goalAcs = (t: Thread): { acs: Record<string, Verdict>; acSource: GoalState["acSource"] } => {
   const e = lastEvaluation(factory.evaluations.values(), subId(t.id))
-  const criteria = factory.sdlc.get(subId(t.id))?.criteria ?? []
+  const sdlc = factory.sdlc.get(subId(t.id))
+  const criteria = sdlc?.criteria ?? []
   if (e?.verdicts.length) {
+    const changedAt = sdlc ? (sdlc.codeChangedAt ?? sdlc.implementDoneAt ?? 0) : Number.POSITIVE_INFINITY
+    if (!t.worktree || !evaluationIsCurrent(e, t.worktree, changedAt))
+      return {
+        acs: Object.fromEntries(criteria.map((_, i) => [`AC-${i + 1}`, "missing"])),
+        acSource: "stale-evaluator",
+      }
     const v = verdictResults(e)
     return {
       acs: Object.fromEntries(criteria.map((_, i) => [`AC-${i + 1}`, v[`AC-${i + 1}`] ?? "missing"])),
@@ -3565,6 +3574,7 @@ const goalReported = async (threadId: string, r: Report) => {
     summary: r.summary,
     gaps: r.gaps,
     commit: r.commit,
+    diffHash: t.worktree ? normalizedDiffHash(t.worktree, t.base) : null,
     ...(r.factoryDefect ? { factoryDefect: r.factoryDefect } : {}),
     ...goalAcs(t),
     pr: await goalPr(t),
@@ -3573,6 +3583,7 @@ const goalReported = async (threadId: string, r: Report) => {
   const saved = goalStates.set(state)
   factory.publish("coordinator", "factory.goal_updated", null, now(), saved)
   if (decision.kind === "done") goalDone(saved)
+  else if (decision.kind === "livelock") askGoal(saved, livelockCard(saved, decision.reason), {})
   else if (decision.kind === "no-progress") askGoal(saved, noProgressCard(saved), {})
   else if (decision.kind === "factory-defect")
     askGoal(saved, defectCard(saved, decision.defect), { reason: decision.defect.slice(0, 300) })

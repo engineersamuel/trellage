@@ -85,6 +85,16 @@ describe("criteria and evidence", () => {
     ).toEqual(["AC-2", "AC-3"])
     expect(unprovenCriteria(["one"], null)).toEqual(["AC-1"])
   })
+
+  test("vacuous 0-test PASS evidence is treated as unproven fail", () => {
+    const ev = [
+      "AC-1: PASS — bun test -t missing — Ran 0 tests (0 pass, 0 fail)",
+      "AC-2: PASS — pytest -k nope — collected 0 items, no tests ran",
+      "AC-3: PASS — curl :8080 — 0 cases checked",
+      "AC-4: PASS — bun test — 5 pass, 0 fail",
+    ].join("\n")
+    expect(unprovenCriteria(["a", "b", "c", "d"], ev)).toEqual(["AC-1", "AC-2", "AC-3"])
+  })
 })
 
 describe("test paths", () => {

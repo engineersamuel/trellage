@@ -1,9 +1,11 @@
 // Goal loops (docs/adr/0007-factory-goal-loops.md). A goal is one objective in one repo. Each loop is a fresh
 // sub-coordinator session in the goal's one conversation (same worktree, branch and PR). After every report_up the
 // coordinator updates the goal state and decides, in code: done, wait for checks, ask the human, or the next loop.
+import { execFileSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
 import path from "node:path"
-import type { GoalState, GoalLoop, Verdict } from "../../shared/goal.ts"
+import type { ChecksState, GoalState, GoalLoop, Verdict } from "../../shared/goal.ts"
 import { loadPrompt } from "./prompt.ts"
 
 export type { GoalState, GoalLoop }
@@ -83,6 +85,30 @@ export const newGoalState = (goalId: string, threadId: string, parentGoalId?: st
 
 const passed = (acs: Record<string, Verdict>) => Object.values(acs).filter((v) => v === "pass").length
 
+const failedAcIds = (acs: Record<string, Verdict>): string[] =>
+  Object.entries(acs)
+    .filter(([, v]) => v !== "pass")
+    .map(([id]) => id)
+    .sort()
+
+const prRank = (checks: ChecksState): number =>
+  checks === "SUCCESS" || checks === "NONE" ? 3 : checks === "PENDING" ? 2 : 1
+
+/** Hash of the normalized worktree diff against `base` (excluding `.factory/`), for livelock cycle detection. */
+export const normalizedDiffHash = (workdir: string, base?: string): string | null => {
+  if (!base) return null
+  try {
+    const raw = execFileSync("git", ["-C", workdir, "diff", "--no-ext-diff", base, "--", ".", ":(exclude).factory"], {
+      encoding: "utf8",
+      maxBuffer: 4 * 1024 * 1024,
+    })
+    const normalized = raw.replace(/^index [0-9a-f]+\.\.[0-9a-f]+.*$/gm, "").trim()
+    return normalized ? createHash("sha256").update(normalized).digest("hex").slice(0, 16) : "empty"
+  } catch {
+    return null
+  }
+}
+
 /** The goal is done when every AC passes and the PR is green (or the repo has no checks). */
 export const goalVerdict = (acs: Record<string, Verdict>, pr: GoalState["pr"]): "done" | "checking" | "not-done" => {
   const all = Object.keys(acs).length > 0 && passed(acs) === Object.keys(acs).length
@@ -91,11 +117,54 @@ export const goalVerdict = (acs: Record<string, Verdict>, pr: GoalState["pr"]): 
   return pr.checks === "PENDING" ? "checking" : "not-done"
 }
 
-/** Progress: more ACs pass than in any earlier loop, or the branch has a commit no earlier loop ended on. */
-export const madeProgress = (earlier: GoalLoop[], loop: Pick<GoalLoop, "acPassed" | "commit">): boolean =>
-  !earlier.length ||
-  loop.acPassed > Math.max(...earlier.map((l) => l.acPassed)) ||
-  !earlier.some((l) => l.commit === loop.commit)
+/**
+ * Monotone progress: first loop, more ACs pass than in any earlier loop, criteria newly established (acTotal > 0
+ * after 0), or PR checks strictly improved without regressing passed ACs. A new commit SHA alone is not progress.
+ */
+export const madeProgress = (
+  earlier: readonly GoalLoop[],
+  loop: Pick<GoalLoop, "acPassed"> & Partial<Pick<GoalLoop, "acTotal" | "prChecks">>,
+): boolean => {
+  if (!earlier.length) return true
+  const bestPassed = Math.max(...earlier.map((l) => l.acPassed))
+  if (loop.acPassed > bestPassed) return true
+  const bestTotal = Math.max(...earlier.map((l) => l.acTotal ?? 0))
+  if (bestTotal === 0 && (loop.acTotal ?? 0) > 0) return true
+  if (loop.acPassed >= bestPassed) {
+    const earlierChecks = earlier
+      .filter((l) => l.acPassed === bestPassed && l.prChecks != null)
+      .map((l) => prRank(l.prChecks!))
+    if (loop.prChecks != null && earlierChecks.length && prRank(loop.prChecks) > Math.max(...earlierChecks)) return true
+  }
+  return false
+}
+
+const acSignature = (ids?: readonly string[]): string => (ids?.length ? [...ids].sort().join(",") : "")
+
+/**
+ * Detect livelock (non-converging state cycle) when a loop made no progress:
+ * 1. Diff-state cycle: a new commit returned the worktree to the exact normalized diff of an earlier loop.
+ * 2. Failing-AC oscillation: failing criteria changed away from an earlier set and then cycled back (A -> B -> A).
+ */
+export const detectLivelock = (
+  earlier: readonly GoalLoop[],
+  loop: Pick<GoalLoop, "n" | "commit" | "diffHash" | "failedAcs" | "progress">,
+): string | null => {
+  if (loop.progress || !earlier.length) return null
+  if (loop.diffHash) {
+    const sameDiff = earlier.find((e) => e.diffHash === loop.diffHash && e.commit !== loop.commit)
+    if (sameDiff) return `livelock: loop ${loop.n} returned to the same worktree diff as loop ${sameDiff.n}`
+  }
+  if (earlier.length >= 2) {
+    const cur = acSignature(loop.failedAcs)
+    const prev = acSignature(earlier.at(-1)?.failedAcs)
+    if (cur && prev && cur !== prev) {
+      const earlierMatch = earlier.slice(0, -1).find((e) => acSignature(e.failedAcs) === cur)
+      if (earlierMatch) return `livelock: failing criteria oscillated back to loop ${earlierMatch.n} (${cur})`
+    }
+  }
+  return null
+}
 
 export type ReportFacts = {
   at: number
@@ -103,6 +172,7 @@ export type ReportFacts = {
   summary: string
   gaps: string[]
   commit: string
+  diffHash?: string | null
   factoryDefect?: string
   acs: Record<string, Verdict>
   acSource: GoalState["acSource"]
@@ -115,6 +185,7 @@ export type Decision =
   | { kind: "checking" }
   | { kind: "wait-human" }
   | { kind: "factory-defect"; defect: string }
+  | { kind: "livelock"; reason: string }
   | { kind: "no-progress" }
   | { kind: "next-loop" }
 
@@ -129,6 +200,9 @@ export const afterReport = (s: GoalState, r: ReportFacts): { state: GoalState; d
     commit: r.commit,
     acPassed: passed(r.acs),
     acTotal: Object.keys(r.acs).length,
+    failedAcs: failedAcIds(r.acs),
+    prChecks: r.pr?.checks ?? null,
+    diffHash: r.diffHash ?? null,
     usd: r.usd,
     progress: false,
   }
@@ -136,6 +210,8 @@ export const afterReport = (s: GoalState, r: ReportFacts): { state: GoalState; d
   const repeat = s.loops.some((l) => l.n === s.loop)
   const earlier = s.loops.filter((l) => l.n !== s.loop)
   loop.progress = madeProgress(earlier, loop)
+  const livelock = detectLivelock(earlier, loop)
+  if (livelock) loop.livelock = true
   const loops = [...earlier, loop]
   const base: GoalState = {
     ...s,
@@ -159,12 +235,25 @@ export const afterReport = (s: GoalState, r: ReportFacts): { state: GoalState; d
     }
   const before = repeat ? (s.noProgressBefore ?? 0) : s.noProgress
   const noProgress = loop.progress ? 0 : before + 1
+  if (livelock && noProgress >= NO_PROGRESS_LIMIT)
+    return {
+      state: { ...base, noProgress, status: "paused", reason: livelock },
+      decision: { kind: "livelock", reason: livelock },
+    }
   if (noProgress >= NO_PROGRESS_LIMIT)
     return {
-      state: { ...base, noProgress, status: "paused", reason: `no progress in ${noProgress} loops` },
+      state: {
+        ...base,
+        noProgress,
+        status: "paused",
+        reason: `no progress in ${noProgress} loops`,
+      },
       decision: { kind: "no-progress" },
     }
-  return { state: { ...base, noProgress, status: "running", next: true }, decision: { kind: "next-loop" } }
+  return {
+    state: { ...base, noProgress, status: "running", next: true },
+    decision: { kind: "next-loop" },
+  }
 }
 
 /**
@@ -190,16 +279,18 @@ export const goalLoopPrompt = (
     acSource:
       s.acSource === "evaluator"
         ? "the independent evaluator"
-        : s.acSource === "evidence"
-          ? "the run's own evidence"
-          : "nobody yet",
+        : s.acSource === "stale-evaluator"
+          ? "an earlier independent evaluation that is stale for this code"
+          : s.acSource === "evidence"
+            ? "the run's own evidence"
+            : "nobody yet",
     pr: s.pr ? `${s.pr.url} (checks ${s.pr.checks})` : "none yet",
     history:
       s.loops
         .slice(-5)
         .map(
           (l) =>
-            `- loop ${l.n}: ${l.status}, ${l.acPassed}/${l.acTotal} AC, commit ${l.commit.slice(0, 8)}, $${l.usd.toFixed(2)}: ${l.summary.replace(/\s+/g, " ").slice(0, 300)}${l.gaps.length ? ` Gaps: ${l.gaps.join("; ").slice(0, 300)}` : ""}`,
+            `- loop ${l.n}: ${l.status}, ${l.acPassed}/${l.acTotal} AC, commit ${l.commit.slice(0, 8)}, $${l.usd.toFixed(2)}${l.livelock ? " (cycle detected)" : ""}: ${l.summary.replace(/\s+/g, " ").slice(0, 300)}${l.gaps.length ? ` Gaps: ${l.gaps.join("; ").slice(0, 300)}` : ""}`,
         )
         .join("\n") || "- none",
     note: note ?? "",
@@ -231,7 +322,15 @@ export const RESUME = "Resume the goal"
 
 export const noProgressCard = (s: GoalState) => ({
   title: `No progress: goal ${s.goalId}`.slice(0, 120),
-  summary: `Goal ${s.goalId} made no progress in its last ${s.noProgress} loops (no AC newly passing, no new commit). AC: ${passed(s.acs)}/${Object.keys(s.acs).length} pass.\n\nRun another loop (type direction for it, if you like), or stop the goal.`,
+  summary: `Goal ${s.goalId} made no progress in its last ${s.noProgress} loops (no AC newly passing, no PR check improvement). AC: ${passed(s.acs)}/${Object.keys(s.acs).length} pass.\n\nRun another loop (type direction for it, if you like), or stop the goal.`,
+  options: [RUN_AGAIN, STOP_GOAL],
+  optionDetails: ["Start the next loop; your typed text goes into its handoff", "Stop; nothing more is spent"],
+  allowText: true,
+})
+
+export const livelockCard = (s: GoalState, reason: string) => ({
+  title: `Livelock: goal ${s.goalId}`.slice(0, 120),
+  summary: `Goal ${s.goalId} paused on loop ${s.loop}: ${reason}. AC: ${passed(s.acs)}/${Object.keys(s.acs).length} pass.\n\nRun another loop (type direction to break the cycle), or stop the goal.`,
   options: [RUN_AGAIN, STOP_GOAL],
   optionDetails: ["Start the next loop; your typed text goes into its handoff", "Stop; nothing more is spent"],
   allowText: true,

@@ -53,12 +53,24 @@ export const criteriaMarkdown = (criteria: string[]): string =>
   `# Acceptance criteria\n\n${criteria.map((c, i) => `AC-${i + 1}: ${c.trim()}`).join("\n")}\n`
 export const parseCriteria = (md: string): string[] => [...md.matchAll(/^AC-(\d+):\s*(.+)$/gm)].map((m) => m[2]!.trim())
 
+const VACUOUS_OUTPUT =
+  /\b(?:ran\s+0\s+tests?|running\s+0\s+tests?|executed\s+0\s+tests?|tests?\s+run:\s*0|collected\s+0\s+items?|no\s+tests?\s+(?:ran|found|matched|collected|to\s+run)|0\s+passed\b[\s,;]*0\s+(?:failed|total)|0\s+pass\b[\s,;]*0\s+fail|0\s+tests?\s+(?:ran|passed|executed|matched))\b|\[no test files\]/i
+
+/** True when command output explicitly reports 0 executed tests or cases (vacuously true pass). */
+export const isVacuousOutput = (output: string): boolean => VACUOUS_OUTPUT.test(output)
+
 /** Each criterion's verdict from evidence.md lines (`AC-n: PASS|FAIL — command — output`).
- *  Any FAIL takes precedence over PASS; neither means missing. */
+ *  Any FAIL (or vacuous 0-test PASS) takes precedence over PASS; neither means missing. */
 export const criteriaResults = (criteria: string[], evidence: string | null): Record<string, Verdict> => {
-  const lines = (word: string) =>
-    new Set([...(evidence ?? "").matchAll(new RegExp(`^AC-(\\d+):\\s*${word}\\b`, "gim"))].map((m) => Number(m[1])))
-  const [passed, failed] = [lines("PASS"), lines("FAIL")]
+  const passed = new Set<number>()
+  const failed = new Set<number>()
+  for (const m of (evidence ?? "").matchAll(/^AC-(\d+):\s*(PASS|FAIL)\b(.*)$/gim)) {
+    const id = Number(m[1])
+    const kind = m[2]!.toUpperCase()
+    const rest = m[3] ?? ""
+    if (kind === "FAIL" || isVacuousOutput(rest) || /\b0\s+cases?\b/i.test(rest)) failed.add(id)
+    else passed.add(id)
+  }
   return Object.fromEntries(
     criteria.map((_, i) => [`AC-${i + 1}`, failed.has(i + 1) ? "fail" : passed.has(i + 1) ? "pass" : "missing"]),
   )
@@ -319,16 +331,36 @@ export const askGates = async (
 
 /** The evaluator's answer for one criterion at sdlc_plan (src/evaluate.ts). */
 export type ContractItem =
-  | { id: string; check: string; expect: string }
-  | { id: string; problem: string; rewrite: string }
+  | {
+      id: string
+      check: string
+      expect: string
+      baseline?: "pass"
+      baselineReason?: string
+      falsification?: { status: "passed" | "skipped"; note: string }
+    }
+  | { id: string; problem: string; rewrite: string; rejectedCheck?: string; falsified?: boolean }
 
 /** Criteria with their agreed check, for implement and verify tasks and the evaluator. */
 export const criteriaWithChecks = (criteria: string[], contract: ContractItem[] | undefined): string =>
   criteria
     .map((c, i) => {
       const k = contract?.find((x) => x.id === `AC-${i + 1}`)
-      const check = k && "check" in k ? `\n  check: ${k.check}${k.expect ? `\n  expect: ${k.expect}` : ""}` : ""
-      return `AC-${i + 1}: ${c}${check}`
+      const details = !k
+        ? ""
+        : "check" in k
+          ? [
+              `  check: ${k.check}`,
+              ...(k.expect ? [`  expect: ${k.expect}`] : []),
+              ...(k.baselineReason ? [`  baseline pass rationale: ${k.baselineReason}`] : []),
+              ...(k.falsification ? [`  base falsification ${k.falsification.status}: ${k.falsification.note}`] : []),
+            ].join("\n")
+          : [
+              `  contract problem: ${k.problem}`,
+              `  suggested rewrite: ${k.rewrite}`,
+              ...(k.rejectedCheck ? [`  rejected check: ${k.rejectedCheck}`] : []),
+            ].join("\n")
+      return `AC-${i + 1}: ${c}${details ? `\n${details}` : ""}`
     })
     .join("\n")
 
@@ -376,7 +408,13 @@ export type Sdlc = {
 }
 
 /** Untestable criteria the evaluator found: `open` go back to the sub-coordinator; `locked` are the human's (notes). */
-export type ContractProblem = { id: string; problem: string; rewrite: string }
+export type ContractProblem = {
+  id: string
+  problem: string
+  rewrite: string
+  rejectedCheck?: string
+  falsified?: boolean
+}
 export type ContractState = {
   status: "running" | "done" | "failed"
   /** The criteria this contract is for; a contract never applies to other criteria. */

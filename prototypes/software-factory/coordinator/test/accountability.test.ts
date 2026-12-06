@@ -265,6 +265,17 @@ test("AC-2: unavailable evaluator is n/a, then a code-only patch sets 5.5 and sc
     "w-1",
   )
   expect(grade.controls["5.5"]).toEqual({ result: "n/a", value: 0 })
+  // An empty verdicts array must stay n/a, never vacuously pass.
+  expect(
+    accountabilityEvaluation(x.db, () => {})(
+      feed(99, "factory.evaluation", {
+        scopeId: "sub-12345678",
+        status: "done",
+        verdicts: [],
+      }),
+    ),
+  ).toBe(1)
+  expect(x.db.get("w-1")?.controls["5.5"]).toEqual({ result: "n/a", value: 0 })
   const published: unknown[] = []
   const count = accountabilityEvaluation(x.db, (worker, type, data) => published.push({ worker, type, data }))(
     feed(100, "factory.evaluation", {
