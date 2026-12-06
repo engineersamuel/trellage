@@ -2,7 +2,8 @@
 // and verify (risk tier, diff-phase gates, code review, supply chain), and the ship check.
 import { rmSync, writeFileSync } from "node:fs"
 import { now, type Auth, type Factory } from "./factory.ts"
-import { codeReview, codeReviewDoneSince, lenses, reviewModelFor } from "./review.ts"
+import { codeReview, codeReviewDoneSince, familyOf, lenses, reviewModelFor } from "./review.ts"
+import { yieldOf } from "./yield.ts"
 import { pinnedConfig, snapshotConfig } from "./config.ts"
 import { loadPrompt, snapshotPrompts, withPinned } from "./prompt.ts"
 import {
@@ -306,10 +307,43 @@ const afterImplementIn = async (
   const jobs: Promise<unknown>[] = []
   if (gate(f.sdlc.get(scope.id)!, "supplyChain")?.chosen) {
     setGate(f, scope.id, "supplyChain", "running")
+    const scStart = Date.now()
     jobs.push(
-      supplyChainScan(workdir, base).then((r) =>
-        setGate(f, scope.id, "supplyChain", r.ok ? "done" : "failed", r.detail),
-      ),
+      supplyChainScan(workdir, base)
+        .then((r) => {
+          setGate(f, scope.id, "supplyChain", r.ok ? "done" : "failed", r.detail)
+          try {
+            yieldOf(f.root).record({
+              kind: "gate",
+              name: "supply-chain",
+              modelFamily: familyOf(s0.implementerModel) ?? "unknown",
+              caught: !r.ok,
+              kept: r.ok ? 0 : 1,
+              dropped: 0,
+              costUsd: 0,
+              durationMs: Math.max(0, Date.now() - scStart),
+              scopeId: scope.id,
+            })
+          } catch {}
+        })
+        .catch((error: unknown) => {
+          const detail = error instanceof Error ? error.message : String(error)
+          setGate(f, scope.id, "supplyChain", "failed", detail)
+          try {
+            yieldOf(f.root).record({
+              kind: "gate",
+              name: "supply-chain",
+              modelFamily: familyOf(s0.implementerModel) ?? "unknown",
+              caught: false,
+              kept: 0,
+              dropped: 0,
+              costUsd: 0,
+              durationMs: Math.max(0, Date.now() - scStart),
+              scopeId: scope.id,
+              completed: false,
+            })
+          } catch {}
+        }),
     )
   }
   const cr = gate(f.sdlc.get(scope.id)!, "codeReview")

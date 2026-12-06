@@ -16,9 +16,9 @@ import {
 } from "./configChanges.ts"
 import { promptErrors, promptFile, promptNames, stalePrompts } from "./prompt.ts"
 import { evaluatePrompt } from "./promptEval.ts"
-import type { ShipGrant } from "./approvals.ts"
+import { ATTENTION_KINDS, type AttentionKind, type ShipGrant } from "./approvals.ts"
 import { parseReport, type Report, type ReportInput } from "./report.ts"
-import { ledgerOf, mergeHold, mergePr, type MergeResult } from "./cos.ts"
+import { isAttentionHold, ledgerOf, mergeHold, mergePr, type MergeResult } from "./cos.ts"
 import { briefProblem } from "./reports.ts"
 import { diffSummary, reportFindings } from "./cards.ts"
 import { pendingReview, reviewIn } from "./security.ts"
@@ -700,7 +700,8 @@ const spawnWorker = (f: Factory, scope: Scope) =>
       ["name", "task"],
     ),
     handler: async (a: Args) => {
-      if (f.spawnHold) return json({ error: f.spawnHold })
+      // Allow finish workers to drain already-approved work under R30 human-attention backpressure.
+      if (f.spawnHold && !(a.step === "finish" && isAttentionHold(f.spawnHold))) return json({ error: f.spawnHold })
       const blocked = spawnBlocked(f, scope) ?? (a.step === "synthesis" ? synthesisBlocked(f, scope) : null)
       if (blocked) return json({ error: blocked })
       const ship = a.step === "finish" ? shipGrant(f, scope) : null
@@ -800,6 +801,12 @@ const decisionTool = (f: Factory, scope: Scope, name: "request_approval" | "ask_
           description:
             "plan: approve a plan before implement. findings: apply review findings. other: anything else. A ship request is always topic ship.",
         },
+        attentionKind: {
+          type: "string",
+          enum: [...ATTENTION_KINDS],
+          description:
+            "Optional human attention bucket: ops (host/auth/tooling setup), taste (design/plan/findings preference), or accountability (ship/merge/cost/irreversible sign-off).",
+        },
         ...(ships
           ? {
               ship: {
@@ -879,6 +886,9 @@ const decisionTool = (f: Factory, scope: Scope, name: "request_approval" | "ask_
         context: typeof a.context === "string" ? a.context : (scope.label ?? "coordinator"),
         ...(Array.isArray(a.optionDetails) ? { optionDetails: a.optionDetails.map(String) } : {}),
         ...(reportThreadId !== undefined ? { reportThreadId } : {}),
+        ...(typeof a.attentionKind === "string" && (ATTENTION_KINDS as readonly string[]).includes(a.attentionKind)
+          ? { attentionKind: a.attentionKind as AttentionKind }
+          : {}),
         topic: shipBranch ? "ship" : a.topic === "plan" || a.topic === "findings" ? a.topic : "other",
       })
       if (shipBranch) f.approvals.addShip(item.id, scope.id, shipBranch)

@@ -1,11 +1,20 @@
 import "./decisions.css"
-import { answer, fetchOne, runApprovals, subscribeApprovals, type Approvals, type Decision } from "./approvals"
+import {
+  ATTENTION_KINDS,
+  answer,
+  fetchOne,
+  runApprovals,
+  subscribeApprovals,
+  type Approvals,
+  type AttentionKind,
+  type Decision,
+} from "./approvals"
 // Decision center shared by both UIs. Plain DOM, mounted once per page, like the extension host.
 // It makes pending decisions (approvals and questions) impossible to miss and quick to answer:
-//   - a pulsing inbox pill and the tab title show the count at all times
-//   - a toast and a desktop notification announce each new decision
+//   - a pill and the tab title show the count at all times (calm in quiet/digest mode)
+//   - a toast and a desktop notification announce each new decision (suppressed in quiet mode)
 //   - the deep link <page>#decision=<id> opens the decision card directly
-//   - the card shows the context, a formatted summary, and one large button per option
+//   - decisions are bucketed into accountability, ops, and taste queues so the human can batch by kind
 // Opening a decision also asks the host UI to open its conversation (window event "sf:open-thread").
 
 const HASH = /^#decision=([\w-]+)$/
@@ -15,8 +24,59 @@ let recent: ReadonlyArray<Decision> = []
 const INBOX = /^#decisions$/
 /** Minutes after which a waiting decision is shown as urgent (red). */
 const URGENT_MIN = 10
+const QUIET_KEY = "sf:decisions:quiet"
 const announced = new Set<string>()
+let inboxFilter: "all" | AttentionKind = "all"
 let root: HTMLElement
+
+const KIND_ORDER: readonly AttentionKind[] = ["accountability", "ops", "taste"]
+const KIND_META: Record<AttentionKind, { icon: string; label: string; hint: string }> = {
+  accountability: { icon: "⚑", label: "Accountability", hint: "Ships, merges, budgets, config changes" },
+  ops: { icon: "⚙", label: "Ops", hint: "Host setup, auth, credentials, tooling" },
+  taste: { icon: "✦", label: "Taste", hint: "Design, plans, findings, preferences" },
+}
+
+export const attentionKindOf = (d: Pick<Decision, "attentionKind" | "topic" | "humanOnly">): AttentionKind => {
+  if (d.attentionKind && (ATTENTION_KINDS as readonly string[]).includes(d.attentionKind)) return d.attentionKind
+  if (d.topic === "ship" || d.topic === "budget" || d.topic === "goal" || d.humanOnly) return "accountability"
+  return "taste"
+}
+
+export const isQuietMode = (storage: Pick<Storage, "getItem"> | undefined = globalThis.localStorage): boolean => {
+  try {
+    return storage?.getItem(QUIET_KEY) === "1"
+  } catch {
+    return false
+  }
+}
+
+export const setQuietMode = (
+  on: boolean,
+  storage: Pick<Storage, "setItem" | "removeItem"> | undefined = globalThis.localStorage,
+): void => {
+  try {
+    if (on) storage?.setItem(QUIET_KEY, "1")
+    else storage?.removeItem(QUIET_KEY)
+  } catch {}
+}
+
+/** Prefer the next pending decision in the same attention queue to avoid context switching. */
+export const nextDecisionFor = (list: ReadonlyArray<Decision>, current: Decision): Decision | undefined => {
+  const rest = list.filter((p) => p.id !== current.id)
+  if (!rest.length) return undefined
+  const curKind = attentionKindOf(current)
+  const idx = list.findIndex((p) => p.id === current.id)
+  const after = idx >= 0 ? list.slice(idx + 1) : rest
+  return (
+    after.find((p) => attentionKindOf(p) === curKind) ??
+    rest.find((p) => attentionKindOf(p) === curKind) ??
+    after[0] ??
+    rest[0]
+  )
+}
+
+const badgeHtml = (kind: AttentionKind): string =>
+  `<span class="sfd-badge sfd-badge-${kind}"><span aria-hidden="true">${KIND_META[kind].icon}</span> ${KIND_META[kind].label}</span>`
 
 /** Escape, then format a small safe markdown subset: headings, bullets, bold, italics, code, code fences, tables, links,
  * and a line-alone image of an absolute local .png/.jpg path (served by /api/files/image). */
@@ -99,7 +159,8 @@ const shadowLine = (d: Decision): string => {
   const s = d.shadow
   const verdict =
     d.status === "pending" ? "" : d.answer === s.pick ? " · matched your answer ✓" : " · you chose differently ✗"
-  return `Shadow mode · Jev would pick “${s.pick}” (${Math.round(s.confidence * 100)}% sure; instructions cover this: ${Math.round(s.covered * 100)}%)${verdict}`
+  const coverage = s.covered === undefined ? "unknown" : `${Math.round(s.covered * 100)}%`
+  return `Shadow mode · Jev would pick “${s.pick}” (${Math.round(s.confidence * 100)}% sure; instructions cover this: ${coverage})${verdict}`
 }
 
 const ago = (t: number) => {
@@ -162,6 +223,7 @@ const applyFavicon = () => {
 
 const renderPill = () => {
   const pill = root.querySelector<HTMLElement>(".sfd-pill")!
+  const quiet = isQuietMode()
   applyTitle()
   applyFavicon()
   pill.hidden = pending.length === 0
@@ -169,20 +231,36 @@ const renderPill = () => {
   const first = pending[0]!
   pill.innerHTML = ""
   const oldest = Math.min(...pending.map((d) => d.createdAt))
-  pill.classList.toggle("sfd-urgent", Date.now() - oldest > URGENT_MIN * 60_000)
+  pill.classList.toggle("sfd-urgent", !quiet && Date.now() - oldest > URGENT_MIN * 60_000)
+  pill.classList.toggle("sfd-quiet", quiet)
   const main = el(
     "button",
     "sfd-pill-main",
-    `<span class="sfd-dot"></span><b>${pending.length}</b> decision${pending.length > 1 ? "s" : ""} waiting · ${ago(oldest)} <span class="sfd-pill-go">Review →</span>`,
+    `<span class="sfd-dot" aria-hidden="true"></span><b class="sfd-num">${pending.length}</b> decision${pending.length > 1 ? "s" : ""} waiting · <span class="sfd-num">${ago(oldest)}</span>${quiet ? ` <span class="sfd-pill-quiet">Quiet</span>` : ""} <span class="sfd-pill-go">Review →</span>`,
   )
+  main.type = "button"
   main.title = "Open the oldest decision (Alt+D)"
   main.onclick = () => openDecision(first.id)
+  const quietBtn = el("button", "sfd-pill-bell", quiet ? "◐" : "◑")
+  quietBtn.type = "button"
+  quietBtn.setAttribute("aria-pressed", String(quiet))
+  quietBtn.setAttribute("aria-label", quiet ? "Turn off quiet digest mode" : "Enable quiet digest mode")
+  quietBtn.title = quiet ? "Quiet digest mode on — click for live alerts" : "Switch to quiet digest mode"
+  quietBtn.onclick = () => {
+    setQuietMode(!quiet)
+    renderPill()
+    if (INBOX.test(location.hash)) void renderCard()
+  }
   const all = el("button", "sfd-pill-bell", "☰")
+  all.type = "button"
+  all.setAttribute("aria-label", "Open decision inbox")
   all.title = "All decisions"
   all.onclick = () => (location.hash = "decisions")
-  pill.append(main, all)
-  if ("Notification" in window && Notification.permission === "default") {
+  pill.append(main, quietBtn, all)
+  if (!quiet && "Notification" in window && Notification.permission === "default") {
     const bell = el("button", "sfd-pill-bell", "🔔")
+    bell.type = "button"
+    bell.setAttribute("aria-label", "Enable desktop alerts for new decisions")
     bell.title = "Enable desktop alerts for new decisions"
     bell.onclick = () => Notification.requestPermission().then(renderPill)
     pill.append(bell)
@@ -210,20 +288,26 @@ const chime = () => {
 }
 
 const announce = (d: Decision) => {
+  if (isQuietMode()) return
   chime()
+  const attn = attentionKindOf(d)
   const toast = el("div", `sfd-toast sfd-${d.kind}`)
-  toast.innerHTML = `<span class="sfd-icon">${icon(d)}</span><div><div class="sfd-toast-kind">${label(d)}</div><div class="sfd-toast-title"></div></div>`
+  toast.setAttribute("role", "status")
+  toast.innerHTML = `<span class="sfd-icon" aria-hidden="true">${icon(d)}</span><div><div class="sfd-toast-kind">${label(d)} ${badgeHtml(attn)}</div><div class="sfd-toast-title"></div></div>`
   toast.querySelector(".sfd-toast-title")!.textContent = d.title
   const go = el("button", "sfd-btn sfd-primary", "Review now")
+  go.type = "button"
   go.onclick = () => (openDecision(d.id), toast.remove())
   const x = el("button", "sfd-x", "✕")
+  x.type = "button"
+  x.setAttribute("aria-label", "Dismiss notification")
   x.onclick = () => toast.remove()
   toast.append(go, x)
   root.querySelector(".sfd-toasts")!.append(toast)
   setTimeout(() => toast.classList.add("sfd-in"), 10)
   setTimeout(() => toast.remove(), 30_000)
   if ("Notification" in window && Notification.permission === "granted" && document.visibilityState !== "visible") {
-    const n = new Notification(`${label(d)}: ${d.title}`, {
+    const n = new Notification(`${KIND_META[attn].label} · ${label(d)}: ${d.title}`, {
       body: d.summary.replace(/[*`#]/g, "").slice(0, 160),
       tag: d.id,
     })
@@ -259,18 +343,19 @@ const renderCard = async () => {
     return
   }
   const d = res.d
+  const attn = attentionKindOf(d)
   if (d.threadId) window.dispatchEvent(new CustomEvent("sf:open-thread", { detail: d.threadId }))
   const done = d.status !== "pending"
   card.classList.add(`sfd-${d.kind}`)
   card.innerHTML = `
     <div class="sfd-head">
-      <span class="sfd-icon sfd-big">${icon(d)}</span>
+      <span class="sfd-icon sfd-big" aria-hidden="true">${icon(d)}</span>
       <div class="sfd-headtext">
-        <div class="sfd-kind">${done ? "Answered" : label(d)}</div>
+        <div class="sfd-kind-row"><span class="sfd-kind">${done ? "Answered" : label(d)}</span> ${badgeHtml(attn)}</div>
         <h2 class="sfd-title"></h2>
         <div class="sfd-meta"></div>
       </div>
-      <button class="sfd-x" title="Close (Esc)">✕</button>
+      <button type="button" class="sfd-x" aria-label="Skip to next decision or close" title="Next or close (Esc)">✕</button>
     </div>
     <div class="sfd-summary">${markdown(d.summary)}</div>
     <div class="sfd-shadow"></div>
@@ -283,22 +368,24 @@ const renderCard = async () => {
   ]
     .filter(Boolean)
     .join(" · ")
-  // ✕ skips to the next waiting decision (oldest first); after the last one it closes.
-  const skipTo = pending.slice(pending.findIndex((p) => p.id === d.id) + 1)[0]
+  // ✕ skips to the next waiting decision in the same queue first; after the last one it closes.
+  const skipTo = nextDecisionFor(pending, d)
   card.querySelector<HTMLButtonElement>(".sfd-x")!.onclick = () =>
     skipTo && !done ? openDecision(skipTo.id) : closeDecision()
   card.querySelector(".sfd-shadow")!.textContent = shadowLine(d)
   const answerBox = card.querySelector<HTMLElement>(".sfd-answer")!
   if (done) {
-    answerBox.innerHTML = `<div class="sfd-done">✓ Answered: <b></b><div class="sfd-muted"></div></div>`
+    answerBox.innerHTML = `<div class="sfd-done" role="status">✓ Answered: <b></b><div class="sfd-muted"></div></div>`
     answerBox.querySelector("b")!.textContent = d.answer ?? ""
     answerBox.querySelector(".sfd-done .sfd-muted")!.textContent = d.note ? `Note: ${d.note}` : ""
     return
   }
   const opts = el("div", "sfd-options")
   const text = el("textarea", "sfd-text") as HTMLTextAreaElement
+  text.setAttribute("aria-label", d.allowText ? "Your answer" : "Optional note for the coordinator")
   text.placeholder = d.allowText ? "Or type your own answer…" : "Optional note for the coordinator"
   const err = el("div", "sfd-error")
+  err.setAttribute("role", "alert")
   const send = async (choice: string, note: string | null) => {
     card.classList.add("sfd-sending")
     // The store drops the decision from pending at once (the pill updates); the feed event confirms it.
@@ -307,11 +394,11 @@ const renderCard = async () => {
       (e: { reason?: string }) => e.reason ?? String(e),
     )
     if (failed) return void (card.classList.remove("sfd-sending"), (err.textContent = failed))
-    // Open the next decision at once; this card stays dimmed until the next one replaces it.
-    const next = pending.find((p) => p.id !== d.id)
+    // Open the next decision in the same attention queue first; this card stays dimmed until replaced.
+    const next = nextDecisionFor(pending, d)
     if (next) return openDecision(next.id)
     card.classList.remove("sfd-sending")
-    answerBox.innerHTML = `<div class="sfd-done">✓ Sent. The coordinator continues.</div>`
+    answerBox.innerHTML = `<div class="sfd-done" role="status">✓ Sent. The coordinator continues.</div>`
     setTimeout(closeDecision, 900)
   }
   d.options.forEach((o, i) => {
@@ -347,10 +434,12 @@ const renderCard = async () => {
 // ---------- inbox ----------
 
 const row = (d: Decision) => {
+  const attn = attentionKindOf(d)
   const r = el("button", `sfd-row sfd-${d.kind}${d.status === "pending" ? " sfd-row-pending" : ""}`)
-  r.innerHTML = `<span class="sfd-icon">${icon(d)}</span><span class="sfd-row-main"><b></b><span class="sfd-muted"></span></span><span class="sfd-row-state"></span>`
+  r.type = "button"
+  r.innerHTML = `<span class="sfd-icon" aria-hidden="true">${icon(d)}</span><span class="sfd-row-main"><b></b><span class="sfd-row-sub">${badgeHtml(attn)} <span class="sfd-muted"></span></span></span><span class="sfd-row-state"></span>`
   r.querySelector("b")!.textContent = d.title
-  r.querySelector(".sfd-row-main .sfd-muted")!.textContent = `${d.context ?? "coordinator"} · ${ago(d.createdAt)}`
+  r.querySelector(".sfd-row-sub .sfd-muted")!.textContent = `${d.context ?? "coordinator"} · ${ago(d.createdAt)}`
   const jev =
     d.status !== "pending" && d.shadow?.pick
       ? d.shadow.pick === d.answer
@@ -363,24 +452,102 @@ const row = (d: Decision) => {
 }
 
 const renderInbox = (host: HTMLElement) => {
+  const quiet = isQuietMode()
   host.hidden = false
   host.innerHTML = ""
   const backdrop = el("div", "sfd-backdrop")
   backdrop.onclick = closeDecision
   const card = el("div", "sfd-card sfd-inbox")
-  card.innerHTML = `<div class="sfd-head"><span class="sfd-icon sfd-big">☰</span><div class="sfd-headtext"><div class="sfd-kind">Decision inbox</div><h2 class="sfd-title"></h2><div class="sfd-meta">Newest first. Click a row to open it.</div></div><button class="sfd-x" title="Close (Esc)">✕</button></div>`
+  card.innerHTML = `<div class="sfd-head"><span class="sfd-icon sfd-big" aria-hidden="true">☰</span><div class="sfd-headtext"><div class="sfd-kind">Decision inbox</div><h2 class="sfd-title"></h2><div class="sfd-meta">Grouped by attention queue so you can clear similar decisions together.</div></div><button type="button" class="sfd-x" aria-label="Close inbox" title="Close (Esc)">✕</button></div>`
   card.querySelector(".sfd-title")!.textContent = pending.length
     ? `${pending.length} waiting for you`
     : "Nothing waiting. You are all caught up."
   card.querySelector<HTMLButtonElement>(".sfd-x")!.onclick = closeDecision
+
+  const toolbar = el("div", "sfd-toolbar")
+  const filters = el("div", "sfd-filters")
+  const counts: Record<"all" | AttentionKind, number> = {
+    all: pending.length,
+    accountability: pending.filter((d) => attentionKindOf(d) === "accountability").length,
+    ops: pending.filter((d) => attentionKindOf(d) === "ops").length,
+    taste: pending.filter((d) => attentionKindOf(d) === "taste").length,
+  }
+  const makeFilter = (key: "all" | AttentionKind, text: string) => {
+    const b = el(
+      "button",
+      `sfd-chip${inboxFilter === key ? " sfd-chip-active" : ""}`,
+      `${text} <span class="sfd-num">${counts[key]}</span>`,
+    )
+    b.type = "button"
+    b.setAttribute("aria-pressed", String(inboxFilter === key))
+    b.onclick = () => {
+      inboxFilter = key
+      renderInbox(host)
+    }
+    return b
+  }
+  filters.append(
+    makeFilter("all", "All"),
+    ...KIND_ORDER.map((k) => makeFilter(k, `${KIND_META[k].icon} ${KIND_META[k].label}`)),
+  )
+  const quietToggle = el("button", `sfd-chip sfd-quiet-toggle${quiet ? " sfd-chip-active" : ""}`, "Quiet digest mode")
+  quietToggle.type = "button"
+  quietToggle.setAttribute("aria-pressed", String(quiet))
+  quietToggle.title = "Pause toasts, chimes, and pulsing alerts while you batch decisions here"
+  quietToggle.onclick = () => {
+    setQuietMode(!quiet)
+    renderPill()
+    renderInbox(host)
+  }
+  toolbar.append(filters, quietToggle)
+  card.append(toolbar)
+
   const list = el("div", "sfd-rows")
-  for (const d of [...pending].reverse()) list.append(row(d))
+  const visiblePending = [...pending]
+    .reverse()
+    .filter((d) => inboxFilter === "all" || attentionKindOf(d) === inboxFilter)
+
+  if (inboxFilter === "all") {
+    for (const k of KIND_ORDER) {
+      const items = visiblePending.filter((d) => attentionKindOf(d) === k)
+      if (!items.length) continue
+      const group = el("div", "sfd-group")
+      const head = el(
+        "div",
+        "sfd-group-head",
+        `${badgeHtml(k)} <span class="sfd-muted">${KIND_META[k].hint} · <span class="sfd-num">${items.length}</span></span>`,
+      )
+      group.append(head)
+      for (const d of items) group.append(row(d))
+      list.append(group)
+    }
+  } else {
+    for (const d of visiblePending) list.append(row(d))
+  }
+
+  if (!visiblePending.length && pending.length > 0 && inboxFilter !== "all") {
+    const empty = el("div", "sfd-empty")
+    empty.innerHTML = `<p class="sfd-muted">No pending ${KIND_META[inboxFilter].label.toLowerCase()} decisions.</p>`
+    const showAll = el("button", "sfd-btn", "Show all waiting decisions")
+    showAll.type = "button"
+    showAll.onclick = () => {
+      inboxFilter = "all"
+      renderInbox(host)
+    }
+    empty.append(showAll)
+    list.append(empty)
+  }
+
   const done = recent
-    .filter((d) => d.status !== "pending")
+    .filter((d) => d.status !== "pending" && (inboxFilter === "all" || attentionKindOf(d) === inboxFilter))
     .slice(-15)
     .reverse()
-  if (done.length) list.append(el("div", "sfd-kind sfd-rows-head", "Recently answered"))
-  for (const d of done) list.append(row(d))
+  if (done.length) {
+    const group = el("div", "sfd-group")
+    group.append(el("div", "sfd-kind sfd-rows-head", "Recently answered"))
+    for (const d of done) group.append(row(d))
+    list.append(group)
+  }
   card.append(list)
   host.append(backdrop, card)
 }

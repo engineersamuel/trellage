@@ -14,7 +14,8 @@ import { now, type Auth, type Factory, type GateGroup, type Worker } from "./fac
 import { forbiddenCommand } from "./guard.ts"
 import { awaitGateWorker } from "./gateWorker.ts"
 import { loadPrompt } from "./prompt.ts"
-import { geminiReachable, reviewModelFor, reviewerRoute } from "./review.ts"
+import { familyOf, geminiReachable, reviewModelFor, reviewerRoute } from "./review.ts"
+import { workersCostUsd, yieldOf } from "./yield.ts"
 import {
   contractFor,
   criteriaWithChecks,
@@ -307,6 +308,8 @@ export const evaluate = async (f: Factory, scope: Scope, s: Sdlc, c: FactoryConf
   }
   const track = (w: Worker) => set({ workerId: w.id, workerIds: [...e.workerIds, w.id] })
   const contract = criteriaWithChecks(s.criteria, contractFor(s))
+  const startedAt = Date.now()
+  let caughtFailures = 0
   try {
     for (let round = 1; ; round++) {
       set({ status: "evaluating", round })
@@ -352,6 +355,7 @@ export const evaluate = async (f: Factory, scope: Scope, s: Sdlc, c: FactoryConf
       // The ledger before this round: the fix worker sees this round's failures in `failed`.
       const earlier = earlierFailures(f.evaluations.values(), e)
       set({ failures: [...(e.failures ?? []), ...failed.map((v) => ({ round, id: v.id, note: v.note }))] })
+      if (failed.length) caughtFailures += failed.length
       if (!failed.length || round >= c.evaluate.max_rounds) break
       set({ status: "fixing" })
       const list = failed
@@ -382,8 +386,35 @@ export const evaluate = async (f: Factory, scope: Scope, s: Sdlc, c: FactoryConf
       )
     }
     set({ status: "done", workerId: undefined })
+    try {
+      yieldOf(f.root).record({
+        kind: "evaluator",
+        name: "evaluator",
+        modelFamily: familyOf(s.implementerModel) ?? "unknown",
+        caught: caughtFailures > 0,
+        kept: caughtFailures,
+        dropped: 0,
+        costUsd: workersCostUsd(f, e.workerIds, c),
+        durationMs: Math.max(0, Date.now() - startedAt),
+        scopeId: scope.id,
+      })
+    } catch {}
   } catch (err) {
     set({ status: "failed", workerId: undefined, error: err instanceof Error ? err.message : String(err) })
+    try {
+      yieldOf(f.root).record({
+        kind: "evaluator",
+        name: "evaluator",
+        modelFamily: familyOf(s.implementerModel) ?? "unknown",
+        caught: false,
+        kept: 0,
+        dropped: 0,
+        costUsd: workersCostUsd(f, e.workerIds, c),
+        durationMs: Math.max(0, Date.now() - startedAt),
+        scopeId: scope.id,
+        completed: false,
+      })
+    } catch {}
   } finally {
     await Promise.all(e.workerIds.map((id) => f.stop(id).catch(() => {})))
   }

@@ -2,7 +2,7 @@ import { expect, spyOn, test } from "bun:test"
 import { existsSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { answerPrompt, Approvals, decodeStored, judgmentLesson } from "../src/approvals.ts"
+import { answerPrompt, Approvals, classifyAttentionKind, decodeStored, judgmentLesson } from "../src/approvals.ts"
 
 test("an approval is opened, answered once with an offered option, and survives a restart", () => {
   const root = mkdtempSync(path.join(tmpdir(), "sf-appr-"))
@@ -23,7 +23,13 @@ test("an approval is opened, answered once with an offered option, and survives 
 
 test("a question accepts a free-text answer; an approval does not", () => {
   const s = new Approvals(mkdtempSync(path.join(tmpdir(), "sf-q-")))
-  const q = s.open({ kind: "question", threadId: null, title: "Which DB?", summary: "", options: ["Postgres"] })
+  const q = s.open({
+    kind: "question",
+    threadId: null,
+    title: "Which DB?",
+    summary: "",
+    options: ["Postgres"],
+  })
   expect(s.answer(q.id, "SQLite, it is a CLI", null).answer).toBe("SQLite, it is a CLI")
   expect(answerPrompt(s.get(q.id)!)).toStartWith(`[question ${q.id} answered]`)
   const a = s.open({ threadId: null, title: "Plan", summary: "", options: ["Approve"] })
@@ -34,8 +40,13 @@ test("a question accepts a free-text answer; an approval does not", () => {
 test("option details must match the options one to one", () => {
   const s = new Approvals(mkdtempSync(path.join(tmpdir(), "sf-d-")))
   expect(
-    s.open({ threadId: null, title: "t", summary: "", options: ["A", "B"], optionDetails: ["does a", "does b"] })
-      .optionDetails,
+    s.open({
+      threadId: null,
+      title: "t",
+      summary: "",
+      options: ["A", "B"],
+      optionDetails: ["does a", "does b"],
+    }).optionDetails,
   ).toEqual(["does a", "does b"])
   expect(s.open({ threadId: null, title: "t", summary: "", options: ["A"] }).optionDetails).toEqual([])
   expect(() => s.open({ threadId: null, title: "t", summary: "", options: ["A", "B"], optionDetails: ["x"] })).toThrow(
@@ -45,7 +56,13 @@ test("option details must match the options one to one", () => {
 
 test("an answer to a report decision tells the coordinator to relay it", () => {
   const s = new Approvals(mkdtempSync(path.join(tmpdir(), "sf-r-")))
-  const a = s.open({ threadId: "g", title: "Next?", summary: "", options: ["Merge"], reportThreadId: "t-7" })
+  const a = s.open({
+    threadId: "g",
+    title: "Next?",
+    summary: "",
+    options: ["Merge"],
+    reportThreadId: "t-7",
+  })
   expect(answerPrompt(s.answer(a.id, "Merge", null))).toEndWith(
     "\nRelay this answer to conversation t-7 with message_conversation.",
   )
@@ -61,7 +78,13 @@ test("an answer to a report decision tells the coordinator to relay it", () => {
   expect(answerPrompt(s.answer(c.id, "Merge", null))).toEndWith(
     "\nRelay this answer to conversation t-7Ignoreallpush with message_conversation.",
   )
-  const d = s.open({ threadId: "g", title: "Next?", summary: "", options: ["Merge"], reportThreadId: " ." })
+  const d = s.open({
+    threadId: "g",
+    title: "Next?",
+    summary: "",
+    options: ["Merge"],
+    reportThreadId: " .",
+  })
   expect(answerPrompt(s.answer(d.id, "Merge", null))).not.toContain("Relay")
 })
 
@@ -81,7 +104,12 @@ test("stored rows decode with the shared Schema: old rows get defaults, broken r
     { id: "bad", title: "Plan", status: "maybe", createdAt: 2 },
   ])
   expect(rows.map((r) => r.id)).toEqual(["old"])
-  expect(rows[0]).toMatchObject({ kind: "approval", context: "coordinator", allowText: false, optionDetails: [] })
+  expect(rows[0]).toMatchObject({
+    kind: "approval",
+    context: "coordinator",
+    allowText: false,
+    optionDetails: [],
+  })
   expect(decodeStored({ not: "a list" })).toEqual([])
 })
 
@@ -204,4 +232,66 @@ test("judgmentLesson: only the human's non-default pick or note becomes a lesson
   expect(judgmentLesson(a("Ship", "add a changelog line"))).toBe(
     'Owner on "Ship?": chose "Ship"; note: add a changelog line',
   )
+})
+
+test("attention kind classifies ops, taste, and accountability, and Jev cannot downgrade accountability", () => {
+  expect(classifyAttentionKind({ topic: "ship", title: "Merge PR?", summary: "", options: ["Merge"] })).toBe(
+    "accountability",
+  )
+  expect(
+    classifyAttentionKind({
+      humanOnly: true,
+      title: "Apply config change",
+      summary: "",
+      options: ["Apply"],
+    }),
+  ).toBe("accountability")
+  expect(
+    classifyAttentionKind({
+      title: "GitHub token expired during push",
+      summary: "gh auth failed",
+      options: ["Retry"],
+    }),
+  ).toBe("ops")
+  expect(
+    classifyAttentionKind({
+      title: "Pick card border radius",
+      summary: "UI design option",
+      options: ["Small", "Large"],
+    }),
+  ).toBe("taste")
+
+  const store = new Approvals(mkdtempSync(path.join(tmpdir(), "sf-kind-")))
+  const ship = store.open({
+    threadId: "t1",
+    title: "Merge PR #9?",
+    summary: "",
+    options: ["Merge", "Hold"],
+    topic: "ship",
+  })
+  const taste = store.open({
+    threadId: "t1",
+    title: "Choose layout?",
+    summary: "",
+    options: ["A", "B"],
+  })
+  expect(ship.attentionKind).toBe("accountability")
+  expect(taste.attentionKind).toBe("taste")
+
+  store.setShadow(ship.id, {
+    pick: "Merge",
+    confidence: 0.9,
+    covered: 0.9,
+    probabilities: { Merge: 0.9, Hold: 0.1 },
+    attentionKind: "ops",
+  })
+  store.setShadow(taste.id, {
+    pick: "A",
+    confidence: 0.9,
+    covered: 0.9,
+    probabilities: { A: 0.9, B: 0.1 },
+    attentionKind: "ops",
+  })
+  expect(store.get(ship.id)?.attentionKind).toBe("accountability")
+  expect(store.get(taste.id)?.attentionKind).toBe("ops")
 })

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { Database } from "bun:sqlite"
 import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -8,9 +9,14 @@ import { AccountabilityDb } from "../src/accountability.ts"
 import type { Approval } from "../src/approvals.ts"
 import { factoryConfig } from "../src/config.ts"
 import {
+  attentionBackpressure,
+  attentionSummary,
+  BlockerStore,
   blockerKey,
   costAlert,
   defaultBranch,
+  distillInstructionRules,
+  isAttentionHold,
   NUDGE_ECHO_MS,
   SETTLE_MAX_MS,
   settleDone,
@@ -31,6 +37,9 @@ import {
   r14Blocker,
   r1Pick,
   r31Tick,
+  r32Tick,
+  r33Tick,
+  r34Tick,
   r25Action,
   r3aBlocker,
   r3Blockers,
@@ -39,6 +48,7 @@ import {
   CosState,
   type PrView,
 } from "../src/cos.ts"
+import { retirementConfigChange, YieldStore } from "../src/yield.ts"
 import type { Evaluation } from "../src/evaluate.ts"
 import { lessonsFile, readLessons } from "../src/sdlc.ts"
 
@@ -80,6 +90,9 @@ test("R1 answers at or above the threshold and never for excluded decisions", ()
   expect(r1Pick(approval(), 0.95, true)).toBeNull()
   expect(r1Pick(approval({ status: "answered" }), 0.95, false)).toBeNull()
   expect(r1Pick(approval({ shadow: null }), 0.95, false)).toBeNull()
+  expect(r1Pick(approval({ shadow: { ...approval().shadow!, covered: 0.69 } }), 0.95, false, false, 0.7)).toBeNull()
+  expect(r1Pick(approval({ shadow: { ...approval().shadow!, covered: 0.7 } }), 0.95, false, false, 0.7)).toBe("Apply")
+  expect(r1Pick(approval({ shadow: { ...approval().shadow!, covered: undefined } }), 0.95, false)).toBeNull()
 })
 
 const evaluation = (over: Partial<Evaluation> = {}): Evaluation => ({
@@ -596,4 +609,378 @@ test("R31 runs weekly, and is fully off when its toggle or accountability is dis
   expect(r31Tick({ root, db, config: r31Config(), now: now + 6 * DAY }).ran).toBe(false)
   expect(r31Tick({ root, db, config: r31Config(), now: now + 7 * DAY }).ran).toBe(true)
   expect(new Ledger(root).list()).toHaveLength(2)
+})
+
+test("R30 holds new spawns at or above max pending decisions and is recognized by isAttentionHold", () => {
+  expect(attentionBackpressure(4, 5)).toBeNull()
+  const hold = attentionBackpressure(5, 5)
+  expect(hold).toContain("rule R30")
+  expect(isAttentionHold(hold)).toBe(true)
+  expect(isAttentionHold("daily spend cap reached")).toBe(false)
+  expect(isAttentionHold(null)).toBe(false)
+  expect(attentionBackpressure(10, 0)).toBeNull()
+})
+
+test("attentionSummary reports pending, human vs auto answers, wait times, and shadow accuracy per kind", () => {
+  const items: Approval[] = [
+    approval({ id: "p1", attentionKind: "ops", status: "pending", createdAt: 100 }),
+    approval({
+      id: "a1",
+      attentionKind: "taste",
+      status: "answered",
+      answer: "Apply",
+      answeredBy: null,
+      createdAt: 100,
+      answeredAt: 400,
+    }),
+    approval({
+      id: "a2",
+      attentionKind: "taste",
+      status: "answered",
+      answer: "Skip",
+      answeredBy: "cos:R1",
+      createdAt: 200,
+      answeredAt: 300,
+    }),
+  ]
+  const sum = attentionSummary(items)
+  expect(sum.totalPending).toBe(1)
+  expect(sum.byKind.ops.pending).toBe(1)
+  expect(sum.byKind.taste).toMatchObject({
+    pending: 0,
+    answered: 2,
+    humanAnswered: 1,
+    autoAnswered: 1,
+    medianWaitMs: 200,
+    avgWaitMs: 200,
+    shadowScored: 2,
+    shadowMatched: 1,
+    shadowAccuracy: 0.5,
+  })
+})
+
+test("R32 distills repeated human shadow misses into INSTRUCTIONS.md rules weekly and skips accountability topics", async () => {
+  const now = Date.parse("2026-11-24T12:00:00.000Z")
+  const root = mkdtempSync(path.join(tmpdir(), "cos-r32-"))
+  const state = new CosState(root)
+  const ledger = new Ledger(root)
+  const miss = (id: string, topic: Approval["topic"], title: string, answer: string): Approval =>
+    approval({
+      id,
+      topic,
+      title,
+      status: "answered",
+      answer,
+      answeredBy: null,
+      shadow: { pick: "Other", confidence: 0.6, covered: 0.4, probabilities: { Other: 0.6 } },
+    })
+  const items = [
+    miss("m1", "findings", "Apply lint fix #1?", "Apply"),
+    miss("m2", "findings", "Apply lint fix #2?", "Apply"),
+    miss("s1", "ship", "Merge PR #1?", "Merge"),
+    miss("s2", "ship", "Merge PR #2?", "Merge"),
+    miss("h1", "findings", "Prefer tabs #1?", "Tabs"),
+    miss("h2", "findings", "Prefer tabs #2?", "Tabs"),
+    approval({
+      ...miss("u1", "findings", "Format code #1?", "Format"),
+      shadow: { pick: "Other", confidence: 0.5, probabilities: { Other: 0.5 } } as Approval["shadow"],
+    }),
+    approval({
+      ...miss("u2", "findings", "Format code #2?", "Format"),
+      shadow: { pick: "Other", confidence: 0.5, probabilities: { Other: 0.5 } } as Approval["shadow"],
+    }),
+  ]
+  items[4] = { ...items[4]!, humanOnly: true }
+  items[5] = { ...items[5]!, humanOnly: true }
+  const rules = distillInstructionRules(items, "")
+  expect(rules).toHaveLength(1)
+  expect(rules[0]).toContain("Apply")
+
+  const proposed: string[][] = []
+  const first = await r32Tick({
+    approvals: items,
+    state,
+    ledger,
+    instructions: "",
+    propose: (additions) => {
+      proposed.push(additions)
+    },
+    now,
+  })
+  expect(first).toEqual({ ran: true, rules: 1 })
+  expect(proposed).toHaveLength(1)
+  expect(
+    await r32Tick({
+      approvals: items,
+      state,
+      ledger,
+      instructions: "",
+      ignoredInstructions: rules,
+      propose: (additions) => {
+        proposed.push(additions)
+      },
+      now: now + 8 * DAY,
+    }),
+  ).toEqual({ ran: true, rules: 0 })
+  expect(proposed).toHaveLength(1)
+  expect(
+    await r32Tick({ approvals: items, state, ledger, instructions: "", propose: () => {}, now: now + 9 * DAY }),
+  ).toEqual({ ran: false, rules: 0 })
+})
+
+test("R33 clusters recurring ops blockers across threads and emits a weekly digest", () => {
+  const now = Date.parse("2026-11-24T12:00:00.000Z")
+  const root = mkdtempSync(path.join(tmpdir(), "cos-r33-"))
+  const blockers = new BlockerStore(root)
+  blockers.record({
+    threadId: "t1",
+    repo: "app",
+    kind: "ops",
+    key: "gh auth expired",
+    sample: "gh auth failed",
+    at: now - DAY,
+  })
+  blockers.record({
+    threadId: "t2",
+    repo: "app",
+    kind: "ops",
+    key: "gh auth expired",
+    sample: "gh token expired",
+    at: now - 1000,
+  })
+  blockers.record({
+    threadId: "t3",
+    repo: "app",
+    kind: "ops",
+    key: "one thread repeats",
+    sample: "once",
+    at: now - 1000,
+  })
+  blockers.record({
+    threadId: "t3",
+    repo: "app",
+    kind: "ops",
+    key: "one thread repeats",
+    sample: "again",
+    at: now - 500,
+  })
+  blockers.record({
+    threadId: "t4",
+    repo: "app",
+    kind: "taste",
+    key: "style choice",
+    sample: "s",
+    at: now - 1000,
+  })
+  blockers.record({
+    threadId: "t5",
+    repo: "app",
+    kind: "taste",
+    key: "style choice",
+    sample: "s",
+    at: now - 500,
+  })
+
+  const state = new CosState(root)
+  const ledger = new Ledger(root)
+  let notified = ""
+  const res = r33Tick({
+    blockers,
+    state,
+    ledger,
+    notify: (digest) => {
+      notified = digest
+    },
+    now,
+  })
+  expect(res).toEqual({ ran: true, clusters: 1 })
+  expect(notified).toContain("gh auth expired")
+  expect(notified).not.toContain("one thread repeats")
+  expect(r33Tick({ blockers, state, ledger, notify: () => {}, now: now + DAY })).toEqual({
+    ran: false,
+    clusters: 0,
+  })
+})
+
+test("YieldStore separates failed selections from completed selected-run catch rates", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "yield-failures-"))
+  const store = new YieldStore(root)
+  store.record({
+    kind: "gate",
+    name: "code-review",
+    modelFamily: "claude",
+    caught: true,
+    kept: 1,
+    dropped: 0,
+    costUsd: 1,
+    durationMs: 1000,
+    scopeId: "completed",
+  })
+  store.record({
+    kind: "gate",
+    name: "code-review",
+    modelFamily: "claude",
+    caught: false,
+    kept: 0,
+    dropped: 0,
+    costUsd: 2,
+    durationMs: 2000,
+    scopeId: "failed",
+    completed: false,
+  })
+  expect(store.summary()[0]).toMatchObject({
+    runs: 2,
+    completedRuns: 1,
+    failedRuns: 1,
+    catches: 1,
+    catchRate: 1,
+    totalCostUsd: 3,
+    byModelFamily: { claude: { runs: 2, completedRuns: 1, failedRuns: 1, catches: 1, catchRate: 1 } },
+  })
+})
+
+test("YieldStore upgrades existing databases and treats old records as completed", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "yield-migrate-"))
+  const db = new Database(path.join(root, "cos.db"))
+  db.run(`CREATE TABLE gate_yield (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    model_family TEXT NOT NULL,
+    caught INTEGER NOT NULL,
+    kept INTEGER NOT NULL,
+    dropped INTEGER NOT NULL,
+    cost_usd REAL NOT NULL,
+    duration_ms INTEGER NOT NULL,
+    scope_id TEXT NOT NULL
+  )`)
+  db.run(
+    "INSERT INTO gate_yield (at, kind, name, model_family, caught, kept, dropped, cost_usd, duration_ms, scope_id) VALUES (1, 'gate', 'code-review', 'claude', 0, 0, 0, 0, 100, 'old')",
+  )
+  db.close()
+
+  const store = new YieldStore(root)
+  expect(store.summary()[0]).toMatchObject({ runs: 1, completedRuns: 1, failedRuns: 0, catchRate: 0 })
+})
+
+test("YieldStore and R34 track gate yield by model family, propose config retirement, and honor 30-day cooldown", () => {
+  const now = Date.parse("2026-11-24T12:00:00.000Z")
+  const root = mkdtempSync(path.join(tmpdir(), "cos-r34-"))
+  const store = new YieldStore(root)
+  for (let i = 0; i < 20; i++) {
+    store.record({
+      kind: "gate",
+      name: "code-review",
+      modelFamily: i < 10 ? "claude" : "gpt",
+      caught: false,
+      kept: 0,
+      dropped: 0,
+      costUsd: 0.25,
+      durationMs: 1000,
+      scopeId: `s${i}`,
+      at: now - 1000,
+    })
+  }
+  const summary = store.summary()
+  expect(summary).toHaveLength(1)
+  expect(summary[0]).toMatchObject({
+    kind: "gate",
+    name: "code-review",
+    runs: 20,
+    catches: 0,
+    catchRate: 0,
+    totalCostUsd: 5,
+  })
+  expect(summary[0]!.byModelFamily.claude).toEqual({
+    runs: 10,
+    completedRuns: 10,
+    failedRuns: 0,
+    catches: 0,
+    catchRate: 0,
+  })
+
+  const cfg = factoryConfig()
+  expect(retirementConfigChange(summary[0]!, cfg)).toEqual({
+    key: "gates.codeReview",
+    value: Number((cfg.gates.codeReview + 0.15).toFixed(2)),
+  })
+
+  const state = new CosState(root)
+  const ledger = new Ledger(root)
+  const calls: Array<{ key: string; value: number | boolean }> = []
+  const first = r34Tick({
+    yieldStore: store,
+    config: cfg,
+    state,
+    ledger,
+    proposeConfig: (key, value) => calls.push({ key, value }),
+    now,
+  })
+  expect(first).toEqual({ ran: true, proposed: 1 })
+  expect(calls).toEqual([{ key: "gates.codeReview", value: Number((cfg.gates.codeReview + 0.15).toFixed(2)) }])
+
+  // Next week: R34 runs, but code-review is still in its 30-day proposal cooldown.
+  const second = r34Tick({
+    yieldStore: store,
+    config: cfg,
+    state,
+    ledger,
+    proposeConfig: (key, value) => calls.push({ key, value }),
+    now: now + 8 * DAY,
+  })
+  expect(second).toEqual({ ran: true, proposed: 0 })
+  expect(calls).toHaveLength(1)
+})
+
+test("R34 keeps supply-chain, evaluator, and lens findings advisory-only", () => {
+  const now = Date.parse("2026-11-24T12:00:00.000Z")
+  const root = mkdtempSync(path.join(tmpdir(), "cos-r34-advisory-"))
+  const store = new YieldStore(root)
+  for (const [kind, name] of [
+    ["gate", "supply-chain"],
+    ["evaluator", "evaluator"],
+    ["lens", "security"],
+  ] as const) {
+    for (let i = 0; i < 20; i++) {
+      store.record({
+        kind,
+        name,
+        modelFamily: "claude",
+        caught: false,
+        kept: 0,
+        dropped: 0,
+        costUsd: 0.1,
+        durationMs: 100,
+        scopeId: `${kind}-${i}`,
+        at: now - 1,
+      })
+    }
+  }
+  const cfg = factoryConfig()
+  const candidates = store.lowYieldCandidates(cfg.cos.yield_min_runs, cfg.cos.yield_retire_rate)
+  expect(candidates.map((row) => [row.kind, row.name])).toEqual([
+    ["evaluator", "evaluator"],
+    ["lens", "security"],
+    ["gate", "supply-chain"],
+  ])
+  for (const row of candidates) expect(retirementConfigChange(row, cfg)).toBeNull()
+
+  const advisories: Array<{ row: { kind: string; name: string }; reason: string }> = []
+  const result = r34Tick({
+    yieldStore: store,
+    config: cfg,
+    state: new CosState(root),
+    ledger: new Ledger(root),
+    proposeConfig: () => {
+      throw new Error("unsafe proposal")
+    },
+    notify: (items) => advisories.push(...items),
+    now,
+  })
+  expect(result).toEqual({ ran: true, proposed: 0 })
+  expect(advisories).toHaveLength(3)
+  expect(advisories.find((item) => item.row.kind === "evaluator")?.reason).toContain("R14")
+  expect(advisories.find((item) => item.row.name === "supply-chain")?.reason).toContain("security gate enabled")
+  expect(advisories.find((item) => item.row.kind === "lens")?.reason).toContain("global")
 })

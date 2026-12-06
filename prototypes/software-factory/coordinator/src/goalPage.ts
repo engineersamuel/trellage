@@ -14,6 +14,7 @@ import { systemOne, type Answer, type DecideRequest } from "./decide.ts"
 import { loadPrompt, promptFile } from "./prompt.ts"
 import { homeFor, readHome } from "./home.ts"
 import { gateDefs } from "./sdlc.ts"
+import { humanInstructionsBlock } from "./shadow.ts"
 import type { Goals } from "./goals.ts"
 import { decodeGoal, goalProblems } from "../../shared/goal.ts"
 
@@ -190,7 +191,7 @@ export const makeGoalPage = (d: GoalPageDeps) => {
   ): Promise<S["Type"]> => {
     const msg = await chat(
       [
-        { role: "system", content: system },
+        { role: "system", content: `${system}${humanInstructionsBlock()}` },
         { role: "user", content: user },
       ],
       [fn(name, "Submit the answer.", properties, required)],
@@ -334,7 +335,10 @@ export const makeGoalPage = (d: GoalPageDeps) => {
     )
     const finish = fn("finish", o.finish.description, o.finish.properties, o.finish.required)
     const messages: Msg[] = [
-      { role: "system", content: `${P("system")}\n${P("repo-agent", { root: o.root, maxTurns: o.maxTurns })}` },
+      {
+        role: "system",
+        content: `${P("system")}\n${P("repo-agent", { root: o.root, maxTurns: o.maxTurns })}${humanInstructionsBlock()}`,
+      },
       { role: "user", content: o.task },
     ]
     let facts = 0
@@ -1011,7 +1015,7 @@ export const makeGoalPage = (d: GoalPageDeps) => {
       [
         {
           role: "system",
-          content: `${P("system")}\n${P("ask", { doc: docText(doc), question, options: opts.map((o, i) => `${i + 1}. ${o}`).join("\n") })}`,
+          content: `${P("system")}\n${P("ask", { doc: docText(doc), question, options: opts.map((o, i) => `${i + 1}. ${o}`).join("\n") })}${humanInstructionsBlock()}`,
         },
         ...history.map((h) => ({ role: h.role, content: h.content }) as Msg),
       ],

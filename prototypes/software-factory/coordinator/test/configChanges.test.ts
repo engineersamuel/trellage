@@ -3,8 +3,17 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { ConfigStore, setConfigStore } from "../src/config.ts"
-import { APPLY, REJECT, checkProposal, saveProposal, settleProposal, type Proposal } from "../src/configChanges.ts"
+import {
+  APPLY,
+  ignoredInstructionProposalRules,
+  REJECT,
+  checkProposal,
+  saveProposal,
+  settleProposal,
+  type Proposal,
+} from "../src/configChanges.ts"
 import { loadPrompt, userPromptsDir } from "../src/prompt.ts"
+import { readInstructions } from "../src/shadow.ts"
 
 let root = ""
 beforeEach(() => {
@@ -46,6 +55,16 @@ test("only the human's Apply writes a proposal; Reject and unknown decisions cha
   expect(existsSync(path.join(userPromptsDir(), "jev", "growth.md"))).toBe(false)
   settleProposal(root, { id: "a3", answer: APPLY })
   expect(loadPrompt("jev/growth")).toBe("Is the growth needed?")
+
+  expect(() => checkProposal({ kind: "instructions", additions: [], reason: "x" })).toThrow("additions are empty")
+  saveProposal(root, "a4", { kind: "instructions", additions: ["- Prefer small diffs"], reason: "repeated choice" })
+  expect(ignoredInstructionProposalRules(root)).toEqual(["- prefer small diffs"])
+  expect(settleProposal(root, { id: "a4", answer: REJECT })).toBe("rejected: INSTRUCTIONS.md")
+  expect(ignoredInstructionProposalRules(root)).toEqual(["- prefer small diffs"])
+  expect(readInstructions()).toBe("")
+  saveProposal(root, "a5", { kind: "instructions", additions: ["- Prefer small diffs"], reason: "repeated choice" })
+  expect(settleProposal(root, { id: "a5", answer: APPLY })).toContain("INSTRUCTIONS.md")
+  expect(readInstructions()).toContain("- Prefer small diffs")
 })
 
 test("coordinators cannot write the human's factory config folder; other writes and reads pass", async () => {

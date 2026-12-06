@@ -9,11 +9,15 @@ import { HttpError, json } from "./http"
 const withDefault = <S extends Schema.Top>(value: S["Encoded"]) =>
   Schema.withDecodingDefaultKey<S>(Effect.succeed(value))
 
+export const ATTENTION_KINDS = ["ops", "taste", "accountability"] as const
+export type AttentionKind = (typeof ATTENTION_KINDS)[number]
+
 export const Shadow = Schema.Struct({
   pick: Schema.NullOr(Schema.String),
   confidence: Schema.Number,
-  covered: Schema.Number.pipe(withDefault(0)),
+  covered: Schema.optionalKey(Schema.Number),
   probabilities: Schema.optionalKey(Schema.Record(Schema.String, Schema.Number)),
+  attentionKind: Schema.optionalKey(Schema.Literals(ATTENTION_KINDS)),
 })
 
 /** One decision. Older stored rows lack kind, context, allowText and optionDetails: they decode to defaults. */
@@ -40,6 +44,8 @@ export const Decision = Schema.Struct({
   humanOnly: Schema.optionalKey(Schema.Boolean),
   /** What is decided: a plan before implement, review findings, shipping the branch, or anything else. */
   topic: Schema.Literals(["plan", "findings", "ship", "other", "budget", "goal"]).pipe(withDefault("other")),
+  /** Bottleneck category: hands-on ops setup, subjective taste choice, or irreversible accountability sign-off. */
+  attentionKind: Schema.optionalKey(Schema.Literals(ATTENTION_KINDS)),
   /** Shadow mode: undefined while Jev predicts, null when no prediction is available. */
   shadow: Schema.optionalKey(Schema.NullOr(Shadow)),
 })
