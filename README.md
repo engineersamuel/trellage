@@ -2110,8 +2110,8 @@ binary `trx run pi` launches.
 every launch. Those checks run concurrently with floating-skill freshness
 checks. The release installer receives the already-resolved tag, and npm runs
 `install` only when an extension is missing or its installed version differs
-from the registry's latest version. Native Pi loads `@narumitw/pi-plan-mode`
-and `@narumitw/pi-goal` from the shared
+from the package source's latest version. Native Pi loads `@narumitw/pi-plan-mode`,
+`@narumitw/pi-goal`, and `pi-emphasis` from the shared
 `~/.local/share/trellage/pi-extensions` directory, outside the generated
 composition. Set `TRELLAGE_PI_EXTENSIONS_HOME` to override that shared
 directory. Each latest-version check has a two-second limit; failure warns and

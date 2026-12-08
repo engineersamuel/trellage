@@ -1367,7 +1367,15 @@ export const primeAdapter: NativeAdapter = {
 }
 
 /** Always-available Pi extensions, installed unpinned (latest) into a shared directory outside any generation. */
-export const PI_EXTENSION_PACKAGES: ReadonlyArray<string> = ["@narumitw/pi-plan-mode", "@narumitw/pi-goal"]
+export const PI_EXTENSION_PACKAGES: ReadonlyArray<string> = [
+  "@narumitw/pi-plan-mode",
+  "@narumitw/pi-goal",
+  "pi-emphasis",
+]
+
+export const PI_EXTENSION_PACKAGE_SOURCES: Readonly<Record<string, string>> = {
+  "pi-emphasis": "github:johnlindquist/pi-emphasis",
+}
 
 export const piExtensionsHome = (environment: NodeJS.ProcessEnv): string =>
   environment.TRELLAGE_PI_EXTENSIONS_HOME ??

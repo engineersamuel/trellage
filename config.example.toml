@@ -2063,12 +2063,12 @@ skill = "skill://pstack-omp"
 examples = [ "Use the pstack workflow skills to drive this feature through design, implementation, and review", "Coordinate specialized subagents to investigate this defect and verify the final patch" ]
 
 [native.profiles.preset-pi-default.selection]
-description = "Pi with explicit skill loading, builtin codemode tools, and managed plan and goal extensions in profile-scoped state."
-strengths = ["Explicit selection of skills and extensions","Builtin codemode tooling","Plan mode and goal tracking"]
+description = "Pi with explicit skill loading, builtin codemode tools, and managed plan, goal, and emphasis extensions in profile-scoped state."
+strengths = ["Explicit selection of skills and extensions","Builtin codemode tooling","Plan mode and goal tracking","Colored emphasis formatting"]
 weaknesses = ["Runs requiring an OS-level sandbox; isolated profile state is not a security boundary","Work that assumes pi-subagents, pi-dynamic-workflows, Plannotator, or additional MCP integrations are installed by this profile","Clean-room sessions without repository context; choose the clean profile instead"]
 best_for = ["Everyday coding with explicitly selected skills and codemode tools", "Multi-step engineering with plan mode and goal tracking"]
 avoid_for = ["Runs requiring an OS-level sandbox; isolated profile state is not a security boundary","Work that assumes pi-subagents, pi-dynamic-workflows, Plannotator, or additional MCP integrations are installed by this profile","Clean-room sessions without repository context; choose the clean profile instead"]
-capabilities = ["daily-coding", "codemode-tools", "plan-mode", "goal-tracking", "profile-scoped-state"]
+capabilities = ["daily-coding", "codemode-tools", "plan-mode", "goal-tracking", "emphasis-formatting", "profile-scoped-state"]
 
 [native.profiles.preset-pi-default.guide]
 document = "shipped:native/pi/default.md"
