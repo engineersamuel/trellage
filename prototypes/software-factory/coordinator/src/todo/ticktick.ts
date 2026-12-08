@@ -361,7 +361,3 @@ export const makeTickTickTodoSource = (options: TickTickTodoSourceOptions): Tick
 
 export const tickTickTodoLayer = (options: TickTickTodoSourceOptions) =>
   Layer.succeed(TodoSource, makeTickTickTodoSource(options))
-
-export const tickTickLayer = tickTickTodoLayer
-
-export const makeTickTick = makeTickTickTodoSource
