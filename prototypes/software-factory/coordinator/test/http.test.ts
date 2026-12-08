@@ -69,3 +69,46 @@ test("HTTP dispatcher guards Todo and thread reads and permits the OAuth return 
   expect(callback.headers.has("access-control-allow-origin")).toBe(false)
   expect(calls).toBe(1)
 })
+
+test("cost endpoints keep their payloads and first-match precedence", async () => {
+  let shadowed = 0
+  const totals = { conversations: 2, usd: 1.25 }
+  const run = { id: "thread-1", usd: 0.75 }
+  const handle = makeHttpHandler(
+    [
+      ["GET", /^\/api\/costs$/, () => Response.json(totals)],
+      [
+        "GET",
+        /^\/api\/costs\/([^/]+)$/,
+        (_req, _url, [id]) =>
+          id === run.id ? Response.json(run) : Response.json({ error: `no repo conversation ${id}` }, { status: 404 }),
+      ],
+      [
+        "GET",
+        /^\/api\/costs$/,
+        () => {
+          shadowed++
+          return Response.json({ shadowed: true })
+        },
+      ],
+      [
+        "GET",
+        /^\/api\/costs\/([^/]+)$/,
+        () => {
+          shadowed++
+          return Response.json({ shadowed: true })
+        },
+      ],
+    ],
+    "http://localhost:5174/",
+    "127.0.0.1:7700",
+  )
+
+  const request = (pathname: string) => handle(new Request(`http://127.0.0.1:7700${pathname}`))
+  expect(await (await request("/api/costs")).json()).toEqual(totals)
+  expect(await (await request("/api/costs/thread-1")).json()).toEqual(run)
+  const missing = await request("/api/costs/missing")
+  expect(missing.status).toBe(404)
+  expect(await missing.json()).toEqual({ error: "no repo conversation missing" })
+  expect(shadowed).toBe(0)
+})

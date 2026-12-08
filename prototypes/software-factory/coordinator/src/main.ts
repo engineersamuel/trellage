@@ -3711,23 +3711,6 @@ const routes: [string, RegExp, Handler][] = [
   ],
   [
     "GET",
-    /^\/api\/costs$/,
-    () => {
-      const { costs, usd } = costTree()
-      return json(costReport(costs, threads.list(), subId, usd, DESK_ID))
-    },
-  ],
-  [
-    "GET",
-    /^\/api\/costs\/([^/]+)$/,
-    (_req, _url, [id]) => {
-      const t = threads.get(id!)
-      const r = t && runCost(costTree().costs, t, subId, true)
-      return r ? json(r) : json({ error: `no repo conversation ${id}` }, 404)
-    },
-  ],
-  [
-    "GET",
     /^\/api\/runs\/([^/]+)$/,
     async (_req, _url, [id]) => {
       const run = await runRecord(id!)
