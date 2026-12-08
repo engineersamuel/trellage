@@ -4,7 +4,7 @@ import { mcpBudgetReason, perplexityTool } from "./mcp.ts"
 /** The worker's budget file, from the env pi-subagents children inherit. */
 export const budgetFile = (env = process.env): string | undefined => env.SF_PERPLEXITY_BUDGET_FILE
 
-export type BudgetState = { max: number; maxResearch: number; calls: number; research: number }
+type BudgetState = { max: number; maxResearch: number; calls: number; research: number }
 
 type Fs = {
   openSync: (p: string, f: string) => number

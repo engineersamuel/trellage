@@ -17,7 +17,7 @@ import { isTestPath, type DiffFile } from "./sdlc.ts"
 import type { Thread } from "./threads.ts"
 
 export const WASTE_SCORERS = ["redundant-tests", "tool-efficiency", "silent-workaround"] as const
-export type WasteScorerId = (typeof WASTE_SCORERS)[number]
+type WasteScorerId = (typeof WASTE_SCORERS)[number]
 
 export type WorkerWasteMetrics = {
   toolCalls: number
@@ -34,7 +34,7 @@ export type WorkerWasteMetrics = {
   warnings: string[]
 }
 
-export type SingleAxisScore = {
+type SingleAxisScore = {
   id: WasteScorerId
   probability: number
   passed: boolean

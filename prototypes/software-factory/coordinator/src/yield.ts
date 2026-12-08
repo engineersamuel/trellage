@@ -7,7 +7,7 @@ import { add, totalsOf, zero } from "./costs.ts"
 import type { FactoryConfig } from "./config.ts"
 import type { Factory } from "./factory.ts"
 
-export type YieldKind = "gate" | "lens" | "evaluator"
+type YieldKind = "gate" | "lens" | "evaluator"
 
 export type YieldEntry = {
   kind: YieldKind
@@ -25,7 +25,7 @@ export type YieldEntry = {
 
 export type StoredYieldEntry = Omit<YieldEntry, "at"> & { id: number; at: number }
 
-export type YieldFamilyStats = {
+type YieldFamilyStats = {
   runs: number
   completedRuns: number
   failedRuns: number
