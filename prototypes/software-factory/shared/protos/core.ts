@@ -195,12 +195,12 @@ export const messageAgent = (agentId: string, prompt: string, threadId?: string)
   )
 export const openDecision = (id: string) => (location.hash = `decision=${id}`)
 /** Live readable transcript of any agent in `el`. Returns cleanup. */
-export const mountTranscript = (host: HTMLElement, agentId: string, opts?: MountOptions): (() => void) => {
-  host.setAttribute("data-transcript-scroll", "")
+export const mountTranscript = (el: HTMLElement, agentId: string, opts?: MountOptions): (() => void) => {
+  el.setAttribute("data-transcript-scroll", "")
   // Same layout as a [data-transcript] host (gaps between items), without the attribute: that would mount it twice.
   const inner = document.createElement("div")
   inner.className = "sft-root"
-  host.replaceChildren(inner)
+  el.replaceChildren(inner)
   return mountTranscriptRaw(inner, agentId, opts)
 }
 
