@@ -4,14 +4,14 @@ import type { AdminProfileEntry } from "../src/admin-model.ts"
 import { buildUpdateCheckCommand, parseUpdateCheckOutput, versionColumnsFor } from "../src/admin-version-check.ts"
 
 const entry: AdminProfileEntry = {
-  ref: "native:jcode:default",
+  ref: "native:copilot:default",
   surface: "native",
-  launcher: "jcode",
-  harness: "jcode",
+  launcher: "copilot",
+  harness: "copilot",
   name: "default",
   profiles: ["default"],
-  lifecycle: { runtime: "jcx", profile: "default" },
-  description: "Prime native profile.",
+  lifecycle: { runtime: "cpx", profile: "default" },
+  description: "Copilot native profile.",
   commandPath: "/usr/local/bin/trx",
   doctorSupported: true,
   inventorySupported: true,
@@ -28,21 +28,21 @@ describe("buildUpdateCheckCommand", () => {
   it("builds `update --check PROFILE` against the entry's own command path", () => {
     expect(buildUpdateCheckCommand(entry)).toEqual({
       executable: "/usr/local/bin/trx",
-      args: ["upgrade", "jcode", "default", "--check"],
+      args: ["upgrade", "copilot", "default", "--check"],
     })
   })
 })
 
 describe("parseUpdateCheckOutput", () => {
-  it("parses the jcode/omp 'is current' message family", () => {
-    expect(parseUpdateCheckOutput("jcx update: 0.8.1 is current", "0.8.1")).toEqual({
+  it("parses the 'RUNTIME update: X is current' message family", () => {
+    expect(parseUpdateCheckOutput("runtime update: 0.8.1 is current", "0.8.1")).toEqual({
       current: true,
       installed: "0.8.1",
     })
   })
 
-  it("parses the jcode/omp '-> available' message family", () => {
-    expect(parseUpdateCheckOutput("jcx update: 0.8.1 -> 0.9.0 available", "0.8.1")).toEqual({
+  it("parses the 'RUNTIME update: X -> Y available' message family", () => {
+    expect(parseUpdateCheckOutput("runtime update: 0.8.1 -> 0.9.0 available", "0.8.1")).toEqual({
       current: false,
       installed: "0.8.1",
       latest: "0.9.0",

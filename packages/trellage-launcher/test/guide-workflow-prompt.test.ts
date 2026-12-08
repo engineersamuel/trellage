@@ -56,7 +56,7 @@ const guide: ProfileGuideV1 = {
       skill: "pstack-for-codex:interrogate",
       examples: ["Review this diff", "Polish this change"],
       promptTemplate:
-        "$pstack-for-codex:interrogate {{intent}}\n" + "$pstack-for-codex:no-comments\n" + "$pstack-for-codex:unslop",
+        "$pstack-for-codex:interrogate {{intent}}\n$pstack-for-codex:no-comments\n$pstack-for-codex:unslop",
     },
     {
       id: "poteto",
@@ -97,9 +97,7 @@ const currentCommandProseGuide: ProfileGuideV1 = {
       description: "Run the current Council deliberation frame.",
       skill: "council",
       examples: ["Pressure-test this architecture", "Challenge this product decision"],
-      promptTemplate:
-        "/council Pressure-test this idea and its implementation: {{intent}}" +
-        councilSuffix,
+      promptTemplate: "/council Pressure-test this idea and its implementation: {{intent}}" + councilSuffix,
     },
     {
       id: "vault-backed-research",
@@ -157,8 +155,7 @@ const punctuationOnlySuffixGuide: ProfileGuideV1 = {
       description: "Drive an implementation from a failing test.",
       skill: "test-driven-development",
       examples: ["Fix this regression test-first"],
-      promptTemplate:
-        "Use the test-driven-development and systematic-debugging skills to\naddress {{intent}}.",
+      promptTemplate: "Use the test-driven-development and systematic-debugging skills to\naddress {{intent}}.",
     },
     {
       id: "poteto-mode-orchestration",
@@ -182,7 +179,7 @@ const punctuationOnlySuffixCases = [
     body: "Fix the retry race from a failing regression test.",
   },
   {
-    name: "OMP poteto-mode-orchestration",
+    name: "Poteto Mode poteto-mode-orchestration",
     workflowId: "poteto-mode-orchestration",
     body: "Coordinate the migration across the API and worker services.",
   },
@@ -295,12 +292,22 @@ describe("workflow prompt frames", () => {
 describe("closed guide command tokens", () => {
   it("allows relevant Poteto supporting skills through drafting and exact rendering", () => {
     const selected = workflow("poteto")
-    const body = candidate("Investigate with $pstack-for-codex:correct and $pstack-for-codex:architect. Stop for plan approval.")
+    const body = candidate(
+      "Investigate with $pstack-for-codex:correct and $pstack-for-codex:architect. Stop for plan approval.",
+    )
     const generated = resolveGeneratedWorkflowBodyCandidate(guide, selected, "Investigate recurring mistakes.", body)
-    const refined = resolveRefinedWorkflowBodyCandidate(guide, selected, generated,
-      candidate(`${body.prompt} Use $pstack-for-codex:recall if history would help.`))
-    const optimized = resolveWorkflowBodyCandidate(guide, selected, refined,
-      candidate(`${refined.prompt} Cite the evidence.`))
+    const refined = resolveRefinedWorkflowBodyCandidate(
+      guide,
+      selected,
+      generated,
+      candidate(`${body.prompt} Use $pstack-for-codex:recall if history would help.`),
+    )
+    const optimized = resolveWorkflowBodyCandidate(
+      guide,
+      selected,
+      refined,
+      candidate(`${refined.prompt} Cite the evidence.`),
+    )
     expect(restoreWorkflowCandidateFrame(selected, optimized).prompt).toBe(
       `$poteto-mode\n$pstack-for-codex:poteto-mode ${refined.prompt} Cite the evidence.`,
     )
@@ -311,16 +318,27 @@ describe("closed guide command tokens", () => {
     ["duplicate skill", "$pstack-for-codex:correct $pstack-for-codex:correct"],
     ["slash alias with arguments", "/correct investigate"],
   ])("rejects a Poteto %s addition", (_name, command) => {
-    expect(() => resolveGeneratedWorkflowBodyCandidate(guide, workflow("poteto"), "Investigate.",
-      candidate(`Investigate.\n${command}`))).toThrow(GuideWorkflowBodyError)
+    expect(() =>
+      resolveGeneratedWorkflowBodyCandidate(
+        guide,
+        workflow("poteto"),
+        "Investigate.",
+        candidate(`Investigate.\n${command}`),
+      ),
+    ).toThrow(GuideWorkflowBodyError)
   })
 
   it("does not authorize supporting additions for other workflows, goal approaches, or optimization", () => {
     const body = candidate("Investigate with $pstack-for-codex:correct.")
-    expect(() => resolveGeneratedWorkflowBodyCandidate(guide, workflow("compound"), "Investigate.", body))
-      .toThrow(GuideWorkflowBodyError)
-    expect(() => resolveGeneratedWorkflowBodyCandidate(guide, workflow("poteto"), "", body,
-      { bodyOnly: true, allowSupportingSkills: false })).toThrow(GuideWorkflowBodyError)
+    expect(() => resolveGeneratedWorkflowBodyCandidate(guide, workflow("compound"), "Investigate.", body)).toThrow(
+      GuideWorkflowBodyError,
+    )
+    expect(() =>
+      resolveGeneratedWorkflowBodyCandidate(guide, workflow("poteto"), "", body, {
+        bodyOnly: true,
+        allowSupportingSkills: false,
+      }),
+    ).toThrow(GuideWorkflowBodyError)
     const original = candidate("Investigate.")
     expect(resolveWorkflowBodyCandidate(guide, workflow("poteto"), original, body)).toEqual(original)
   })
@@ -332,8 +350,9 @@ describe("closed guide command tokens", () => {
       "Use $pstack-for-codex:architect.",
       "Use $pstack-for-codex:architect then $pstack-for-codex:correct.",
     ]) {
-      expect(() => resolveRefinedWorkflowBodyCandidate(guide, selected, original, candidate(prompt)))
-        .toThrow(GuideWorkflowBodyError)
+      expect(() => resolveRefinedWorkflowBodyCandidate(guide, selected, original, candidate(prompt))).toThrow(
+        GuideWorkflowBodyError,
+      )
       expect(resolveWorkflowBodyCandidate(guide, selected, original, candidate(prompt))).toEqual(original)
     }
   })
@@ -426,14 +445,9 @@ describe("closed guide command tokens", () => {
     const userCommandCandidate = candidate(
       "Review the request completely and report evidence.\n/custom-validation --strict",
     )
-    expect(
-      resolveGeneratedWorkflowBodyCandidate(
-        noSkillGuide,
-        reviewWorkflow,
-        intent,
-        userCommandCandidate,
-      ),
-    ).toBe(userCommandCandidate)
+    expect(resolveGeneratedWorkflowBodyCandidate(noSkillGuide, reviewWorkflow, intent, userCommandCandidate)).toBe(
+      userCommandCandidate,
+    )
     expect(() =>
       resolveGeneratedWorkflowBodyCandidate(
         noSkillGuide,
@@ -449,14 +463,9 @@ describe("closed guide command tokens", () => {
     const generated = candidate("Audit the retry fix, verify evidence, and report concrete findings.")
     const optimized = candidate("Audit the retry fix and report only verified, concrete findings.")
 
-    expect(
-      resolveGeneratedWorkflowBodyCandidate(
-        noSkillGuide,
-        selected,
-        "Review the retry fix.",
-        generated,
-      ),
-    ).toBe(generated)
+    expect(resolveGeneratedWorkflowBodyCandidate(noSkillGuide, selected, "Review the retry fix.", generated)).toBe(
+      generated,
+    )
     expect(resolveWorkflowBodyCandidate(noSkillGuide, selected, generated, optimized)).toBe(optimized)
     expect(renderWorkflowBodyCandidate(selected, optimized)).toBe(optimized)
   })
@@ -468,9 +477,7 @@ describe("closed guide command tokens", () => {
     const refined = candidate(`${authorized.prompt}\n${pathLines}`)
     const optimized = candidate(`Audit the retry fix with concise evidence.\n${pathLines}`)
 
-    expect(
-      resolveRefinedWorkflowBodyCandidate(noSkillGuide, selected, authorized, refined),
-    ).toBe(refined)
+    expect(resolveRefinedWorkflowBodyCandidate(noSkillGuide, selected, authorized, refined)).toBe(refined)
     expect(resolveWorkflowBodyCandidate(noSkillGuide, selected, refined, optimized)).toBe(optimized)
   })
 
@@ -480,9 +487,7 @@ describe("closed guide command tokens", () => {
     const refined = candidate("/custom-validation Audit the retry fix and report evidence.")
     const optimized = candidate("/CUSTOM-VALIDATION Audit the retry fix and report verified evidence.")
 
-    expect(
-      resolveRefinedWorkflowBodyCandidate(noSkillGuide, selected, authorized, refined),
-    ).toBe(refined)
+    expect(resolveRefinedWorkflowBodyCandidate(noSkillGuide, selected, authorized, refined)).toBe(refined)
     expect(resolveWorkflowBodyCandidate(noSkillGuide, selected, refined, optimized)).toBe(optimized)
     expect(renderWorkflowBodyCandidate(selected, optimized)).toBe(optimized)
   })
@@ -499,9 +504,9 @@ describe("closed guide command tokens", () => {
       const authorized = candidate("Audit the retry fix and report verified findings.")
       const unsafe = candidate(`${authorized.prompt}\n${command}`)
 
-      expect(() =>
-        resolveRefinedWorkflowBodyCandidate(noSkillGuide, selected, authorized, unsafe),
-      ).toThrow(GuideWorkflowBodyError)
+      expect(() => resolveRefinedWorkflowBodyCandidate(noSkillGuide, selected, authorized, unsafe)).toThrow(
+        GuideWorkflowBodyError,
+      )
       expect(resolveWorkflowBodyCandidate(noSkillGuide, selected, authorized, unsafe)).toBe(authorized)
     },
   )
@@ -512,12 +517,8 @@ describe("closed guide command tokens", () => {
       const selected = currentCommandProseWorkflow(workflowId)
 
       expect(
-        resolveGeneratedWorkflowBodyCandidate(
-          currentCommandProseGuide,
-          selected,
-          `${command} ${body}`,
-          candidate(body),
-        ).prompt,
+        resolveGeneratedWorkflowBodyCandidate(currentCommandProseGuide, selected, `${command} ${body}`, candidate(body))
+          .prompt,
       ).toBe(body)
     },
   )
@@ -528,12 +529,7 @@ describe("closed guide command tokens", () => {
     const authoredIntent = `/council ${body}\n\nChallenge the assumptions, identify risks`
 
     expect(
-      resolveGeneratedWorkflowBodyCandidate(
-        currentCommandProseGuide,
-        selected,
-        authoredIntent,
-        candidate(body),
-      ).prompt,
+      resolveGeneratedWorkflowBodyCandidate(currentCommandProseGuide, selected, authoredIntent, candidate(body)).prompt,
     ).toBe(body)
   })
 
@@ -542,12 +538,7 @@ describe("closed guide command tokens", () => {
     ({ workflowId, body }) => {
       const selected = punctuationOnlySuffixWorkflow(workflowId)
       const generated = candidate(body)
-      const resolved = resolveGeneratedWorkflowBodyCandidate(
-        punctuationOnlySuffixGuide,
-        selected,
-        body,
-        generated,
-      )
+      const resolved = resolveGeneratedWorkflowBodyCandidate(punctuationOnlySuffixGuide, selected, body, generated)
 
       expect(resolved).toEqual({ ...generated, prompt: body.slice(0, -1) })
       expect(renderWorkflowBodyCandidate(selected, resolved).prompt).toBe(
@@ -651,8 +642,7 @@ describe("closed guide command tokens", () => {
   it("rejects the exact Council trailing suffix fragment from body-only generation", () => {
     const selected = currentCommandProseWorkflow("run-council-deliberation")
     const body = "Should we adopt event sourcing for billing?"
-    const trailingFragment =
-      "Assess feasibility and implementation tradeoffs, and recommend concrete next steps."
+    const trailingFragment = "Assess feasibility and implementation tradeoffs, and recommend concrete next steps."
 
     expect(() =>
       resolveGeneratedWorkflowBodyCandidate(
@@ -672,12 +662,7 @@ describe("closed guide command tokens", () => {
       "Then summarize the recommendation."
 
     expect(() =>
-      resolveGeneratedWorkflowBodyCandidate(
-        currentCommandProseGuide,
-        selected,
-        body,
-        candidate(proposed),
-      ),
+      resolveGeneratedWorkflowBodyCandidate(currentCommandProseGuide, selected, body, candidate(proposed)),
     ).toThrow(GuideWorkflowBodyError)
   })
 
@@ -689,12 +674,7 @@ describe("closed guide command tokens", () => {
       "Then summarize the recommendation."
 
     expect(() =>
-      resolveGeneratedWorkflowBodyCandidate(
-        currentCommandProseGuide,
-        selected,
-        body,
-        candidate(proposed),
-      ),
+      resolveGeneratedWorkflowBodyCandidate(currentCommandProseGuide, selected, body, candidate(proposed)),
     ).toThrow(GuideWorkflowBodyError)
   })
 
@@ -704,12 +684,7 @@ describe("closed guide command tokens", () => {
     const proposed = `${body}\nThen compare rollout costs.`
 
     expect(
-      resolveGeneratedWorkflowBodyCandidate(
-        currentCommandProseGuide,
-        selected,
-        body,
-        candidate(proposed),
-      ).prompt,
+      resolveGeneratedWorkflowBodyCandidate(currentCommandProseGuide, selected, body, candidate(proposed)).prompt,
     ).toBe(proposed)
     expect(() =>
       resolveGeneratedWorkflowBodyCandidate(
@@ -743,12 +718,7 @@ describe("closed guide command tokens", () => {
     const authorized = candidate(body)
 
     expect(
-      resolveGeneratedWorkflowBodyCandidate(
-        currentCommandProseGuide,
-        selected,
-        body,
-        candidate(body),
-      ).prompt,
+      resolveGeneratedWorkflowBodyCandidate(currentCommandProseGuide, selected, body, candidate(body)).prompt,
     ).toBe(body)
     expect(resolveWorkflowBodyCandidate(currentCommandProseGuide, selected, authorized, candidate(body))).toEqual(
       authorized,
@@ -772,18 +742,9 @@ describe("closed guide command tokens", () => {
   })
 
   it.each([
-    [
-      "exact",
-      "Pressure-test this idea and its implementation: adopt event sourcing.",
-    ],
-    [
-      "whitespace-flexible",
-      "Pressure-test  this idea and its implementation:\n adopt event sourcing.",
-    ],
-    [
-      "case and punctuation normalized",
-      "PRESSURE test this IDEA and its IMPLEMENTATION - adopt event sourcing.",
-    ],
+    ["exact", "Pressure-test this idea and its implementation: adopt event sourcing."],
+    ["whitespace-flexible", "Pressure-test  this idea and its implementation:\n adopt event sourcing."],
+    ["case and punctuation normalized", "PRESSURE test this IDEA and its IMPLEMENTATION - adopt event sourcing."],
   ])("normalizes a %s commandless Council prefix from authored intent", (_kind, intent) => {
     const selected = currentCommandProseWorkflow("run-council-deliberation")
 
@@ -842,30 +803,20 @@ describe("closed guide command tokens", () => {
     const body = "Pressure test this idea with the architecture group."
 
     expect(
-      resolveGeneratedWorkflowBodyCandidate(
-        currentCommandProseGuide,
-        selected,
-        body,
-        candidate(body),
-      ).prompt,
+      resolveGeneratedWorkflowBodyCandidate(currentCommandProseGuide, selected, body, candidate(body)).prompt,
     ).toBe(body)
   })
 
-  it.each([
-    "Keep the final request open to a challenge.",
-    "End with actionable steps.",
-  ])("preserves a safe Council body ending that shares only one generic suffix word: %s", (body) => {
-    const selected = currentCommandProseWorkflow("run-council-deliberation")
+  it.each(["Keep the final request open to a challenge.", "End with actionable steps."])(
+    "preserves a safe Council body ending that shares only one generic suffix word: %s",
+    (body) => {
+      const selected = currentCommandProseWorkflow("run-council-deliberation")
 
-    expect(
-      resolveGeneratedWorkflowBodyCandidate(
-        currentCommandProseGuide,
-        selected,
-        body,
-        candidate(body),
-      ).prompt,
-    ).toBe(body)
-  })
+      expect(
+        resolveGeneratedWorkflowBodyCandidate(currentCommandProseGuide, selected, body, candidate(body)).prompt,
+      ).toBe(body)
+    },
+  )
 
   it("normalizes a leading selected command echo that omits fixed arguments", () => {
     const generated = candidate("/ce-compound Capture the bounded generated fix.", {
@@ -1090,12 +1041,7 @@ describe("closed guide command tokens", () => {
     ["dotted dollar command", "Capture the retry fix.\n$evil.command"],
   ])("fails closed when generation adds any executable %s", (_kind, prompt) => {
     expect(() =>
-      resolveGeneratedWorkflowBodyCandidate(
-        guide,
-        workflow("compound"),
-        "Capture the retry fix.",
-        candidate(prompt),
-      ),
+      resolveGeneratedWorkflowBodyCandidate(guide, workflow("compound"), "Capture the retry fix.", candidate(prompt)),
     ).toThrow(GuideWorkflowBodyError)
   })
 
@@ -1103,14 +1049,7 @@ describe("closed guide command tokens", () => {
     const intent = "/Custom-Validation Capture the retry fix."
     const proposed = candidate("/custom-validation Capture the retry fix.")
 
-    expect(
-      resolveGeneratedWorkflowBodyCandidate(
-        guide,
-        workflow("compound"),
-        intent,
-        proposed,
-      ),
-    ).toBe(proposed)
+    expect(resolveGeneratedWorkflowBodyCandidate(guide, workflow("compound"), intent, proposed)).toBe(proposed)
   })
 
   it("preserves authorized dotted slash and dollar commands for no-skill and skill workflows", () => {
@@ -1129,14 +1068,9 @@ describe("closed guide command tokens", () => {
     ).toBe(noSkillCandidate)
 
     const skillCandidate = candidate(canonicalizedCommands)
-    expect(
-      resolveGeneratedWorkflowBodyCandidate(
-        guide,
-        workflow("compound"),
-        authorizedCommands,
-        skillCandidate,
-      ),
-    ).toBe(skillCandidate)
+    expect(resolveGeneratedWorkflowBodyCandidate(guide, workflow("compound"), authorizedCommands, skillCandidate)).toBe(
+      skillCandidate,
+    )
   })
 
   it("preserves URLs, paths, data examples, code examples, currency, and normal slash text", () => {
@@ -1177,12 +1111,7 @@ describe("closed guide command tokens", () => {
     const prompt = ["```bad`info", "/lfg", "```"].join("\n")
 
     expect(() =>
-      resolveGeneratedWorkflowBodyCandidate(
-        guide,
-        workflow("compound"),
-        "Capture the retry fix.",
-        candidate(prompt),
-      ),
+      resolveGeneratedWorkflowBodyCandidate(guide, workflow("compound"), "Capture the retry fix.", candidate(prompt)),
     ).toThrow(GuideWorkflowBodyError)
   })
 
@@ -1193,12 +1122,7 @@ describe("closed guide command tokens", () => {
     const generated = candidate(lines.join("\n"))
 
     expect(
-      resolveGeneratedWorkflowBodyCandidate(
-        guide,
-        workflow("compound"),
-        "Capture the retry fix.",
-        generated,
-      ),
+      resolveGeneratedWorkflowBodyCandidate(guide, workflow("compound"), "Capture the retry fix.", generated),
     ).toBe(generated)
   })
 
@@ -1223,30 +1147,15 @@ describe("closed guide command tokens", () => {
     const generated = candidate(prompt)
 
     expect(
-      resolveGeneratedWorkflowBodyCandidate(
-        guide,
-        workflow("compound"),
-        "Capture the retry fix.",
-        generated,
-      ),
+      resolveGeneratedWorkflowBodyCandidate(guide, workflow("compound"), "Capture the retry fix.", generated),
     ).toBe(generated)
   })
 
   it("resumes slash-command scanning after a longer matching fence closes", () => {
-    const prompt = [
-      "```text",
-      "/evil.command run now",
-      "`````",
-      "/evil.command run now",
-    ].join("\n")
+    const prompt = ["```text", "/evil.command run now", "`````", "/evil.command run now"].join("\n")
 
     expect(() =>
-      resolveGeneratedWorkflowBodyCandidate(
-        guide,
-        workflow("compound"),
-        "Capture the retry fix.",
-        candidate(prompt),
-      ),
+      resolveGeneratedWorkflowBodyCandidate(guide, workflow("compound"), "Capture the retry fix.", candidate(prompt)),
     ).toThrow(GuideWorkflowBodyError)
   })
 
@@ -1388,13 +1297,6 @@ describe("closed guide command tokens", () => {
 
     expect(intent).toHaveLength(60_000)
     expect(proposed.prompt).toHaveLength(8_000)
-    expect(
-      resolveGeneratedWorkflowBodyCandidate(
-        currentCommandProseGuide,
-        selected,
-        intent,
-        proposed,
-      ),
-    ).toBe(proposed)
+    expect(resolveGeneratedWorkflowBodyCandidate(currentCommandProseGuide, selected, intent, proposed)).toBe(proposed)
   })
 })

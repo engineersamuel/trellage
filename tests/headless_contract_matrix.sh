@@ -68,14 +68,9 @@ jq -e '
   and ([.contracts[].id] | sort) == [
     "native-claude-2.1.233",
     "native-copilot-1.0.81",
-    "native-omp-copilot-18.0.10",
     "native-pi-0.84.2"
   ]
   and all(.contracts[]; .liveEvidence.recorded == true)
-  and any(.contracts[];
-    .id == "native-omp-copilot-18.0.10"
-    and .capabilities.questionToolControl == "prompt-only"
-  )
   and all(.contracts[];
     .capabilities.testedHarnessVersion != null
     and (.deterministicEvidence | length > 0)

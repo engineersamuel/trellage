@@ -23,7 +23,8 @@ export const updateDiagnostic = (error: unknown): string => {
 
 const managementVerb = (command: CommandSpec): string | undefined => {
   const verb = command.args[0]
-  if (verb === "upgrade" && (command.args.includes("--harness-only") || command.args.includes("--skills-only"))) return "upgrade"
+  if (verb === "upgrade" && (command.args.includes("--harness-only") || command.args.includes("--skills-only")))
+    return "upgrade"
   if (verb === "harness-update" || verb === "skills-update") return verb
   return verb === "skills" && command.args[1] === "update" ? "skills update" : undefined
 }
@@ -73,14 +74,9 @@ export const runUpdateCommand = async (
 
 const harnessFallbackLine = (step: ProfileUpdateStep, output: string): string | undefined => {
   if (step.command.args[0] !== "upgrade") return undefined
-  const headlong = step.targets.some((entry) => entry.harness === "headlong")
   return stripVTControlCharacters(output)
     .split("\n")
-    .find(
-      (line) =>
-        line.startsWith("upgrade fallback: harness ") ||
-        (headlong && line.startsWith("upgrade fallback: source https://github.com/laude-institute/headlong.git@")),
-    )
+    .find((line) => line.startsWith("upgrade fallback: harness "))
 }
 
 export const runProfileUpdateStep = async (
@@ -90,9 +86,14 @@ export const runProfileUpdateStep = async (
   signal?: AbortSignal,
 ): Promise<ReadonlyArray<ProfileUpdateResult>> => {
   const output = await runUpdateCommand(step.command, runner, cwd, signal)
-  const fallback = output.state === "success" ? harnessFallbackLine(step, `${output.stdout}\n${output.stderr}`) : undefined
+  const fallback =
+    output.state === "success" ? harnessFallbackLine(step, `${output.stdout}\n${output.stderr}`) : undefined
   const diagnostic =
-    output.state === "failure" ? output.diagnostic : fallback === undefined ? undefined : `Harness was not updated: ${fallback}`
+    output.state === "failure"
+      ? output.diagnostic
+      : fallback === undefined
+        ? undefined
+        : `Harness was not updated: ${fallback}`
   return step.targets.map((entry) => {
     const name = entry.name
     return diagnostic === undefined

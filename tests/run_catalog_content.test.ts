@@ -19,7 +19,7 @@ test("shipped harnesses and effective named choices all carry minimum selection 
       id,
     ).toBe("complete")
   const choices = enumerateNamedRunProfiles(config)
-  expect(choices.some((profile) => profile.ref === "native:headlong/default")).toBe(true)
+  expect(choices.some((profile) => profile.ref === "native:pi/default")).toBe(true)
   for (const profile of choices)
     expect(
       selectionMetadataStatus(parseSelectionMetadata(profile.definition.selection ?? {}, profile.ref)),
@@ -29,12 +29,12 @@ test("shipped harnesses and effective named choices all carry minimum selection 
 test("generation uses the shipped example without requiring a user config file", async () => {
   const fixture = await mkdtemp(path.join(os.tmpdir(), "trx-catalog-content-"))
   try {
-    await writeFile(path.join(fixture, "config.example.toml"), "schema_version = 1\n", {mode:0o600})
+    await writeFile(path.join(fixture, "config.example.toml"), "schema_version = 1\n", { mode: 0o600 })
     await mkdir(path.join(fixture, "prototypes"))
-    await generateRunCatalogContent({root:fixture,check:false})
+    await generateRunCatalogContent({ root: fixture, check: false })
     expect((await readdir(fixture)).sort()).toEqual(["config.example.toml", "prototypes"])
   } finally {
-    await rm(fixture,{recursive:true,force:true})
+    await rm(fixture, { recursive: true, force: true })
   }
 })
 

@@ -15,7 +15,7 @@ const shellWords = (command: string): string[] => {
 
 for (const harness of Object.keys(adapters).sort())
   test(`${harness}: dry command round-trips shell-sensitive argument values without launching`, async () => {
-    const world = await createRunWorld(harness)
+    const world = await createRunWorld()
     try {
       const forwarded = [
         "space value",

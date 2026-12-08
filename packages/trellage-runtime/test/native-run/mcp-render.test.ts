@@ -34,41 +34,35 @@ const expectPrivateFile = async (file: string): Promise<void> => {
   else expect((await stat(file)).mode & 0o777).toBe(0o600)
 }
 
-test.each(["claude", "copilot", "codex", "jcode", "grok", "pi", "nodecode"])(
-  "%s supports stdio and streamable HTTP",
-  (harness) => {
-    expect(nativeMcpSupport(harness, local)).toBeUndefined()
-    expect(nativeMcpSupport(harness, { ...remote, headers: {} })).toBeUndefined()
-  },
-)
+test.each(["claude", "copilot", "codex", "grok", "pi"])("%s supports stdio and streamable HTTP", (harness) => {
+  expect(nativeMcpSupport(harness, local)).toBeUndefined()
+  expect(nativeMcpSupport(harness, { ...remote, headers: {} })).toBeUndefined()
+})
 
-test.each(["agency", "omp", "prime", "uji", "fx", "headlong", "unknown"])(
-  "%s reports an unverified isolated MCP route",
-  async (harness) => {
-    expect(nativeMcpSupport(harness, local)).toContain("no isolated MCP")
-    const root = await tempRoot("mcp-unsupported")
-    await writeNativeMcpFiles(root, "/published", harness, common)
-    expect(await readdir(root)).toEqual([])
-    expect(nativeMcpArgs(harness, root, common)).toEqual([])
-    expect(nativeMcpEnvironment(harness, common, {})).toEqual({})
-  },
-)
+test.each(["unknown"])("%s reports an unverified isolated MCP route", async (harness) => {
+  expect(nativeMcpSupport(harness, local)).toContain("no isolated MCP")
+  const root = await tempRoot("mcp-unsupported")
+  await writeNativeMcpFiles(root, "/published", harness, common)
+  expect(await readdir(root)).toEqual([])
+  expect(nativeMcpArgs(harness, root, common)).toEqual([])
+  expect(nativeMcpEnvironment(harness, common, {})).toEqual({})
+})
 
-test.each(["codex", "pi", "nodecode"])("%s refuses legacy SSE rather than silently treating it as HTTP", (harness) => {
+test.each(["codex", "pi"])("%s refuses legacy SSE rather than silently treating it as HTTP", (harness) => {
   expect(nativeMcpSupport(harness, { ...remote, type: "sse" })).toContain("legacy SSE")
 })
 
-test.each(["claude", "copilot", "jcode", "grok"])("%s renders legacy SSE explicitly", async (harness) => {
+test.each(["claude", "copilot", "grok"])("%s renders legacy SSE explicitly", async (harness) => {
   const root = await tempRoot("mcp-sse")
   await writeNativeMcpFiles(root, root, harness, { legacy: { ...remote, type: "sse" } })
   const entries =
     harness === "grok"
       ? parseToml(await readFile(path.join(root, "config.toml"), "utf8")).mcp_servers
-      : (await json(root, harness === "jcode" ? "mcp.json" : "mcp-config.json")).mcpServers
+      : (await json(root, "mcp-config.json")).mcpServers
   expect(entries).toMatchObject({ legacy: { type: "sse", url: remote.url } })
 })
 
-test.each(["claude", "copilot", "jcode", "pi"])(
+test.each(["claude", "copilot", "pi"])(
   "%s generates isolated JSON and a symbolic stdio specification",
   async (harness) => {
     const root = await tempRoot("mcp-json")
@@ -140,17 +134,6 @@ test.each(["codex", "grok"])("%s preserves provider settings and translates nati
   await expectPrivateFile(file)
 })
 
-test("Nodecode stages only immutable stdio specifications, never persistent home configuration", async () => {
-  const root = await tempRoot("mcp-nodecode-render")
-  await writeNativeMcpFiles(root, "/published", "nodecode", common)
-  expect(await readdir(root)).toEqual(["mcp-specs"])
-  expect(await json(root, "mcp-specs/perplexity.json")).toEqual(local)
-  expect(nativeMcpArgs("nodecode", root, common)).toEqual([])
-  expect(nativeMcpEnvironment("nodecode", common, { PERPLEXITY_API_KEY: "local-token" })).toEqual({
-    TRX_MCP_ENV_PERPLEXITY_API_KEY: "local-token",
-  })
-})
-
 test("Claude uses a filename and Pi explicitly reenables builtin MCP; disabled servers add nothing", () => {
   expect(nativeMcpArgs("claude", "/generation", common)).toEqual([
     "--mcp-config",
@@ -218,7 +201,7 @@ test.each(["Bearer literal$$suffix", "Bearer $FAKE_TOKEN", "literal$!suffix", "!
   },
 )
 
-test.each(["claude", "copilot", "codex", "jcode", "grok", "pi", "nodecode"])(
+test.each(["claude", "copilot", "codex", "grok", "pi"])(
   "%s captures all stdio references before harness environment rewriting",
   async (harness) => {
     const root = await tempRoot("mcp-stdio-alias")
@@ -243,23 +226,14 @@ test.each(["claude", "copilot", "codex", "jcode", "grok", "pi", "nodecode"])(
     await writeNativeMcpFiles(root, root, harness, { tool: server })
     const spec = await json(root, "mcp-specs/tool.json")
     expect(spec).toEqual(server)
-    if (harness !== "nodecode") {
-      const entries = ["codex", "grok"].includes(harness)
-        ? (parseToml(await readFile(path.join(root, "config.toml"), "utf8")).mcp_servers as Record<
-            string,
-            Record<string, unknown>
-          >)
-        : (await json(root, ["claude", "copilot"].includes(harness) ? "mcp-config.json" : "mcp.json")).mcpServers
-      const variables = Object.keys(original).map(nativeMcpStdioAlias).sort()
-      if (harness === "codex") expect(entries.tool.env_vars).toEqual(variables)
-      else expect(entries.tool.env).toEqual(Object.fromEntries(variables.map((name) => [name, `${"${"}${name}}`])))
-    }
+    const entries = ["codex", "grok"].includes(harness)
+      ? (parseToml(await readFile(path.join(root, "config.toml"), "utf8")).mcp_servers as Record<
+          string,
+          Record<string, unknown>
+        >)
+      : (await json(root, ["claude", "copilot"].includes(harness) ? "mcp-config.json" : "mcp.json")).mcpServers
+    const variables = Object.keys(original).map(nativeMcpStdioAlias).sort()
+    if (harness === "codex") expect(entries.tool.env_vars).toEqual(variables)
+    else expect(entries.tool.env).toEqual(Object.fromEntries(variables.map((name) => [name, `${"${"}${name}}`])))
   },
 )
-
-test("Nodecode rejects HTTP headers and URL references rather than using a client-scoped bridge", () => {
-  expect(nativeMcpSupport("nodecode", remote)).toContain("gateway-scoped")
-  expect(nativeMcpSupport("nodecode", { ...remote, headers: {}, url: "https://example.test/${TOKEN}" })).toContain(
-    "environment references",
-  )
-})

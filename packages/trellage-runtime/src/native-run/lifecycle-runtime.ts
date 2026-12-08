@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, realpathSync, readFileSync } from "node:fs"
+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { nativePresetProfiles } from "./presets.ts"
@@ -13,21 +13,8 @@ export interface LifecycleRuntime {
 const same = (profile: string): string => profile
 
 export const lifecycleRuntimes: ReadonlyArray<LifecycleRuntime> = [
-  {
-    harness: "agency",
-    runtimeName: "agx",
-    packageDirectory: "trellage-agency-profiles",
-    profileName: (profile) => (profile === "azure" ? "trellage-azure" : profile),
-  },
   { harness: "claude", runtimeName: "cldx", packageDirectory: "trellage-claude-profiles", profileName: same },
   { harness: "copilot", runtimeName: "cpx", packageDirectory: "trellage-copilot-profiles", profileName: same },
-  { harness: "jcode", runtimeName: "jcx", packageDirectory: "trellage-jcode-profiles", profileName: same },
-  {
-    harness: "omp",
-    runtimeName: "omp",
-    packageDirectory: "trellage-omp-profiles",
-    profileName: (profile) => (profile === "default" ? "copilot" : profile),
-  },
 ]
 
 export const lifecycleRuntime = (harness: string): LifecycleRuntime | undefined =>
@@ -49,17 +36,27 @@ export const lifecycleRuntimeCommand = (
   if (process.env.TRELLAGE_TRX_NATIVE_SOURCE || !existsSync(installed)) return source
   if (!lstatSync(installed).isFile() || realpathSync(installed) !== installed)
     throw new Error(`unsafe managed profile runtime: ${installed}`)
-  const markerNames: Record<string, string> = { cpx: "profiles", omp: "omp-profiles" }
+  const markerNames: Record<string, string> = { cpx: "profiles" }
   const markerName = markerNames[runtime.runtimeName] ?? `${runtime.harness}-profiles`
   const marker = path.join(path.dirname(path.dirname(installed)), `.managed-by-trellage-${markerName}`)
-  const versions = runtime.harness === "omp" ? ["v2"] : ["v1"]
-  if (
-    !existsSync(marker) ||
-    !lstatSync(marker).isFile() ||
-    !versions.some((version) => readFileSync(marker, "utf8").trim() === `trellage-${markerName}-${version}`)
-  )
+  if (readMarker(marker)?.trim() !== `trellage-${markerName}-v1`)
     throw new Error(`missing or invalid managed profile runtime ownership: ${installed}`)
   return installed
+}
+
+/** Read the ownership marker through one descriptor so it cannot change between the check and the read. */
+const readMarker = (marker: string): string | undefined => {
+  let descriptor: number
+  try {
+    descriptor = openSync(marker, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
+  } catch {
+    return undefined
+  }
+  try {
+    return fstatSync(descriptor).isFile() ? readFileSync(descriptor, "utf8") : undefined
+  } finally {
+    closeSync(descriptor)
+  }
 }
 
 export const profileOperationArguments = (
@@ -84,8 +81,6 @@ export const profileOperationArguments = (
           throw new Error(`trx upgrade ${harness} --check is not supported; use trx harness-version ${harness}`)
         return ["harness-update", ...translated.filter((argument) => argument === "--dry-run")]
       }
-      if (harness === "agency")
-        throw new Error("Agency runtime upgrades are managed externally; use trx repair agency azure")
     }
   }
   if (operation === "upgrade" && translated.includes("--check")) {

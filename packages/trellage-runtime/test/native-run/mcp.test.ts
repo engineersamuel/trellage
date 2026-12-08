@@ -33,6 +33,7 @@ command = "npx"
 args = ["-y", "@perplexity-ai/mcp-server"]
 env = { PERPLEXITY_API_KEY = "\${PERPLEXITY_API_KEY}" }
 `
+const sseDefinitions = definitions.replace('type = "http"', 'type = "sse"')
 const world = async (tail = definitions) => {
   const root = await tempRoot("mcp")
   const configPath = path.join(root, "config.toml")
@@ -106,7 +107,7 @@ test("missing credential omits only the affected server and exposes no values", 
 })
 
 test("unsupported common MCPs warn on stderr even with quiet/machine output", async () => {
-  const fixture = await world()
+  const fixture = await world(sseDefinitions)
   const { write: _write, ...dependencies } = fixture.dependencies
   const messages: string[] = []
   const stderr = spyOn(process.stderr, "write").mockImplementation(((chunk: string | Uint8Array) => {
@@ -114,9 +115,8 @@ test("unsupported common MCPs warn on stderr even with quiet/machine output", as
     return true
   }) as typeof process.stderr.write)
   try {
-    await runNative({ ...base, harness: "uji", forwardedArgs: ["--output-format", "json"] }, dependencies)
-    expect(messages.join("\n")).toContain("MCP context7 unavailable for uji")
-    expect(messages.join("\n")).toContain("MCP perplexity unavailable for uji")
+    await runNative({ ...base, forwardedArgs: ["--output-format", "json"] }, dependencies)
+    expect(messages.join("\n")).toContain("MCP context7 unavailable for codex")
     expect(messages.join("\n")).not.toContain("fixture-context-secret")
   } finally {
     stderr.mockRestore()
@@ -181,7 +181,7 @@ test("launch resolves header aliases only in the child environment", async () =>
 })
 
 test("unsupported MCP warnings do not block a noninteractive launch", async () => {
-  const fixture = await world()
+  const fixture = await world(sseDefinitions)
   const { write: _write, ...dependencies } = fixture.dependencies
   const messages: string[] = []
   let called = false
@@ -191,7 +191,7 @@ test("unsupported MCP warnings do not block a noninteractive launch", async () =
   }) as typeof process.stderr.write)
   try {
     const status = await runNative(
-      { ...base, harness: "uji", dryRun: false, forwardedArgs: ["--output-format", "json"] },
+      { ...base, dryRun: false, forwardedArgs: ["--output-format", "json"] },
       {
         ...dependencies,
         spawner: async (_launch, _env, _cwd, onSpawn) => {
@@ -203,8 +203,7 @@ test("unsupported MCP warnings do not block a noninteractive launch", async () =
     )
     expect(status).toBe(0)
     expect(called).toBe(true)
-    expect(messages.join("\n")).toContain("MCP context7 unavailable for uji")
-    expect(messages.join("\n")).toContain("MCP perplexity unavailable for uji")
+    expect(messages.join("\n")).toContain("MCP context7 unavailable for codex")
   } finally {
     stderr.mockRestore()
   }
@@ -250,16 +249,6 @@ test("Grok-incompatible names warn and omit instead of breaking the launch", () 
   )
   expect(result.mcp!.servers).toEqual({})
   expect(result.warnings[0]).toContain("server names must begin with a letter")
-})
-
-test("Nodecode warns and omits HTTP headers while retaining ordinary stdio MCP", async () => {
-  const fixture = await world()
-  const prepared = await prepareRun({ ...base, harness: "nodecode" }, fixture.dependencies)
-  expect(Object.keys(prepared.plan.mcp!.servers)).toEqual(["perplexity"])
-  expect(prepared.plan.mcpWarnings).toEqual([
-    "MCP context7 unavailable for nodecode: HTTP headers require gateway-scoped authentication support; use a stdio MCP server instead; launching without it",
-  ])
-  expect(JSON.stringify(prepared)).not.toContain("fixture-context-secret")
 })
 
 const withoutCredentials = ({
@@ -379,7 +368,7 @@ test("clean runs never read the central environment", async () => {
 })
 
 test("a harness that cannot use an MCP server does not request its variables", async () => {
-  const fixture = await world(`[environment]\ninject = ["EXTRA_TOKEN"]\n${definitions}`)
+  const fixture = await world(`[environment]\ninject = ["EXTRA_TOKEN"]\n${sseDefinitions}`)
   const environment = withoutCredentials(fixture.environment)
   const requested = async (harness: string) => {
     const central = centralStub({})
@@ -389,9 +378,8 @@ test("a harness that cannot use an MCP server does not request its variables", a
     )
     return central.requests.map(({ names }) => names)
   }
-  expect(await requested("uji")).toEqual([["EXTRA_TOKEN"]])
-  expect(await requested("nodecode")).toEqual([["EXTRA_TOKEN", "PERPLEXITY_API_KEY"]])
-  expect(await requested("codex")).toEqual([["CONTEXT7_API_KEY", "EXTRA_TOKEN", "PERPLEXITY_API_KEY"]])
+  expect(await requested("codex")).toEqual([["EXTRA_TOKEN", "PERPLEXITY_API_KEY"]])
+  expect(await requested("claude")).toEqual([["CONTEXT7_API_KEY", "EXTRA_TOKEN", "PERPLEXITY_API_KEY"]])
 })
 
 test("a central warning is reported once and does not block the launch", async () => {

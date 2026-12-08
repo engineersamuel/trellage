@@ -90,11 +90,11 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(dict(quality.test_commands(value, "linux"))["full-offline"], ["make", "test-suite"])
 
     def test_timing_sensitive_native_tests_are_serial(self):
-        value = quality.plan(["prototypes/trellage-omp-profiles/bin/omp"])
+        value = quality.plan(["prototypes/trellage-claude-profiles/bin/cldx"])
         commands = dict(quality.test_commands(value, "linux"))
-        self.assertNotIn("native-omp-profile", commands["affected-contracts"])
+        self.assertNotIn("native-claude-profile", commands["affected-contracts"])
         self.assertNotIn("native-profile-router", commands["affected-contracts"])
-        self.assertIn("native-omp-profile", commands)
+        self.assertIn("native-claude-profile", commands)
         self.assertIn("native-profile-router", commands)
 
 
@@ -123,8 +123,8 @@ class RepositoryTests(unittest.TestCase):
     def test_knip_excludes_installed_harness_code_but_checks_maintained_sources(self):
         self.write("package.json", '{"name":"knip-fixture","private":true}')
         self.write("knip.json", (checks.ROOT / "knip.json").read_text())
-        maintained = "prototypes/trellage-jcode-profiles/assets/owned.ts"
-        generated = "prototypes/trellage-jcode-profiles/mise/installs/tool/1.0.0/index.ts"
+        maintained = "prototypes/trellage-claude-profiles/assets/owned.ts"
+        generated = "prototypes/trellage-claude-profiles/mise/installs/tool/1.0.0/index.ts"
         self.write(maintained, 'import "missing-maintained-dependency";\n')
         self.write(generated, 'import "missing-generated-dependency";\n')
         result = subprocess.run(

@@ -158,8 +158,8 @@ class MonitorTests(unittest.TestCase):
 
     def test_detects_standalone_exhaustive_and_shell_contract_runners(self):
         rows = [
-            (200, 1, "bun --no-install scripts/exhaustive-native-launch.ts agency"),
-            (201, 1, "python3 scripts/test-exhaustive.py --scope agency-launch"),
+            (200, 1, "bun --no-install scripts/exhaustive-native-launch.ts grok"),
+            (201, 1, "python3 scripts/test-exhaustive.py --scope grok-launch"),
             (202, 1, "bash /fixture/tests/contract.sh"),
             (203, 1, "make profile-matrix-test"),
             (204, 1, "make test-exhaustive"),

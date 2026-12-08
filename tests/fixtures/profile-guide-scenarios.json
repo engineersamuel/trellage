@@ -26,20 +26,6 @@
       "excludedProfiles": []
     },
     {
-      "id": "bounded-private-local-edit",
-      "intent": "Make a small bounded parser fix while keeping the code on a private local model. I do not need agents or a large workflow.",
-      "expectedProfiles": ["native:omp/local"],
-      "maxRank": 3,
-      "excludedProfiles": ["native:omp/default"]
-    },
-    {
-      "id": "persistent-background-investigation",
-      "intent": "Investigate an intermittent production reliability problem for several days, keep thinking after I disconnect, preserve hypotheses and evidence, and show progress in a dashboard.",
-      "expectedProfiles": ["native:headlong/default"],
-      "maxRank": 3,
-      "excludedProfiles": []
-    },
-    {
       "id": "visual-html-prototype",
       "intent": "Create a self-contained interactive HTML wireframe and architecture diagram that I can review in a browser.",
       "expectedProfiles": ["native:copilot/plannotator"],
@@ -206,45 +192,6 @@
       "id": "awesome-copilot-assets",
       "intent": "Inspect this repository and recommend curated GitHub Copilot agents, instruction files, and skills that we should import from Awesome Copilot.",
       "expectedProfiles": ["native:copilot/awesome"],
-      "maxRank": 3,
-      "excludedProfiles": []
-    },
-    {
-      "id": "agency-read-only-azure-inventory",
-      "intent": "Use Agency-managed Copilot in this Trellage worktree to inspect Azure subscriptions, resource groups, registries, storage accounts, and resource health without changing anything.",
-      "expectedProfiles": ["native:agency/azure"],
-      "expectedWorkflows": {
-        "native:agency/azure": "inspect-azure-inventory"
-      },
-      "maxRank": 3,
-      "excludedProfiles": []
-    },
-    {
-      "id": "omp-copilot-model-catalog",
-      "intent": "Use OMP with native GitHub Copilot authentication, choose from its full model catalog, and fan this refactor out to typed subagents with debugger support.",
-      "expectedProfiles": ["native:omp/default"],
-      "maxRank": 3,
-      "excludedProfiles": ["native:omp/local"]
-    },
-    {
-      "id": "omp-keyless-local-orchestration",
-      "intent": "Run OMP without a GitHub credential on the local Qwen route, while keeping its debugger, browser, and typed subagent orchestration.",
-      "expectedProfiles": ["native:omp/local"],
-      "maxRank": 3,
-      "excludedProfiles": ["native:omp/default"]
-    },
-    {
-      "id": "jcode-semantic-memory",
-      "intent": "Recall decisions from earlier sessions with semantic memory, then use a real Firefox browser and a coordinated agent swarm to continue the work.",
-      "expectedProfiles": ["native:jcode/default"],
-      "maxRank": 3,
-      "excludedProfiles": []
-    },
-    {
-      "id": "fx-shared-host-context",
-      "intent": "Use Fx with my existing GitHub CLI login, SSH keys, Git configuration, shell setup, and current ~/.fx sessions instead of an isolated profile home.",
-      "expectedProfiles": ["native:fx/default"],
-      "expectedWorkflows": { "native:fx/default": "interactive" },
       "maxRank": 3,
       "excludedProfiles": []
     },

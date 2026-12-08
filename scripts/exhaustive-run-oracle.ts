@@ -3,7 +3,14 @@ import { adapters } from "@trellage/runtime/native-run"
 import type { NativeCatalog } from "@trellage/runtime/native-config"
 import type { DomainValue } from "./exhaustive-cli-domains.ts"
 
-export type RunOutcome = "usage" | "unsupported" | "unknown-profile" | "isolation" | "dry-run" | "no-session" | "launched"
+export type RunOutcome =
+  | "usage"
+  | "unsupported"
+  | "unknown-profile"
+  | "isolation"
+  | "dry-run"
+  | "no-session"
+  | "launched"
 
 /** Expected validation order for the declared domains in an empty owned workspace. */
 // Copilot's bare --resume opens a session picker before launch; with no saved session it reports that and exits 0.
@@ -16,8 +23,7 @@ export const expectedRunOutcome = (options: RunOptions | undefined, catalog: Nat
   if (options.effort !== undefined && !adapter.efforts.includes(options.effort)) return "usage"
   if (options.forwardedArgs.some((argument) => adapter.managedFlags.includes(argument.split("=", 1)[0]!)))
     return "usage"
-  if (options.resume && !["claude", "codex", "copilot", "grok", "pi", "uji"].includes(options.harness))
-    return "unsupported"
+  if (options.resume && !["claude", "codex", "copilot", "grok", "pi"].includes(options.harness)) return "unsupported"
   const clean = options.profiles.includes("clean")
   if (clean) {
     if (options.profiles.length > 1 || options.skills?.length) return "usage"
@@ -45,8 +51,6 @@ export const expectedRunOutcome = (options: RunOptions | undefined, catalog: Nat
     )
   )
     return "unsupported"
-  if (options.harness === "uji" && options.model !== undefined && !/^copilot-proxy-rs\/.+$/u.test(options.model))
-    return "usage"
   if (options.dryRun) return "dry-run"
   if (picksCopilotSession(options)) return "no-session"
   if (options.harness !== "pi" && !options.allowUnprovenIsolation) return "isolation"

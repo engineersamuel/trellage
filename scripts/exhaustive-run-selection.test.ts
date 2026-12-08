@@ -8,7 +8,7 @@ import { createRunWorld } from "./exhaustive-run-world.ts"
 import { assertRunSelection } from "./exhaustive-run-selection.ts"
 
 test("selection oracle rejects missing or substituted manifest selections", async () => {
-  const world = await createRunWorld("codex")
+  const world = await createRunWorld()
   try {
     const {
       config: { native: catalog },

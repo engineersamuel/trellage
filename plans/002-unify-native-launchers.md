@@ -8,10 +8,10 @@ implementation is now present; verification results are recorded below.
 
 ## Implementation checkpoint
 
-All nine launcher families now have canonical routes. OMP's native Copilot
-profile is `trx run omp default`; its former Qwen route remains
-`trx run omp local`. Installers register owned private backends and retire only
-owned public aliases, preserving existing runtime and session state.
+All retained launcher families now have canonical routes. Retired launcher
+families are recorded in `docs/retired-harnesses.md`. Installers register owned
+private backends and retire only owned public aliases, preserving existing
+runtime and session state.
 
 `config.toml` supplies skill policy for Native, Sandbox and comparison builds.
 Unpinned sources attempt refresh on every profile load; pins stay stable until
@@ -34,43 +34,18 @@ been performed for this implementation.
 
 ## Inventory first
 
-Nine named launchers remain, covering 20 catalog profile pairs. Grok is already
+The named launchers below remain. Grok is already
 migrated to `trx run grok PROFILE` (confirmed by the user); its legacy source
 deletions are staged in this worktree. Proposed commands
 below are destinations, not claims of current behavior equivalence.
 
 | Launcher | Catalog profiles | Proposed launch destination | Current migration gap |
 | --- | --- | --- | --- |
-| `agx` | `trellage-azure` | `trx run agency azure` | No Agency adapter; expose the preset as `azure`, preserving Agency and Azure MCP restrictions. |
 | `cldx` | `default`, `office`, `office-charts` | `trx run claude PROFILE` | Adapter exists; default/plan model policy and document plugins need parity. |
 | `cpx` | `awesome`, `compound-engineering`, `hve`, `plannotator`, `superpowers`, `tufte-vdqi` | `trx run copilot PROFILE` | Adapter exists; full plugins, agents, hooks and Guide HVE workflows need parity. |
 | `fmx` | `default`, `pstack-workers` | `trx run firstmate PROFILE` | No adapter; pinned overlay, fleet instances and orchestration services required. |
-| `jcx` | `default` | `trx run jcode default` | No adapter; managed runtime, JCode configuration and manual skills required. |
-| `omp` | `copilot`, `local` | `trx run omp default` | Oh My Pi is a Pi distribution; add its `omp` adapter and `default` preset, accounting for both legacy provider configurations. |
-| `prx` | `default` | `trx run prime default` | No adapter; managed Python kernel, daemon and shutdown lifecycle required. |
 | `grx` (already migrated) | Historical: `superpowers` | `trx run grok PROFILE` | Complete per user confirmation; retain regression coverage, not another migration phase. |
 
-Use `agency` and `omp` as canonical IDs in the new registry; existing
-catalog/TUI identifiers differ (`agency`, `agency-copilot`, `omp`, `oh-my-pi`).
-Normalize once at the compatibility boundary. Oh My Pi is a Pi distribution:
-reuse shared Pi behavior where compatible while retaining its own `omp` runtime
-and distribution-specific capabilities. Agency remains distinct from plain
-Copilot. Expose Agency's old `trellage-azure` preset as `azure`; its internal
-Agency profile/config name may remain `trellage-azure` where required.
-OMP's public entry is `omp default`; the old `copilot` and `local` entries are
-migration inputs, not required new public profile names. Record their provider,
-authentication and state disposition explicitly without silently discarding one.
-**Resolved by user:** `trx run omp default` uses native GitHub Copilot by
-default. Bind it to the legacy `copilot` provider configuration and owned state
-(`~/.omp/profiles/trellage-copilot-native`), preserving its authentication order
-and discovered model catalog. Missing Copilot authentication must produce an
-actionable error, never automatic fallback to local Qwen or the composed Pi proxy.
-This intentionally changes the default from legacy bare `omp`, which used local
-Qwen; document the change in migration help. Preserve the old local home
-(`~/.omp/profiles/trellage-qwen-local`) separately, without importing its credentials
-or sessions into `default`. The explicit local-provider access route remains an
-implementation design item in the parity manifest; choosing a Copilot default
-does not authorize deleting local state or silently retiring local access.
 Preserve `tufte-vdqi`; the example config's `tufte`
 is not a complete catalog migration.
 
@@ -113,7 +88,7 @@ This planning turn does not edit those implementation files.
   overwrite an existing config or its environment settings. Existing common
   content becomes explicit TOML profiles/defaults, not an invisible extra bundle.
   `--no-always` skips configured always-on profiles. Skill-level manual invocation
-  metadata and JCode's private skill placement still apply when those skills are
+  metadata still applies when those skills are
   selected; an always-on profile does not make every contained skill automatic.
 
 ### Version and refresh contract
@@ -172,12 +147,12 @@ migration and existing catalog contracts; gaps below are removal blockers, not
 claims that the current incremental work promised completion.
 
 - `native-run/adapters.ts:663` registers only Pi, Copilot, Claude, Codex and Grok.
-  Five launcher families therefore have no composed implementation.
+  Other launcher families therefore have no composed implementation.
 - `native-run/compose.ts:129` rejects plugins for the selected harness. The sample
   config explicitly contains skills only; names matching old profiles do not
   preserve agents, hooks, MCP servers or full plugin contents.
 - `native-config.ts:75` has no launch-preset/provider/orchestration contract.
-  OMP provider choices and Firstmate worker policy are not merely skill bundles.
+  Firstmate worker policy is not merely a skill bundle.
 - `guide-launch.ts:394`, `:593`, `:607`, `:662` and `admin-model.ts:32` key behavior
   off launcher aliases. `trellage-guide-core/src/index.ts:168` also binds goal
   controllers to aliases. Router list/admin/guide still discover legacy binaries.
@@ -185,7 +160,7 @@ claims that the current incremental work promised completion.
   they do not import old profile homes. An existing user's resume continuity
   must be tested separately. No installed old-wrapper cleanup was found in the
   router installer or rebuild script; deleting tracked files cannot remove it.
-- Firstmate and Prime have non-launch lifecycle APIs. `trx run` alone is not a
+- Firstmate has non-launch lifecycle APIs. `trx run` alone is not a
   replacement for them. Firstmate must retain explicit setup, instance-bound
   approvals, ownership, receipts and idle-fleet coordination.
 
@@ -197,8 +172,7 @@ profiles as built-ins; normal use must not require copying an example TOML file.
 Merge user additions without overwriting their existing environment configuration.
 
 Separate a harness-specific launch preset from additive skills/instructions.
-Conflicting provider settings must fail before launch; OMP exposes `default`
-rather than requiring the legacy `local`/`copilot` profile split. Additive profile
+Conflicting provider settings must fail before launch. Additive profile
 order must not change semantics. Keep existing names
 scoped by harness, so unrelated `default` presets do not collide.
 
@@ -218,12 +192,10 @@ trx repair HARNESS [PROFILE]
 trx upgrade HARNESS [PROFILE] [--check]
 trx harness-version HARNESS [--json]
 trx skills update
-trx skill jcode i-have-adhd PROMPT
 trx instances firstmate ACTION ...
 trx prepare firstmate PROFILE ...
 trx submit firstmate PROFILE ...
 trx receipt firstmate PROFILE ...
-trx shutdown prime PROFILE
 ```
 
 These are proposed APIs, not implemented commands. Preserve existing `trx upgrade`
@@ -252,9 +224,8 @@ the registry provides harness capabilities, not a second hardcoded skill catalog
 `--no-always` skips the configured baseline as specified above.
 
 Persistent identity is distinct from a content generation. Existing profile
-homes and Firstmate instance UUIDs remain authoritative initially. OMP provider
-bindings must keep the two old homes distinct even though both use the public
-`default` preset. Never merge their credentials or sessions. Model/effort changes
+homes and Firstmate instance UUIDs remain authoritative initially. Never merge
+credentials or sessions between homes. Model/effort changes
 may continue to share a conversation where the existing contract allows it.
 Record provider/state binding in saved selections and exact resume commands if
 it becomes selectable. Generation leases are garbage-collection liveness
@@ -280,7 +251,7 @@ Do not relocate all state as part of changing public commands.
 
 ### 1. Establish a complete parity manifest and baseline
 
-Create a checked fixture mapping all 20 current profile pairs to destination ID,
+Create a checked fixture mapping all current profile pairs to destination ID,
 arguments, environment, provider/model/plan defaults,
 skills/plugins/extensions/MCPs, state paths, headless capabilities and lifecycle
 operations. Read each `prototypes/trellage-*-profiles/catalog.json`, README and
@@ -291,8 +262,7 @@ fixture helpers: temporary homes, fake binaries, local Git sources, no paid call
 Require every legacy catalog entry and its material capabilities to have exactly
 one migration disposition: retain, equivalent replacement, or explicitly approved
 retirement. Existing behavior is the default, not a requirement to copy internal
-implementation details or revive an intentionally retired feature. Include
-the Agency rename and OMP consolidation. Keep regression coverage for
+implementation details or revive an intentionally retired feature. Keep regression coverage for
 the already-migrated `trx run grok PROFILE` route.
 For Pi, map each of the ten old extensions against the new distribution's
 capabilities before deciding whether it needs an extension. Retain the behavior
@@ -331,21 +301,11 @@ with only one harness provisioned: list, inventory for that harness, Admin catal
 construction and upgrade dry-run must work. Test selector availability separately
 from runtime readiness. This gate must pass before any wrapper is removed.
 
-### 3. Prove one complete slice with Agency, then migrate remaining families
+### 3. Prove one complete slice, then migrate remaining families
 
-First slice: `trx run agency azure`. Extract the existing `agx` behavior into a
-private backend, keeping its state root, internal `trellage-azure` name and Azure
-policy intact. Connect its canonical catalog/selector/Guide/Admin routes, setup
-and maintenance operations, then retire only the owned public `agx` wrapper.
-Use fake Agency/Azure commands for this offline proof; no live Azure login or
-MCP round trip is implied. Its single profile and lack of plugin migration make
-it a smaller first proof than Copilot or Firstmate.
-
-Verify: `make native-agency-profile native-profile-router launcher` and
-`mise run trx-guide-test`, with an installed-upgrade fixture where `agx` is absent
-but unrelated legacy families remain. Confirm equivalent argv, environment,
-Azure tool restrictions and unchanged state location. If this slice requires a
-general plugin engine or a fleet abstraction, narrow the design before proceeding.
+First slice: one single-profile family with no plugin migration, as a smaller first
+proof than Copilot or Firstmate. Retired launcher families are recorded in
+`docs/retired-harnesses.md`.
 
 Then take each remaining family through the same sequence: backend/adapter,
 profile parity, callers, mixed-install test, wrapper retirement. Sections 4–6
@@ -369,28 +329,15 @@ Keep legacy characterization checks until their new equivalents pass.
 
 ### 4. Missing-adapter checklist for the per-family slices
 
-Agency is the first slice above. Afterward, prefer simple single-profile work
-(JCode) before OMP consolidation, Prime lifecycle and Firstmate fleets. Existing
+Prefer simple single-profile work before Firstmate fleets. Existing
 adapter families can proceed independently once their plugin/policy gates are
-resolved. Firstmate stays last; OMP's native-Copilot default is decided.
+resolved. Firstmate stays last.
 
-- JCode: managed binary/home, provider/failover settings, memory/session state,
-  and explicit manual skill invocation outside automatic discovery.
-- OMP: expose the Pi distribution through `trx run omp default`, using native
-  Copilot by default and sharing Pi infrastructure where compatible. Preserve native Copilot auth/catalog
-  and local provider settings, all model roles, community skills and
-  version-specific headless policy. Resolve the upstream
-  executable from the managed receipt, never recursively through old `omp`.
-- Agency: expose `trx run agency azure`; translate to the internal Agency profile
-  as needed. Preserve actual `agency copilot --profile-only`, repository `agency.toml`, exact
-  Azure MCP/tool restrictions and inherited Azure auth; no implicit login.
-- Prime: managed Node/Python runtime identity, kernel setup, daemon/socket
-  ownership, stale-process recovery, clarification and explicit shutdown.
 - Firstmate: pinned revision/overlay, supervisor and worker homes, distinct
   worker policy, instances, planning/creation approvals, inbox/receipts and
   shared-writer admission. Keep explicit setup and existing task namespaces.
 
-Verify: focused composition tests plus `make native-jcode-profile native-omp-profile native-agency-profile native-prime-profile native-firstmate-profile`.
+Verify: focused composition tests plus `make native-firstmate-profile`.
 Extend each contract to call the new public route with the same fixture backend.
 
 ### 5. Consumer/state checklist required within each family slice
@@ -417,7 +364,9 @@ proof. A generation lease alone cannot authorize this operation.
 
 Test old/new installs, session resume after update, saved Guide requests, two
 worktrees/fleets, interrupted migration, custom user files and offline execution.
-Verify: `make launcher profile-guide-contract conversation-source native-profile-router headless-matrix-static-test native-tui-matrix-test azure-fresh-install-contract`
+Verify:
+`make launcher profile-guide-contract conversation-source native-profile-router headless-matrix-static-test`
+`make native-tui-matrix-test azure-fresh-install-contract`
 and `mise run trx-guide-test`, all exit 0.
 
 ### 6. Wrapper-retirement checklist required within each family slice
@@ -427,16 +376,13 @@ Remove owned installed wrappers using positive ownership markers, preserve
 unowned executables and user data, and test repeat installation. Remove legacy
 `trx run ALIAS PROFILE` routing after a bounded compatibility transition; do not
 leave a permanent second launch implementation. Historical data readers may stay.
-Retain upstream harness binaries such as `codex`, `claude` and actual OMP.
+Retain upstream harness binaries such as `codex` and `claude`.
 
-Do not call the existing uninstall scripts for wrapper retirement: OMP's
-uninstaller deletes its managed runtime root, including the receipt-selected
+Do not call the existing uninstall scripts for wrapper retirement: an uninstaller
+can delete its managed runtime root, including the receipt-selected
 upstream executable. Add a narrow ownership-checked wrapper unlink operation.
 Keep private services, runtime receipts and installed harnesses needed by `trx`.
-Verify the retained upstream executable after unlinking the wrapper. Account for
-the intentional `omp` name overlap: compatibility dispatch must translate old
-profiles explicitly and must not route canonical `omp default` through the old
-launcher path.
+Verify the retained upstream executable after unlinking the wrapper.
 
 Bound the transition by artifacts: compatibility routing may exist only while
 an in-repo caller or supported upgrade fixture still uses it. The final deletion
@@ -457,21 +403,17 @@ consumer may depend on an alias on PATH.
 
 ## Completion and delivery gates
 
-- All 20 legacy pairs have tested migration dispositions and accurate capability
-  metadata, including `agency azure` and `omp default`; built-in profiles work
+- All legacy pairs have tested migration dispositions and accurate capability
+  metadata; built-in profiles work
   without a hand-copied config. The completed `grok PROFILE` route still passes
-  its regression tests. The destination profile count need not remain 20.
+  its regression tests. The destination profile count need not match the legacy count.
 - A fixture PATH containing no named wrappers supports all new launch and
   management routes. No install/rebuild/hook recreates those wrappers.
 - Every intermediate mixed installation works with each migrated wrapper absent:
   catalog/list, Admin, inventory and upgrade dry-run do not require it or another
   uninstalled harness. Retained upstream runtimes still execute after cleanup.
-- OMP tests cover both populated old homes, provider selection and resume without
-  credential/session merging. Migration tests cover concurrent admission,
-  interrupted commit/retry, active-fleet refusal and recovery without lost writes.
-- `trx run omp default` selects native Copilot even when the local proxy is
-  available. Missing Copilot credentials do not switch providers. Existing
-  Copilot sessions remain resumable and the old local home is untouched.
+- Migration tests cover concurrent admission, interrupted commit/retry,
+  active-fleet refusal and recovery without lost writes.
 - Existing sessions, fleet identities, receipts, authentication and user-owned
   content survive upgrade; unowned same-name binaries remain untouched.
 - Guide/Admin/automation produce canonical commands; old saved data still reads.
@@ -520,32 +462,29 @@ those boundaries, each with exact files and its own acceptance commands.
 | Claim | Type | Primary evidence / counterevidence | Status |
 | --- | --- | --- | --- |
 | A passing launch adapter makes a wrapper removable | Assumption | Router `bin/trx:1102` discovers every wrapper; `:251` aborts when one is missing | Contradicted; mixed-install discovery is now an earlier gate |
-| Existing uninstall scripts can retire commands | Assumption | OMP `uninstall.sh:54` removes the runtime root; `bin/omp:514` resolves the upstream executable below it | Contradicted; use wrapper-only cleanup |
+| Existing uninstall scripts can retire commands | Assumption | An uninstaller removes the runtime root that holds the upstream executable | Contradicted; use wrapper-only cleanup |
 | Composition leases make state migration safe | Assumption | `native-run/lease.ts:25` writes independent per-PID liveness records; no exclusive admission | Unsupported; preserve backend locks and add migration exclusion |
-| `omp default` fully specifies the new behavior | Assumption | OMP README has distinct local and native-Copilot routes; `compose.ts:47` identifies state by harness/profiles | Default resolved by user: native Copilot; bind its existing home and verify separate local access/state |
 | All ten Pi extensions must be reinstalled | Inference | Legacy catalog lists them, but the composed distribution differs | Not established; compare capabilities before retaining packages |
-| Agency is the cheapest complete first slice | Judgment | One catalog preset, existing backend, no plugin composition requirement; real Azure behavior still needs separate live proof | Reasonable, unproven until the offline slice passes |
 
 Two independent read-only reviewers considered both the strongest case for the
 plan (preserved lifecycle/state ownership) and against it (too many simultaneous
-API/config/state changes). Both recommended discovery-first rollout, explicit
-OMP identity, narrow wrapper cleanup and real migration locking. One proposed
-Agency as the first complete slice; the other emphasized reducing new CLI verbs
+API/config/state changes). Both recommended discovery-first rollout, narrow wrapper cleanup and real
+migration locking. One proposed a single-profile family as the first complete
+slice; the other emphasized reducing new CLI verbs
 and avoiding unnecessary feature duplication. The revised plan adopts both.
 This agreement is design advice, not substitute runtime evidence.
 
 The user subsequently resolved the skill-policy decision: TOML is the source of
 truth, unpinned sources attempt refresh on every profile load, and explicit
 maintenance can upgrade pins. The contract above supersedes the earlier policy
-recommendation. OMP's default is resolved as native Copilot; explicit local access
-still needs a concrete migration mapping. Grok remains completed
+recommendation. Grok remains completed
 per user direction and is not reopened by these questions.
 
-Cheapest falsifier: remove only `agx` from a fixture installation after wiring
-the canonical route. If `trx list --json`, Admin catalog construction, upgrade
-dry-run, Agency launch or an unrelated harness fails, the first slice is not
+Cheapest falsifier: remove only the first slice's wrapper from a fixture installation
+after wiring the canonical route. If `trx list --json`, Admin catalog construction,
+upgrade dry-run, the slice's launch or an unrelated harness fails, the first slice is not
 complete and no further wrapper should be deleted. Additional critical tests:
-two populated OMP homes, resume after provider selection, interruption on both
+resume after provider selection, interruption on both
 sides of migration commit, retained runtime execution and active-fleet refusal.
 
 This pressure test used local source evidence and independent agent deliberation;

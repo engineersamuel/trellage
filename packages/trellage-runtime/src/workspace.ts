@@ -102,7 +102,6 @@ function excludedSourceName(name: string, parent: string): boolean {
 }
 
 function generatedNativeState(name: string, parent: string): boolean {
-  if (parent === "prototypes/common" && name === "omp-community-skills") return true
   const profileRoot = /^prototypes\/trellage-[^/]+-profiles$/
   return profileRoot.test(parent) && nativeProfileState.has(name)
 }

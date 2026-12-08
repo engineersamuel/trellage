@@ -90,7 +90,7 @@ unix("ignores generated native profile state while retaining source link safety"
   const { root, destination } = sourceFixture(true)
   write(root, "README.md", "Source fixture")
   write(root, "LICENSE", "MIT")
-  const generated = path.join(root, "prototypes/trellage-jcode-profiles")
+  const generated = path.join(root, "prototypes/trellage-copilot-profiles")
   write(generated, "cache/metadata.json", "cache")
   write(generated, "mise-config/config.toml", "config")
   write(generated, "rust-prefix/bin/tool", "tool")
@@ -99,16 +99,14 @@ unix("ignores generated native profile state while retaining source link safety"
   write(generated, ".installed-version.temporary", "temporary")
   write(generated, ".rust-prefix-backup.temporary/marker", "temporary")
   write(generated, ".runtime-identity.temporary", "temporary")
-  mkdirSync(path.join(generated, "mise/installs/github-1jehuang-jcode/0.86.0"), { recursive: true })
-  symlinkSync("./0.86.0", path.join(generated, "mise/installs/github-1jehuang-jcode/0"))
-  write(root, "prototypes/common/omp-community-skills/skill.md", "generated")
+  mkdirSync(path.join(generated, "mise/installs/github-example-tool/0.86.0"), { recursive: true })
+  symlinkSync("./0.86.0", path.join(generated, "mise/installs/github-example-tool/0"))
 
   const fingerprint = sourceFingerprint(root)
   const prepared = run("prepare", root)
   expect(prepared.status, prepared.stderr).toBe(0)
   expect(() => requireReady(root)).not.toThrow()
   write(generated, "cache/metadata.json", "changed cache")
-  write(root, "prototypes/common/omp-community-skills/skill.md", "changed generated")
   expect(sourceFingerprint(root)).toBe(fingerprint)
   expect(() => requireReady(root)).not.toThrow()
   const launched = spawnSync(
@@ -123,9 +121,8 @@ unix("ignores generated native profile state while retaining source link safety"
   const extracted = fixture()
   expect(spawnSync("tar", ["-xzf", "-"], { cwd: extracted, input: readFileSync(destination) }).status).toBe(0)
   const packaged = path.join(extracted, "package")
-  expect(existsSync(path.join(packaged, "prototypes/trellage-jcode-profiles/mise"))).toBe(false)
-  expect(existsSync(path.join(packaged, "prototypes/trellage-jcode-profiles/cache"))).toBe(false)
-  expect(existsSync(path.join(packaged, "prototypes/common/omp-community-skills"))).toBe(false)
+  expect(existsSync(path.join(packaged, "prototypes/trellage-copilot-profiles/mise"))).toBe(false)
+  expect(existsSync(path.join(packaged, "prototypes/trellage-copilot-profiles/cache"))).toBe(false)
 
   write(root, "prototypes/example/mise/installs/version.txt", "source")
   const included = sourceFingerprint(root)
@@ -206,8 +203,8 @@ unix("source copies preserve sibling files and executable modes without sharing 
 
 test("native profile state is excluded from source fingerprints and staging", async () => {
   const { root } = sourceFixture()
-  const profile = "prototypes/trellage-jcode-profiles"
-  write(root, `${profile}/bin/jcx`, "#!/bin/sh\n")
+  const profile = "prototypes/trellage-copilot-profiles"
+  write(root, `${profile}/bin/cpx`, "#!/bin/sh\n")
   const fingerprint = sourceFingerprint(root)
   const prepared = run("prepare", root)
   expect(prepared.status, prepared.stderr).toBe(0)
@@ -225,7 +222,7 @@ test("native profile state is excluded from source fingerprints and staging", as
   copySources(root, staged)
   expect(readdirSync(path.join(staged, profile))).toEqual(["bin"])
   expect(sourceFingerprint(staged)).toBe(fingerprint)
-  write(root, `${profile}/bin/jcx`, "#!/bin/sh\nexit 1\n")
+  write(root, `${profile}/bin/cpx`, "#!/bin/sh\nexit 1\n")
   expect(sourceFingerprint(root)).not.toBe(fingerprint)
   symlinkSync(fixture(), path.join(root, profile, "bin", "mise"))
   expect(() => sourceFingerprint(root)).toThrow("source workspace contains a symlink")
@@ -895,31 +892,30 @@ describe("Bun invocation", () => {
 })
 
 describe("Owned source installation", () => {
-  test.each([
-    ["trellage-agency-profiles", "agx"],
-    ["trellage-copilot-profiles", "cpx"],
-    ["trellage-omp-profiles", "omp"],
-  ])("does not publish %s when source dependency preparation fails", (prototype, command) => {
-    const root = fixture()
-    const home = path.join(root, "home")
-    mkdirSync(home)
-    const installer = path.join(root, "prototypes", prototype, "install.sh")
-    mkdirSync(path.dirname(installer), { recursive: true })
-    cpSync(path.join(sourceWorkspaceRoot(), "prototypes", prototype, "install.sh"), installer)
-    write(root, "scripts/copilot-model-settings.py", "fixture")
-    write(root, "scripts/trellage-session-bridge.py", "fixture")
-    write(root, "scripts/trellage-statusline.sh", "fixture")
-    write(root, `prototypes/${prototype}/assets/extensions/ask-user.ts`, "fixture")
-    const preparation = path.join(root, "scripts/install-floating-skills-runtime.sh")
-    writeFileSync(preparation, '#!/usr/bin/env bash\nprintf "fixture dependency failure\\n" >&2\nexit 37\n')
-    chmodSync(preparation, 0o755)
-    const child = spawnSync("bash", [installer], { encoding: "utf8", env: { ...process.env, HOME: home } })
-    expect(child.status, child.stderr).toBe(37)
-    expect(child.stderr).toContain("fixture dependency failure")
-    expect(child.stdout).not.toContain("Installed")
-    expect(existsSync(path.join(home, ".local/share/trellage", command))).toBe(false)
-    expect(existsSync(path.join(home, ".local/bin", command))).toBe(false)
-  })
+  test.each([["trellage-copilot-profiles", "cpx"]])(
+    "does not publish %s when source dependency preparation fails",
+    (prototype, command) => {
+      const root = fixture()
+      const home = path.join(root, "home")
+      mkdirSync(home)
+      const installer = path.join(root, "prototypes", prototype, "install.sh")
+      mkdirSync(path.dirname(installer), { recursive: true })
+      cpSync(path.join(sourceWorkspaceRoot(), "prototypes", prototype, "install.sh"), installer)
+      write(root, "scripts/copilot-model-settings.py", "fixture")
+      write(root, "scripts/trellage-session-bridge.py", "fixture")
+      write(root, "scripts/trellage-statusline.sh", "fixture")
+      write(root, `prototypes/${prototype}/assets/extensions/ask-user.ts`, "fixture")
+      const preparation = path.join(root, "scripts/install-floating-skills-runtime.sh")
+      writeFileSync(preparation, '#!/usr/bin/env bash\nprintf "fixture dependency failure\\n" >&2\nexit 37\n')
+      chmodSync(preparation, 0o755)
+      const child = spawnSync("bash", [installer], { encoding: "utf8", env: { ...process.env, HOME: home } })
+      expect(child.status, child.stderr).toBe(37)
+      expect(child.stderr).toContain("fixture dependency failure")
+      expect(child.stdout).not.toContain("Installed")
+      expect(existsSync(path.join(home, ".local/share/trellage", command))).toBe(false)
+      expect(existsSync(path.join(home, ".local/bin", command))).toBe(false)
+    },
+  )
 
   test("restores the locked workspace manifest only inside an explicit source installation", () => {
     const { root, destination, home } = sourceFixture()

@@ -5,9 +5,7 @@
     "bin/**/*.ts",
     "scripts/**/*.ts",
     "prototypes/trellage-claude-common/native-skills.ts",
-    "prototypes/trellage-claude-common/manual-skills.ts",
     "prototypes/trellage-claude-common/tests/*.ts",
-    "prototypes/trellage-codex-common/codex-agents.ts",
-    "prototypes/trellage-jcode-profiles/config-manager.ts"
+    "prototypes/trellage-codex-common/codex-agents.ts"
   ]
 }

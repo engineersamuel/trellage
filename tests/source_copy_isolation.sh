@@ -14,7 +14,7 @@ from pathlib import Path
 import sys
 
 fixture = Path(sys.argv[1]).resolve()
-files = [(fixture / name / "node_modules/smol-toml/package.json").resolve() for name in ("first", "second")]
+files = [(fixture / name / "packages/trellage-runtime/node_modules/smol-toml/package.json").resolve() for name in ("first", "second")]
 for name, file in zip(("first", "second"), files):
     assert file.is_relative_to(fixture / name), "dependency escaped its installed workspace"
 first, second = files

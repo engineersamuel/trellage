@@ -14,16 +14,16 @@ invocation, and improve Trellage documentation or installation automation for ev
 SUCCESS CRITERIA (be strict):
 
 - Fresh VM installation and actionable setup: One `all` command creates a source-IP-restricted Azure VM, installs every
-  prerequisite, clones the requested Git ref, installs the five launch-required private backends plus `trx`, and reaches
+  prerequisite, clones the requested Git ref, installs the two launch-required private backends plus `trx`, and reaches
   the live harness probes without manual repair. Fix each missing prerequisite or bad clean-host assumption in an
   installation script or the appropriate onboarding guide.
 - Authenticated copilot-proxy-rs service: The workflow clones and builds
   `https://github.com/engineersamuel/copilot-proxy-rs` on the VM, binds its host port only to loopback, disables
   failed-request body logging, proves `/health` and one live model request, and supplies authentication without copying
   a host `github_token` file or exposing a token in command arguments or logs.
-- Complete Native verification through trx: The workflow invokes Agency, Codex, Claude, Copilot, JCode, OMP, Pi, and
-  Grok through the real `trx run` routing surface, proves each selected harness/profile identity, and machine-verifies
-  an exact final assistant response of `OK`.
+- Complete Native verification through trx: The workflow invokes Codex, Claude, Copilot, Pi, and Grok through the real
+  `trx run` routing surface, proves each selected harness/profile identity, and machine-verifies an exact final
+  assistant response of `OK`.
 - Native-only acceptance: Fresh-install acceptance uses Native routes only; comparison-harness containers are outside
   this workflow.
 - Secure credentials and Azure ownership: GitHub, Copilot, and harness credentials use supported ephemeral environment
@@ -56,8 +56,7 @@ LEARNINGS (at most 8 bullets; replace stale ones; no narrative):
   `mise x ... -- which pi`.
 - Copilot CLI can emit an empty trailing assistant event; exact-output checks must select the last non-empty assistant
   message.
-- JCode has stable `--json --quiet --tool-profile none` output; Codex non-interactive prompts use `exec`, not `-p`.
-- OMP 18.0.10 is live-certified for the one-shot `ask.enabled: false` headless policy.
+- Codex non-interactive prompts use `exec`, not `-p`.
 - Parent Azure failure handling must use an `EXIT` trap that temporary-file cleanup cannot overwrite; successful
   evidence is downloaded before owned-resource deletion.
 

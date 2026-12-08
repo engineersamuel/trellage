@@ -4,36 +4,26 @@ import { readdir, writeFile } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import { createCleanRunWorld } from "./exhaustive-clean-run-world.ts"
 import { createAdmissionMocks } from "./exhaustive-admission-mocks.ts"
-import { createHostAdmission } from "./exhaustive-host-admission.ts"
-import { createRuntimeAdmission } from "./exhaustive-runtime-admission.ts"
 import { createGithubBridge } from "./exhaustive-github-bridge.ts"
 import { createFirstmateFixture } from "./exhaustive-firstmate.ts"
 
 /** One isolated harness world, retaining real composition and metadata admission. */
-export const createRunWorld = async (harness: string) => {
+export const createRunWorld = async () => {
   const world = await createCleanRunWorld()
   try {
-    const inert = world.dependencies.environment!.TRELLAGE_CODEX_BIN!
-    const admission = await createAdmissionMocks(world.root, inert)
-    const host = await createHostAdmission(world.root)
-    const runtime = await createRuntimeAdmission(world.root, world.home, inert)
+    const admission = await createAdmissionMocks(world.root)
     const github = await createGithubBridge(world.root, world.home, path.join(world.root, "bin"))
     const environment: NodeJS.ProcessEnv = {
-      ...runtime.environment,
-      ...host.environment,
       ...admission.environment,
       ...world.dependencies.environment,
       TRELLAGE_CONFIG: fileURLToPath(new URL("../config.example.toml", import.meta.url)),
       TRELLAGE_DEV_SOURCES: process.env.TRELLAGE_DEV_SOURCES,
     }
-    if (harness === "jcode") delete environment.TRELLAGE_JCODE_BIN
     const firstmate = await createFirstmateFixture(world.root, environment)
     const refreshes: string[] = []
     return {
       ...world,
       admission,
-      host,
-      runtime,
       github,
       firstmate,
       refreshes,
@@ -42,13 +32,7 @@ export const createRunWorld = async (harness: string) => {
         world.lines.length = 0
         refreshes.length = 0
         firstmate.calls.length = 0
-        for (const relative of [
-          "discovery.jsonl",
-          "github-bridge.jsonl",
-          "admission-mocks/calls.jsonl",
-          "host-admission/calls.jsonl",
-          "runtime-admission/calls.jsonl",
-        ])
+        for (const relative of ["discovery.jsonl", "github-bridge.jsonl", "admission-mocks/calls.jsonl"])
           await writeFile(path.join(world.root, relative), "")
       },
       dependencies: {

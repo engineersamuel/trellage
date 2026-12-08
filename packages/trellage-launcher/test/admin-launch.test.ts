@@ -38,7 +38,6 @@ const nativeEntry: AdminProfileEntry = {
   updateCheckStale: false,
 }
 
-
 /** A hypothetical Native harness without doctor support, used to exercise the generic capability gate. */
 const nativeDoctorUnsupportedEntry: AdminProfileEntry = {
   ...nativeEntry,
@@ -58,7 +57,6 @@ describe("toSelectedProfile", () => {
       headlessPrompt: false,
     })
   })
-
 })
 
 describe("buildAdminLaunchCommand", () => {
@@ -77,7 +75,6 @@ describe("buildDiagnosticCommand", () => {
       args: ["doctor", "copilot", "default"],
     })
   })
-
 })
 
 describe("isRepairSupported", () => {
@@ -88,7 +85,6 @@ describe("isRepairSupported", () => {
   it("is false for a native profile whose launcher does not support doctor", () => {
     expect(isRepairSupported(nativeDoctorUnsupportedEntry)).toBe(false)
   })
-
 })
 
 describe("buildRepairCommand", () => {
@@ -102,13 +98,13 @@ describe("buildRepairCommand", () => {
 
 describe("launchAdminProfile", () => {
   it("refuses to launch without explicit confirmation", async () => {
-    const run = vi.fn()
+    const run = vi.fn<NonNullable<Parameters<typeof launchAdminProfile>[2]>>()
     await expect(launchAdminProfile(nativeEntry, false, run)).rejects.toBeInstanceOf(LaunchNotConfirmedError)
     expect(run).not.toHaveBeenCalled()
   })
 
   it("delegates to the injected runner with the built command once confirmed", async () => {
-    const run = vi.fn().mockResolvedValue(undefined)
+    const run = vi.fn<NonNullable<Parameters<typeof launchAdminProfile>[2]>>().mockResolvedValue(undefined)
     await launchAdminProfile(nativeEntry, true, run)
     expect(run).toHaveBeenCalledWith({ executable: "/usr/local/bin/trx", args: ["run", "copilot", "default"] })
   })
@@ -160,9 +156,9 @@ class ScriptedRunner implements CommandRunner {
 
 describe("repairThenRecheckDoctor", () => {
   it.each([false, true])("refreshes version observations after recovery finishes (setup=%s)", async (needsSetup) => {
-    const runner = new ScriptedRunner(needsSetup
-      ? [{ ok: true }, { ok: false }, { ok: true }, { ok: true }]
-      : [{ ok: true }, { ok: true }])
+    const runner = new ScriptedRunner(
+      needsSetup ? [{ ok: true }, { ok: false }, { ok: true }, { ok: true }] : [{ ok: true }, { ok: true }],
+    )
     const manager = new AdminRunManager({ runner })
     let observed: string | undefined
     await repairThenRecheckDoctor(nativeEntry, manager, async () => {
@@ -174,7 +170,10 @@ describe("repairThenRecheckDoctor", () => {
   })
 
   it("runs repair then rechecks doctor, recording both under distinct refs, and reports success/success", async () => {
-    const runner = new ScriptedRunner([{ ok: true, stdout: "repaired" }, { ok: true, stdout: "healthy" }])
+    const runner = new ScriptedRunner([
+      { ok: true, stdout: "repaired" },
+      { ok: true, stdout: "healthy" },
+    ])
     const manager = new AdminRunManager({ runner })
     const outcome = await repairThenRecheckDoctor(nativeEntry, manager)
     expect(outcome).toEqual({ repairState: "success", doctorState: "success" })
@@ -187,7 +186,10 @@ describe("repairThenRecheckDoctor", () => {
   })
 
   it("still rechecks doctor and reports a failure state when the repair command itself fails", async () => {
-    const runner = new ScriptedRunner([{ ok: false, stderr: "repair failed" }, { ok: true, stdout: "still broken but doctor ran" }])
+    const runner = new ScriptedRunner([
+      { ok: false, stderr: "repair failed" },
+      { ok: true, stdout: "still broken but doctor ran" },
+    ])
     const manager = new AdminRunManager({ runner })
     const outcome = await repairThenRecheckDoctor(nativeEntry, manager)
     expect(outcome).toEqual({ repairState: "failure", doctorState: "success" })
@@ -205,8 +207,8 @@ describe("repairThenRecheckDoctor", () => {
   it("escalates to setup and rechecks doctor again when repair alone does not resolve the failure", async () => {
     const runner = new ScriptedRunner([
       { ok: true, stdout: "repaired" },
-      { ok: false, stderr: "OMP installed version receipt is missing; run omp setup default" },
-      { ok: true, stdout: "omp setup default: ready" },
+      { ok: false, stderr: "Copilot installed version receipt is missing; run cpx setup default" },
+      { ok: true, stdout: "cpx setup default: ready" },
       { ok: true, stdout: "healthy" },
     ])
     const manager = new AdminRunManager({ runner })

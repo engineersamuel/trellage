@@ -45,7 +45,7 @@ describe("harness version cache schema", () => {
         JSON.stringify({
           schemaVersion: 1,
           entries: {
-            "native:omp/local": {
+            "native:pi/local": {
               checkedAt: 1000,
               result: { kind: "known-latest", installed: "18.1.1", latest: "18.1.2" },
             },
@@ -118,13 +118,13 @@ describe("harness version cache schema", () => {
     await saveHarnessVersionCache(filePath, {
       schemaVersion: 2,
       entries: {
-        "native:omp": { checkedAt: 1000, result: knownResult("18.1.1", "18.1.2") },
+        "native:pi": { checkedAt: 1000, result: knownResult("18.1.1", "18.1.2") },
       },
     })
 
     const parsed = JSON.parse(await readFile(filePath, "utf8")) as AdminHarnessVersionCacheRecord
     expect(parsed.schemaVersion).toBe(2)
-    expect(parsed.entries["native:omp"]?.result).toEqual(knownResult("18.1.1", "18.1.2"))
+    expect(parsed.entries["native:pi"]?.result).toEqual(knownResult("18.1.1", "18.1.2"))
   })
 })
 

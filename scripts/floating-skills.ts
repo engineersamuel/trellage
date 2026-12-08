@@ -11,13 +11,28 @@ import { bunArguments, bunExecutable } from "@trellage/runtime"
 import { readTrellageConfig } from "@trellage/runtime/native-config"
 import { digestDirectory, createSourceResolver, type ResolvedSource } from "@trellage/runtime/native-run/source"
 import { resolveNativeRunPaths } from "@trellage/runtime/native-run/paths"
-import { readEffectiveSkillCatalog, assertStringArray, SkillAdapter, FloatingSkillsError, parseCatalog, readCatalog, type SkillSource, type SkillCatalog } from "@trellage/runtime/skill-config"
-export { SkillAdapter, FloatingSkillsError, parseCatalog, readCatalog, type SkillSource, type SkillCatalog } from "@trellage/runtime/skill-config"
+import {
+  readEffectiveSkillCatalog,
+  assertStringArray,
+  SkillAdapter,
+  FloatingSkillsError,
+  type SkillSource,
+  type SkillCatalog,
+} from "@trellage/runtime/skill-config"
+export {
+  SkillAdapter,
+  FloatingSkillsError,
+  parseCatalog,
+  readCatalog,
+  type SkillSource,
+  type SkillCatalog,
+} from "@trellage/runtime/skill-config"
 
 function fail(message: string, cause?: unknown): never {
   throw new FloatingSkillsError(message, cause === undefined ? undefined : { cause })
 }
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
 
 interface SkillOptions {
   readonly catalog: SkillCatalog
@@ -93,8 +108,11 @@ export const signalSkillChild = (pid: number | undefined, signal: NodeJS.Signals
     // have already exited; preserve permission failures for any live member.
     if (process.platform === "darwin" && error instanceof Error && "code" in error && error.code === "EPERM") {
       const rows = execFileSync("ps", ["-axo", "pgid=,stat="], {
-        encoding: "utf8", env: { ...process.env, LC_ALL: "C" },
-      }).trim().split("\n")
+        encoding: "utf8",
+        env: { ...process.env, LC_ALL: "C" },
+      })
+        .trim()
+        .split("\n")
       const liveMember = rows.some((row) => {
         const [group, state] = row.trim().split(/\s+/)
         return Number(group) === pid && !state?.startsWith("Z")
@@ -164,7 +182,10 @@ export const resolvePlan = (catalog: SkillCatalog, bundleIds: readonly string[])
 
 const runOwned = async (command: string, args: readonly string[], options: RunOptions) => {
   const child = spawn(command, args, {
-    cwd: options.cwd, env: options.env, signal: options.signal, detached: true,
+    cwd: options.cwd,
+    env: options.env,
+    signal: options.signal,
+    detached: true,
     stdio: ["ignore", "pipe", "pipe"],
   })
   trackSkillChild(child)
@@ -176,7 +197,8 @@ const runOwned = async (command: string, args: readonly string[], options: RunOp
       for (const stream of ["stdout", "stderr"] as const) {
         child[stream].on("data", (data: Buffer) => {
           bytes[stream] += data.length
-          if (bytes[stream] > 50 * 1024 * 1024) reject(new FloatingSkillsError("skill command output exceeds its limit"))
+          if (bytes[stream] > 50 * 1024 * 1024)
+            reject(new FloatingSkillsError("skill command output exceeds its limit"))
           else output[stream].push(data)
         })
       }
@@ -275,7 +297,6 @@ const generateGenericSkills = async (
   })
   return path.join(destination, ".agents", "skills")
 }
-
 
 const validateSkillDirectory = async (skillRoot: string, name: string, allowExecutables: boolean) => {
   if (!safeName.test(name)) fail(`unsafe generated skill name: ${name}`)
@@ -408,12 +429,18 @@ const materializeSource = async ({
   return { bytes, alwaysOn }
 }
 
-export const stageLatest = (options: StageOptions) =>
-  withSkillOperation(() => stageLatestOwned(options))
+export const stageLatest = (options: StageOptions) => withSkillOperation(() => stageLatestOwned(options))
 
-const stageLatestOwned = async ({ catalog, bundleIds, destination, skillsCli, readOnly = false, signal }: StageOptions) => {
+const stageLatestOwned = async ({
+  catalog,
+  bundleIds,
+  destination,
+  skillsCli,
+  readOnly = false,
+  signal,
+}: StageOptions) => {
   const cancellation = skillOperation.getStore()?.controller.signal
-  signal = signal && cancellation ? AbortSignal.any([signal, cancellation]) : signal ?? cancellation
+  signal = signal && cancellation ? AbortSignal.any([signal, cancellation]) : (signal ?? cancellation)
   signal?.throwIfAborted()
   const plan = resolvePlan(catalog, bundleIds)
   const parent = path.dirname(path.resolve(destination))
@@ -426,38 +453,55 @@ const stageLatestOwned = async ({ catalog, bundleIds, destination, skillsCli, re
   const alwaysOn: AlwaysOnSkill[] = []
   let totalBytes = 0
   const sharedPaths = plan.some((source) => path.isAbsolute(source.repository))
-    ? { cache: path.join(temporary, ".source-cache"), data: path.join(temporary, ".source-data"), state: path.join(temporary, ".source-state") }
+    ? {
+        cache: path.join(temporary, ".source-cache"),
+        data: path.join(temporary, ".source-data"),
+        state: path.join(temporary, ".source-state"),
+      }
     : resolveNativeRunPaths()
   const paths = readOnly ? { ...sharedPaths, cache: path.join(temporary, "cache") } : sharedPaths
   const gitOptions = readOnly ? ["-c", "credential.helper=", "-c", "core.askPass="] : []
-  const repositoryUrl = (repository: string) => path.isAbsolute(repository) ? repository : `https://github.com/${repository}.git`
-  const resolver = createSourceResolver({ paths, readOnly, transport: {
-    resolveRef: async (repository, ref) => {
-      const refs = ref === "HEAD" ? ["HEAD"] : [`refs/tags/${ref}`, `refs/tags/${ref}^{}`]
-      const output = await run("git", [...gitOptions, "ls-remote", repositoryUrl(repository), ...refs], { signal })
-      const rows = output.stdout.trim().split("\n")
-      const commit = (rows.find((row) => row.endsWith("^{}")) ?? rows[0] ?? "").split(/\s+/)[0]!
-      if (!/^[a-f0-9]{40}$/.test(commit)) fail(`ref ${ref} not found`)
-      return commit
+  const repositoryUrl = (repository: string) =>
+    path.isAbsolute(repository) ? repository : `https://github.com/${repository}.git`
+  const resolver = createSourceResolver({
+    paths,
+    readOnly,
+    transport: {
+      resolveRef: async (repository, ref) => {
+        const refs = ref === "HEAD" ? ["HEAD"] : [`refs/tags/${ref}`, `refs/tags/${ref}^{}`]
+        const output = await run("git", [...gitOptions, "ls-remote", repositoryUrl(repository), ...refs], { signal })
+        const rows = output.stdout.trim().split("\n")
+        const commit = (rows.find((row) => row.endsWith("^{}")) ?? rows[0] ?? "").split(/\s+/)[0]!
+        if (!/^[a-f0-9]{40}$/.test(commit)) fail(`ref ${ref} not found`)
+        return commit
+      },
+      fetchCommit: async (repository, commit, checkout) => {
+        await run("git", [...gitOptions, "init", "--quiet", checkout], { signal })
+        await run(
+          "git",
+          [...gitOptions, "-C", checkout, "fetch", "--quiet", "--depth", "1", repositoryUrl(repository), commit],
+          { signal },
+        )
+        await run("git", [...gitOptions, "-C", checkout, "checkout", "--quiet", "--detach", "FETCH_HEAD"], {
+          signal,
+        })
+        await rm(path.join(checkout, ".git"), { recursive: true, force: true })
+      },
     },
-    fetchCommit: async (repository, commit, destination) => {
-      await run("git", [...gitOptions, "init", "--quiet", destination], { signal })
-      await run("git", [...gitOptions, "-C", destination, "fetch", "--quiet", "--depth", "1", repositoryUrl(repository), commit], { signal })
-      await run("git", [...gitOptions, "-C", destination, "checkout", "--quiet", "--detach", "FETCH_HEAD"], { signal })
-      await rm(path.join(destination, ".git"), { recursive: true, force: true })
-    },
-  } })
+  })
   const resolvedSources = new Map<string, ResolvedSource>()
   try {
-    await Promise.all(plan.map(async (source) => {
-      const resolved = await resolver.resolve(source.id, {
-        repository: source.repository.replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, ""),
-        ...(source.tag === undefined ? {} : { tag: source.tag }),
-        ...(source.commit === undefined ? {} : { commit: source.commit }),
-      })
-      if (resolved.warning) fail(resolved.warning)
-      resolvedSources.set(source.id, resolved)
-    }))
+    await Promise.all(
+      plan.map(async (source) => {
+        const resolved = await resolver.resolve(source.id, {
+          repository: source.repository.replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, ""),
+          ...(source.tag === undefined ? {} : { tag: source.tag }),
+          ...(source.commit === undefined ? {} : { commit: source.commit }),
+        })
+        if (resolved.warning) fail(resolved.warning)
+        resolvedSources.set(source.id, resolved)
+      }),
+    )
     for (const source of plan) {
       signal?.throwIfAborted()
       const materialized = await materializeSource({
@@ -484,7 +528,17 @@ const stageLatestOwned = async ({ catalog, bundleIds, destination, skillsCli, re
         .join(""),
     )
     signal?.throwIfAborted()
-    await writeFile(path.join(snapshot, "sources.json"), JSON.stringify([...resolvedSources.values()].map(({ sourceId, repository, selector, commit }) => ({ sourceId, repository, selector, commit }))))
+    await writeFile(
+      path.join(snapshot, "sources.json"),
+      JSON.stringify(
+        [...resolvedSources.values()].map(({ sourceId, repository, selector, commit }) => ({
+          sourceId,
+          repository,
+          selector,
+          commit,
+        })),
+      ),
+    )
     await writeFile(path.join(snapshot, "policy.json"), JSON.stringify(plan))
     await writeFile(path.join(snapshot, ".trellage-receipt"), await digestDirectory(snapshot))
     await publishDirectory(snapshot, path.resolve(destination))
@@ -514,26 +568,30 @@ export const isComposedSkillSnapshot = async (snapshot: string): Promise<boolean
   })
   if (!status) return false
   const root = await lstat(snapshot)
-  if (!root.isDirectory() || root.isSymbolicLink() || root.uid !== process.getuid?.() ||
-      !status.isFile() || status.isSymbolicLink() || status.nlink !== 1 ||
-      status.uid !== process.getuid?.() || (status.mode & 0o022) !== 0 ||
-      (root.mode & 0o022) !== 0 || await readFile(marker, "utf8") !== "1\n") {
+  if (
+    !root.isDirectory() ||
+    root.isSymbolicLink() ||
+    root.uid !== process.getuid?.() ||
+    !status.isFile() ||
+    status.isSymbolicLink() ||
+    status.nlink !== 1 ||
+    status.uid !== process.getuid?.() ||
+    (status.mode & 0o022) !== 0 ||
+    (root.mode & 0o022) !== 0 ||
+    (await readFile(marker, "utf8")) !== "1\n"
+  ) {
     fail(`invalid composed skill snapshot: ${snapshot}`)
   }
   return true
 }
 
-export const resolveComposedSkillSnapshot = async (fallback: string, target?: string): Promise<string> => {
+export const resolveComposedSkillSnapshot = async (fallback: string): Promise<string> => {
   const selected = process.env.TRELLAGE_NATIVE_COMPOSITION_SNAPSHOT
   if (selected === undefined) return fallback
   if (!path.isAbsolute(selected) || !(await isComposedSkillSnapshot(selected))) {
     fail(`invalid composed skill snapshot: ${selected}`)
   }
-  const auxiliary = path.basename(fallback) === "omp-community-skills" ||
-    (target !== undefined && path.basename(target) === "community-skills")
-  const snapshot = auxiliary ? path.join(selected, ".empty") : selected
-  if (!(await isComposedSkillSnapshot(snapshot))) fail(`invalid composed skill snapshot: ${snapshot}`)
-  return snapshot
+  return selected
 }
 
 const validateSnapshot = async (snapshotPath: string) => {
@@ -543,7 +601,8 @@ const validateSnapshot = async (snapshotPath: string) => {
     fail(`invalid skill snapshot: ${snapshotPath}`)
   }
   const sourceNames = await readManagedNames(path.join(snapshotPath, "managed-skills.txt"), "snapshot manifest")
-  if (sourceNames.length === 0 && !(await isComposedSkillSnapshot(snapshotPath))) fail(`skill snapshot is empty: ${snapshotPath}`)
+  if (sourceNames.length === 0 && !(await isComposedSkillSnapshot(snapshotPath)))
+    fail(`skill snapshot is empty: ${snapshotPath}`)
   const sortedNames = [...sourceNames].sort((left, right) => left.localeCompare(right, "en"))
   if (JSON.stringify(sourceNames) !== JSON.stringify(sortedNames)) {
     fail(`skill snapshot manifest is not sorted: ${snapshotPath}`)
@@ -573,7 +632,6 @@ const readLegacyManagedNames = async (file: string) => {
   }
   return names
 }
-
 
 const readTargetManagedNames = async (targetPath: string) => {
   const currentManaged = await readManagedNames(
@@ -853,7 +911,11 @@ const syncSnapshotOwned = async (snapshot: string, target: string, excluded: rea
   const snapshotPath = path.resolve(snapshot)
   const targetPath = path.resolve(target)
   const sourceSkills = path.join(snapshotPath, "skills")
-  const sourceNames = selectTargetSkills(await validateSnapshot(snapshotPath), excluded, await isComposedSkillSnapshot(snapshotPath))
+  const sourceNames = selectTargetSkills(
+    await validateSnapshot(snapshotPath),
+    excluded,
+    await isComposedSkillSnapshot(snapshotPath),
+  )
   await mkdir(targetPath, { recursive: true, mode: 0o700 })
   const targetStatus = await lstat(targetPath)
   if (!targetStatus.isDirectory() || targetStatus.isSymbolicLink()) fail(`invalid skill target: ${targetPath}`)
@@ -891,7 +953,11 @@ const compareManagedTree = async (source: string, target: string, skillName: str
 export const verifyTarget = async (snapshot: string, target: string, excluded: readonly string[] = []) => {
   const snapshotPath = path.resolve(snapshot)
   const targetPath = path.resolve(target)
-  const expected = selectTargetSkills(await validateSnapshot(snapshotPath), excluded, await isComposedSkillSnapshot(snapshotPath))
+  const expected = selectTargetSkills(
+    await validateSnapshot(snapshotPath),
+    excluded,
+    await isComposedSkillSnapshot(snapshotPath),
+  )
   await verifyExcludedSkills(targetPath, excluded)
   const managed = await readManagedNames(path.join(targetPath, ".trellage-managed-skills"), "managed skill manifest")
   if (JSON.stringify(managed) !== JSON.stringify(expected)) {
@@ -923,27 +989,29 @@ const snapshotsMatch = async (left: string, right: string) => {
 }
 
 export const checkNative = ({ catalog, bundleIds, cache, skillsCli }: NativeOptions) =>
-  withSkillOperation(() => withLock(`${cache}.lock`, async () => {
-    const cachePath = path.resolve(cache)
-    const cacheStatus = await lstat(cachePath).catch(() => undefined)
-    if (cacheStatus === undefined) return false
-    if (!cacheStatus.isDirectory() || cacheStatus.isSymbolicLink()) {
-      fail(`invalid skill cache: ${cachePath}`)
-    }
-    const temporary = await mkdtemp(path.join(path.dirname(cachePath), ".trellage-floating-skills-check."))
-    const latest = path.join(temporary, "snapshot")
-    try {
-      await stageLatest({
-        catalog,
-        bundleIds,
-        destination: latest,
-        skillsCli,
-      })
-      return await snapshotsMatch(latest, cachePath)
-    } finally {
-      await rm(temporary, { recursive: true, force: true })
-    }
-  }))
+  withSkillOperation(() =>
+    withLock(`${cache}.lock`, async () => {
+      const cachePath = path.resolve(cache)
+      const cacheStatus = await lstat(cachePath).catch(() => undefined)
+      if (cacheStatus === undefined) return false
+      if (!cacheStatus.isDirectory() || cacheStatus.isSymbolicLink()) {
+        fail(`invalid skill cache: ${cachePath}`)
+      }
+      const temporary = await mkdtemp(path.join(path.dirname(cachePath), ".trellage-floating-skills-check."))
+      const latest = path.join(temporary, "snapshot")
+      try {
+        await stageLatest({
+          catalog,
+          bundleIds,
+          destination: latest,
+          skillsCli,
+        })
+        return await snapshotsMatch(latest, cachePath)
+      } finally {
+        await rm(temporary, { recursive: true, force: true })
+      }
+    }),
+  )
 
 const checkSharedVariant = async (
   catalog: SkillCatalog,
@@ -1014,7 +1082,6 @@ const checkSharedCommand = async (catalog: SkillCatalog) => {
       bundles: ["native-common", "claude-office-charts"],
       cache: path.join(path.dirname(defaultCache()), "cldx-office-charts-skills"),
     },
-    { name: "omp-community", bundles: ["omp-community"], cache: path.join(common, "omp-community-skills") },
     {
       name: "guide-prompt-master",
       bundles: ["guide-prompt-master"],
@@ -1222,25 +1289,32 @@ const ensureCommand = async (
   })
 }
 
-export const ensureNative = async ({ catalog, bundleIds, cache, target, skillsCli }: NativeOptions & { target: string }) => {
+export const ensureNative = async ({
+  catalog,
+  bundleIds,
+  cache,
+  target,
+  skillsCli,
+}: NativeOptions & { target: string }) => {
   try {
     await updateNative({ catalog, bundleIds, cache, skillsCli })
   } catch (error) {
     if (!(await lstat(cache).catch(() => undefined))) throw error
     await validateSnapshot(cache)
     const recorded = await readFile(path.join(cache, ".trellage-receipt"), "utf8").catch(() => "")
-    if (recorded !== await digestDirectory(cache)) fail(`skill snapshot integrity check failed: ${cache}`)
-    if (await readFile(path.join(cache, "policy.json"), "utf8") !== JSON.stringify(resolvePlan(catalog, bundleIds))) fail("cached skill policy differs from requested configuration")
-    process.stderr.write(`skills: refresh failed (${error instanceof Error ? error.message : String(error)}); using validated snapshot ${cache}\n`)
+    if (recorded !== (await digestDirectory(cache))) fail(`skill snapshot integrity check failed: ${cache}`)
+    if ((await readFile(path.join(cache, "policy.json"), "utf8")) !== JSON.stringify(resolvePlan(catalog, bundleIds)))
+      fail("cached skill policy differs from requested configuration")
+    process.stderr.write(
+      `skills: refresh failed (${error instanceof Error ? error.message : String(error)}); using validated snapshot ${cache}\n`,
+    )
   }
   await syncSnapshot(cache, target)
 }
 
 export const updateNative = ({ catalog, bundleIds, cache, skillsCli }: NativeOptions) =>
   withSkillOperation(() =>
-    withLock(`${cache}.lock`, () =>
-      stageLatest({ catalog, bundleIds, destination: cache, skillsCli }),
-    ),
+    withLock(`${cache}.lock`, () => stageLatest({ catalog, bundleIds, destination: cache, skillsCli })),
   )
 
 const updateCommand = (catalog: SkillCatalog, bundles: readonly string[], cache: string, options: CommandOptions) =>
@@ -1302,7 +1376,10 @@ const dispatch = (
   fail("usage: floating-skills.ts <stage|ensure|check|update|status|sync|verify|verify-repairable>")
 }
 
-export const readNativeSkillCatalog = async (starterPath: string, environment: NodeJS.ProcessEnv = process.env): Promise<SkillCatalog> => {
+export const readNativeSkillCatalog = async (
+  starterPath: string,
+  environment: NodeJS.ProcessEnv = process.env,
+): Promise<SkillCatalog> => {
   const effective = await readTrellageConfig({ environment })
   return readEffectiveSkillCatalog({
     configPath: effective.path,
@@ -1313,9 +1390,11 @@ export const readNativeSkillCatalog = async (starterPath: string, environment: N
 
 const main = async () => {
   const { command, options } = parseArguments(process.argv.slice(2))
-  if (process.env.TRELLAGE_NATIVE_COMPOSITION_SNAPSHOT !== undefined &&
-      ["ensure", "sync", "verify", "status"].includes(command ?? "")) {
-    const snapshot = await resolveComposedSkillSnapshot(options.cache ?? options.output ?? defaultCache(), options.target)
+  if (
+    process.env.TRELLAGE_NATIVE_COMPOSITION_SNAPSHOT !== undefined &&
+    ["ensure", "sync", "verify", "status"].includes(command ?? "")
+  ) {
+    const snapshot = await resolveComposedSkillSnapshot(options.cache ?? options.output ?? defaultCache())
     if (command === "status") return statusCommand([], snapshot)
     if (options.target === undefined) fail(`${command} requires --target`)
     if (command === "verify") return verifyTarget(snapshot, options.target, options.excluded)

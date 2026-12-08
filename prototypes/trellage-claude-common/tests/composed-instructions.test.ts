@@ -40,35 +40,3 @@ unix("composed Copilot instructions preserve user files and reject an unowned de
     await rm(root, { recursive: true, force: true })
   }
 })
-// Windows: JCode is Unix-only; native skills check POSIX ownership.
-unix("JCode composition replaces only its managed instruction block", async () => {
-  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), "trellage-jcode-instructions-")))
-  const priorHarness = process.env.TRELLAGE_NATIVE_COMPOSITION_HARNESS
-  const priorSnapshot = process.env.TRELLAGE_NATIVE_COMPOSITION_SNAPSHOT
-  try {
-    const cache = path.join(root, "snapshot")
-    const home = path.join(root, "home")
-    await mkdir(cache)
-    await mkdir(home)
-    const destination = path.join(home, "prompt-overlay.md")
-    await writeFile(destination, "User prefix.\n")
-    await writeFile(path.join(cache, "always-on.md"), "First selection.")
-    process.env.TRELLAGE_NATIVE_COMPOSITION_HARNESS = "jcode"
-    process.env.TRELLAGE_NATIVE_COMPOSITION_SNAPSHOT = cache
-    await publishCompositionInstructions(cache, path.join(home, "skills"))
-    await writeFile(destination, (await readFile(destination, "utf8")) + "User suffix.\n")
-    await writeFile(path.join(cache, "always-on.md"), "Second selection.")
-    await publishCompositionInstructions(cache, path.join(home, "skills"))
-    const updated = await readFile(destination, "utf8")
-    expect(updated).toStartWith("User prefix.\n")
-    expect(updated).toEndWith("User suffix.\n")
-    expect(updated).toContain("Second selection.")
-    expect(updated).not.toContain("First selection.")
-  } finally {
-    if (priorHarness === undefined) delete process.env.TRELLAGE_NATIVE_COMPOSITION_HARNESS
-    else process.env.TRELLAGE_NATIVE_COMPOSITION_HARNESS = priorHarness
-    if (priorSnapshot === undefined) delete process.env.TRELLAGE_NATIVE_COMPOSITION_SNAPSHOT
-    else process.env.TRELLAGE_NATIVE_COMPOSITION_SNAPSHOT = priorSnapshot
-    await rm(root, { recursive: true, force: true })
-  }
-})

@@ -1,8 +1,4 @@
-import {
-  choice,
-  noul,
-  type Questions,
-} from "@typesafe-ai/sdk"
+import { choice, noul, type Questions } from "@typesafe-ai/sdk"
 import {
   assertGuideMatchInput,
   GuideMatcherFallbackReason,
@@ -21,11 +17,8 @@ export type { JevSystemOneClient } from "./jev-decisions.ts"
 
 const MODEL = "jev-1.13.0"
 const ATTEMPT_MS = 3_000
-const HEADLONG = "native:headlong/default"
 const POTETO = "native:codex/pstack"
 const POTETO_WORKFLOW = "poteto-mode-entry-point"
-const HEADLONG_POLICY =
-  "Include Headlong for substantial investigation, research, implementation, maintenance, monitoring, or other open-ended work that benefits from progress between interactions. Exclude simple questions, quick lookups, small edits, and clearly one-shot tasks."
 const POTETO_POLICY =
   "Include Poteto Mode for substantial software-engineering investigation, feature work, bug fixes, refactors, comparisons, reviews, or other multi-stage tasks. Exclude simple questions, quick lookups, and small edits."
 
@@ -101,8 +94,6 @@ const buildQuestions = (input: GuideMatchInput): Questions => {
     }
   })
   if (input.goal === undefined) {
-    if (input.entries.some(({ ref }) => ref === HEADLONG))
-      questions.policyHeadlong = noul(`Does Headlong apply to the objective? ${HEADLONG_POLICY}`)
     if (
       input.entries.some(({ ref, guide }) => ref === POTETO && guide.workflows.some(({ id }) => id === POTETO_WORKFLOW))
     )
@@ -135,14 +126,8 @@ const selectEntries = (
 ): Ranked[] => {
   const preferred = new Set(input.preferredProfileRefs ?? [])
   const required = new Set(preferred)
-  if (input.goal === undefined) {
-    for (const [ref, key] of [
-      [HEADLONG, "policyHeadlong"],
-      [POTETO, "policyPoteto"],
-    ] as const) {
-      if (((answers[key] as number | undefined) ?? 0) >= 0.5 && required.size < 5) required.add(ref)
-    }
-  }
+  if (input.goal === undefined && ((answers.policyPoteto as number | undefined) ?? 0) >= 0.5 && required.size < 5)
+    required.add(POTETO)
   const eligible = ranked
   const selected = eligible.filter(({ entry }) => required.has(entry.ref))
   selected.push(...eligible.filter(({ entry }) => !required.has(entry.ref)).slice(0, Math.max(0, 5 - selected.length)))

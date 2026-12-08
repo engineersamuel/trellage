@@ -81,8 +81,8 @@ preview and confirmation instead. Do not pipe `yes` into it.
 The command owns all mutation and ordering:
 
 1. Update each shared Native harness runtime once.
-2. Refresh the shared Native skill caches once, including the YouTube, OMP
-   community, and guide Prompt Master caches.
+2. Refresh the shared Native skill caches once, including the YouTube and guide
+   Prompt Master caches.
 3. Copy and verify current managed skills for each confirmed Native profile.
    A cache-refresh failure prevents stale Native skill copies.
    This happens after Native harness updates so those updaters cannot

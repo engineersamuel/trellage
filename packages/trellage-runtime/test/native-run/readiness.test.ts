@@ -136,20 +136,6 @@ test.each([
   expect(result.reasons.some((reason) => reason.code === "missing-config")).toBe(unavailable)
 })
 
-test("Agency does not claim readiness when its required setup and worktree config are absent", async () => {
-  const f = await fixture()
-  await writeFile(path.join(f.bin, "agency"), "#!/bin/sh\nexit 99\n", { mode: 0o755 })
-  const c = catalog()
-  const profile = resolveNamedRunProfile(c, c, "agency", "custom")
-  const ready = await inspectHarnessReadiness("agency", f.context)
-  expect(ready.status).toBe("ready")
-  expect(
-    (await inspectProfileReadiness(profile, ready, f.context)).reasons.some(
-      (reason) => reason.code === "missing-config",
-    ),
-  ).toBe(true)
-})
-
 test("required environment is checked by presence, never exposed", async () => {
   const f = await fixture()
   const c = catalog()

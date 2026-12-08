@@ -230,7 +230,7 @@ describe("global Admin update keyboard ownership", () => {
       harness: "codex",
       commandPath: "/fixture/trx",
     }))
-    const profiles = [...nativeProfiles, { ...other("codex-current", "jcode"), version: "0.153.4" }]
+    const profiles = [...nativeProfiles, { ...other("codex-current", "copilot"), version: "0.153.4" }]
     const tui = await mountAdmin(profiles, undefined, undefined, async () => versionReport("0.153.4", "0.153.4"))
     await tui.press("A")
     await vi.waitFor(() => expect(tui.screen()).toContain("Everything is up to date"))
@@ -327,7 +327,7 @@ describe("global Admin update keyboard ownership", () => {
   })
 
   it("shows unknown checks separately without selecting or calling them current", async () => {
-    const entries = [other("available", "jcode"), other("current", "fx"), other("unknown", "omp")]
+    const entries = [other("available", "copilot"), other("current", "grok"), other("unknown", "claude")]
     vi.mocked(checkAdminSkillsUpdates).mockResolvedValueOnce(
       new Map([
         [entries[0]!.ref, { kind: "current" }],
@@ -343,15 +343,15 @@ describe("global Admin update keyboard ownership", () => {
     await vi.waitFor(() => expect(tui.screen()).toContain("[y] update selected items"))
     expect(tui.screen()).toContain("Incomplete checks")
     expect(tui.screen()).toContain("Skill source offline")
-    expect(tui.screen()).not.toContain("native:fx/current")
-    expect(tui.screen()).not.toContain("Planned native:omp/unknown")
+    expect(tui.screen()).not.toContain("native:grok/current")
+    expect(tui.screen()).not.toContain("Planned native:claude/unknown")
     expect(tui.screen()).not.toContain("Everything is up to date")
     await tui.press("y")
     await vi.waitFor(() => expect(tui.screen()).toContain("Update all finished: 1 updated, 0 failed"))
     expect(tui.updates().map(([, args]) => args)).toEqual([
-      ["upgrade", "jcode", "available"],
+      ["upgrade", "copilot", "available", "--harness-only"],
       ["skills", "update"],
-      ["upgrade", "jcode", "available", "--skills-only"],
+      ["upgrade", "copilot", "available", "--skills-only"],
     ])
   })
 
@@ -376,9 +376,9 @@ describe("global Admin update keyboard ownership", () => {
   it("keeps A and U as search text, previews hidden profiles, cancels without mutation, and updates the full confirmed scope", async () => {
     const unsupported: AdminProfileEntry = {
       ...native(),
-      ref: "native:agency/default",
-      launcher: "agency",
-      harness: "agency",
+      ref: "native:grok/default",
+      launcher: "grok",
+      harness: "grok",
       harnessVersionSupported: false,
       commandPath: "/fixture/trx",
     }
@@ -437,7 +437,7 @@ describe("global Admin update keyboard ownership", () => {
   })
 
   it("shows active progress, blocks duplicate or profile actions, and cancels pending work", async () => {
-    const tui = await mountAdmin([native(), other("queued", "jcode")], async (options, args) => {
+    const tui = await mountAdmin([native(), other("queued", "copilot")], async (options, args) => {
       if (args[0] !== "skills") return commandResult(args)
       return new Promise((_resolve, reject) => {
         options?.signal?.addEventListener("abort", () => reject(new Error("Update cancelled")), { once: true })
@@ -463,7 +463,7 @@ describe("global Admin update keyboard ownership", () => {
   })
 
   it("shows Native skill cache failures without stopping independent harness updates", async () => {
-    const tui = await mountAdmin([native(), other("other", "jcode")], async (_options, args) => {
+    const tui = await mountAdmin([native(), other("other", "copilot")], async (_options, args) => {
       if (args[0] === "skills") throw new Error("Skill source unavailable")
       return commandResult(args)
     })

@@ -72,16 +72,6 @@ does not bypass feed policy, suppress trust failures, or silently change version
 Update shared pins and the lockfile together to versions available on both
 hosts, then test them. Separate dependency sets are not selected automatically.
 
-The OMP contract runs under a 600-second supervisor. Child stdout and stderr go
-to a private log file, so a paused caller cannot block skill setup by leaving
-its output pipe unread. Log replay waits at most two seconds; failed or
-undelivered logs remain in the caller's temporary directory as
-`trellage-omp-contract-*.log`. Successful, fully delivered logs are deleted.
-The supervisor cleans up owned process groups and fixture directories on exit.
-Fixture synchronization waits fail after 30 seconds with the missing release
-path. `make native-omp-profile` includes regressions for unread output, timeout,
-detached-child cleanup, signal cancellation, and missing release files.
-
 Router reinstall preflight distinguishes replacement from execution.
 An owned runtime with unchanged published sources and dependency manifests can
 be replaced even when its file-metadata or dependency inventory has drifted.
@@ -256,8 +246,8 @@ and reject changes to the lockfile or workspace manifests after preparation.
 
 Source fingerprints and staging exclude generated Native profile state
 (`cache`, `mise`, `mise-config`, `rust-prefix`, `installed-version`, and
-`runtime-identity.json`) directly inside `prototypes/trellage-*-profiles`,
-plus JCode's generated `version` file. Tool installation links in those
+`runtime-identity.json`) directly inside `prototypes/trellage-*-profiles`.
+Tool installation links in those
 directories are not source inputs. Links in source files remain invalid.
 
 First-party source and test workers run under Bun. Type checks use `noEmit`;
@@ -398,8 +388,7 @@ Codex uses the shared Native source installer and composition adapter. Its
 installation coverage lives in `packages/trellage-runtime/test/runtime.test.ts`;
 launch and instruction behavior live in `test/native-run/run.test.ts` under the
 same package. These tests use local fixtures and do not install or invoke a
-paid Codex session. OMP process tests observe fixture process exit before checking
-for late writes, instead of sleeping after already completed cleanup.
+paid Codex session.
 
 Use `python3 scripts/test-performance.py --reference REFERENCE --candidate CANDIDATE
 --package-cache CACHE --inventory test-performance.json --output NEW_REPORT.json`
@@ -463,8 +452,8 @@ measurement. The contract still requires an unchanged SHA-256 digest and a
 cached-worktree fingerprint time strictly below 900 ms. Run it directly with
 `make profile-compiler-fingerprint` (source workspace fingerprint), without another test suite running.
 
-The timing-sensitive phase also runs serially. Codex, Grok, OMP, Claude,
-native TUI, and Headlong entry contracts run without competing with
+The timing-sensitive phase also runs serially. Codex, Grok, Claude, and
+native TUI entry contracts run without competing with
 source installation and UI test workloads. Fixture startup waits must be
 separate from the behavior being measured: cancellation deadlines start only
 after readiness, and blocked services stay blocked until the test explicitly

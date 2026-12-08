@@ -1,4 +1,4 @@
-.PHONY: native-harness-version test dependency-bootstrap development-resolution-contract publication-contract publication-history-audit publication-contract-self-test agent-profile-hup-contract floating-skills-contract profile-guide-core profile-guide-contract profile-guide-live-evaluation launcher conversation-source source-runtime trellage-identity trellage-session-bridge azure-fresh-install-contract agent-harness native-copilot-profiles native-agency-profile native-claude-profile native-jcode-profile native-omp-profile native-profile-router manifest contract adapter awesome-adapter copilot-image runner session workspace-checks playwright-matrix evidence profile-matrix profile-matrix-test native-tui-matrix native-tui-matrix-live native-tui-matrix-test headless-matrix headless-matrix-live headless-matrix-test headless-matrix-static-test build compare compare-down clean trellage-statusline
+.PHONY: test dependency-bootstrap development-resolution-contract publication-contract publication-history-audit publication-contract-self-test agent-profile-hup-contract floating-skills-contract profile-guide-core profile-guide-contract profile-guide-live-evaluation launcher conversation-source source-runtime trellage-identity trellage-session-bridge azure-fresh-install-contract agent-harness native-copilot-profiles native-claude-profile native-profile-router manifest contract adapter awesome-adapter copilot-image runner session workspace-checks playwright-matrix evidence profile-matrix profile-matrix-test native-tui-matrix native-tui-matrix-live native-tui-matrix-test headless-matrix headless-matrix-live headless-matrix-test headless-matrix-static-test build compare compare-down clean trellage-statusline
 
 .PHONY: profile-compiler-fingerprint
 .PHONY: test-command factory-test test-suite native-skills
@@ -19,18 +19,13 @@ endif
 # running them. Use it only on simple command lines: shell operators after it would still run.
 ifeq ($(OS),Windows_NT)
 UNIX_ONLY = @echo skipped on Windows:
-# Nodecode is not a native Windows harness; this file is also a hash-pinned public secret fixture, so it stays unedited.
-WINDOWS_RUNTIME_TEST_IGNORES := --path-ignore-patterns='**/nodecode-mcp.test.ts'
 # These exhaustive matrices mock harness CLIs as /bin/sh scripts, which native Windows cannot execute.
 WINDOWS_SCRIPT_TEST_IGNORES := $(foreach name,admission-mocks clean-run-world firstmate github-bridge guide-json \
-  host-admission run-dry-command run-launch run-selection runtime-admission, \
+  run-dry-command run-launch run-selection, \
   --path-ignore-patterns='**/exhaustive-$(name).test.ts')
 endif
-PARALLEL_TEST_TARGETS := test-command native-copilot-profiles launcher conversation-source source-runtime dependency-bootstrap development-resolution-contract rebuild-profiles-bun-runtime publication-contract publication-contract-self-test agent-profile-hup-contract floating-skills-contract profile-guide-contract trellage-identity trellage-session-bridge azure-fresh-install-contract agent-harness native-harness-version manifest contract adapter awesome-adapter copilot-image runner session workspace-checks playwright-matrix evidence headless-matrix-static-test trellage-statusline
+PARALLEL_TEST_TARGETS := test-command native-copilot-profiles launcher conversation-source source-runtime dependency-bootstrap development-resolution-contract rebuild-profiles-bun-runtime publication-contract publication-contract-self-test agent-profile-hup-contract floating-skills-contract profile-guide-contract trellage-identity trellage-session-bridge azure-fresh-install-contract agent-harness manifest contract adapter awesome-adapter copilot-image runner session workspace-checks playwright-matrix evidence headless-matrix-static-test trellage-statusline
 TIMING_SENSITIVE_TEST_TARGETS := native-claude-profile native-tui-matrix-test
-# Not in the full run: these profiles' contracts run only when a PR changes that profile
-# (scripts/quality.py NATIVE), or by hand with make.
-PROFILE_ONLY_TEST_TARGETS := native-agency-profile native-jcode-profile native-omp-profile
 FINAL_TEST_TARGETS := native-profile-router
 PARALLEL_TEST_TARGETS += cli-matrix-contract
 PARALLEL_TEST_TARGETS += source-checks
@@ -186,10 +181,8 @@ conversation-source:
 	    echo "conversation-source: tests skipped on Windows (Herdr capture needs Unix sockets)"; \
 	  else bun run test; fi
 
-# OMP-only process tests skip in the essential scope, like the OMP profile contract.
 source-runtime:
-	cd packages/trellage-runtime && bun run check && bun run test $(WINDOWS_RUNTIME_TEST_IGNORES) \
-	  $$([ "$${TRELLAGE_TEST_SCOPE-}" = essential ] && echo --path-ignore-patterns='**/omp-process.test.ts')
+	cd packages/trellage-runtime && bun run check && bun run test
 	bash tests/source_startup_contract.sh
 
 trellage-identity:
@@ -213,26 +206,16 @@ native-copilot-profiles:
 	$(UNIX_ONLY) bash prototypes/trellage-copilot-profiles/tests/version_cache_contract.sh
 	$(UNIX_ONLY) bash prototypes/trellage-copilot-profiles/tests/contract.sh
 
-native-agency-profile:
-	bash prototypes/trellage-agency-profiles/tests/contract.sh
-
-# Skills management for every harness (agx, cldx, cpx, jcx, omp). In the full run it runs here, in parallel, so
+# Skills management for every harness (cldx, cpx). In the full run it runs here, in parallel, so
 # the serial Claude contract can skip it in essential scope.
 native-skills:
 	$(UNIX_ONLY) bun --no-install --no-env-file --config=packages/trellage-runtime/bunfig.toml \
-	  test prototypes/trellage-claude-common/tests/native-skills.test.ts
+	  test prototypes/trellage-claude-common/tests/native-skills.test.ts \
+	  prototypes/trellage-claude-common/tests/source-helpers.test.ts
 
 # The cldx Bash backend; native Windows launches Claude through windows-claude.ts.
 native-claude-profile:
 	$(UNIX_ONLY) bash prototypes/trellage-claude-profiles/tests/contract.sh
-
-native-jcode-profile:
-	bun test prototypes/trellage-claude-common/tests/manual-skills.test.ts prototypes/trellage-claude-common/tests/source-helpers.test.ts
-	bash prototypes/trellage-jcode-profiles/tests/contract.sh
-
-native-omp-profile:
-	python3 prototypes/trellage-omp-profiles/tests/test-fixture.py
-	bash prototypes/trellage-omp-profiles/tests/contract.sh
 
 # The Bash router and its trx install; native Windows installs with scripts/install-windows.ps1.
 native-profile-router:
@@ -313,6 +296,3 @@ compare-down:
 
 clean:
 	docker compose down --volumes --remove-orphans
-
-native-harness-version:
-	bash tests/native-harness-version.sh

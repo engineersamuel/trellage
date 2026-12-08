@@ -43,18 +43,15 @@ export const expectedRunSuffix = (options: RunOptions): string[] => {
     const continuation = options.resume.kind === "continue",
       session = options.resume.kind === "pick" ? options.resume.id : undefined
     if (harness === "codex") resume = continuation ? ["resume", "--last"] : session ? ["resume", session] : ["resume"]
-    else if (harness === "uji") resume = !continuation && session ? ["resume", "--id", session] : ["resume"]
     else if (harness === "copilot")
       resume = continuation ? ["--continue"] : session ? [`--resume=${session}`] : ["--resume"]
     else resume = continuation ? ["--continue"] : session ? ["--resume", session] : ["--resume"]
   }
   const forwarded =
     harness === "copilot" ? options.forwardedArgs.filter((arg) => arg !== "--plan") : [...options.forwardedArgs]
-  return harness === "uji"
-    ? [...(resume.length ? resume : ["new"]), ...forwarded]
-    : harness === "codex" && resume.length && forwarded[0] === "exec"
-      ? ["exec", ...resume, ...forwarded.slice(1)]
-      : [...resume, ...forwarded]
+  return harness === "codex" && resume.length && forwarded[0] === "exec"
+    ? ["exec", ...resume, ...forwarded.slice(1)]
+    : [...resume, ...forwarded]
 }
 
 export const assertRunCommand = (options: RunOptions, lines: readonly string[], id: string): void => {
@@ -71,11 +68,7 @@ export const assertRunCommand = (options: RunOptions, lines: readonly string[], 
     assert.equal(prefix[positions[0]! + 1], expected, `${id}: displayed ${flag} value`)
   }
   const { harness, model, effort } = options
-  if (model !== undefined && !["fx", "headlong", "jcode", "uji"].includes(harness))
-    value(
-      harness === "codex" ? "-m" : "--model",
-      harness === "omp" && !model.includes("/") ? `github-copilot/${model}` : model,
-    )
+  if (model !== undefined) value(harness === "codex" ? "-m" : "--model", model)
   if (effort !== undefined) {
     if (harness === "codex")
       assert.deepEqual(
@@ -83,10 +76,7 @@ export const assertRunCommand = (options: RunOptions, lines: readonly string[], 
         [`model_reasoning_effort="${effort}"`],
         `${id}: displayed effort`,
       )
-    else if (["agency", "claude", "copilot", "fx", "grok", "omp", "pi"].includes(harness))
-      value(
-        harness === "grok" ? "--reasoning-effort" : ["omp", "pi"].includes(harness) ? "--thinking" : "--effort",
-        effort,
-      )
+    else if (["claude", "copilot", "grok", "pi"].includes(harness))
+      value(harness === "grok" ? "--reasoning-effort" : harness === "pi" ? "--thinking" : "--effort", effort)
   }
 }

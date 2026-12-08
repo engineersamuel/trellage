@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest"
-import {
-  nativeSkillsUpdateCommand,
-  nativeSkillsUpdatePlanFor,
-} from "../src/admin-skills-update.ts"
+import { nativeSkillsUpdateCommand, nativeSkillsUpdatePlanFor } from "../src/admin-skills-update.ts"
 import type { AdminProfileEntry } from "../src/admin-model.ts"
 
 const entry = (launcher: string): AdminProfileEntry => ({
@@ -12,7 +9,7 @@ const entry = (launcher: string): AdminProfileEntry => ({
   harness: launcher,
   name: "default",
   profiles: ["default"],
-  lifecycle: launcher === "headlong" ? null : { runtime: launcher, profile: "default" },
+  lifecycle: launcher === "pi" ? null : { runtime: launcher, profile: "default" },
   description: launcher,
   commandPath: "/fixture/trx",
   doctorSupported: false,
@@ -26,13 +23,13 @@ const entry = (launcher: string): AdminProfileEntry => ({
 })
 
 describe("Native skills updates", () => {
-  it("leaves Headlong's managed skills to synchronize on launch", () => {
-    const headlong = entry("headlong")
+  it("skips profiles without a lifecycle runtime", () => {
+    const pi = entry("pi")
     const copilot = entry("copilot")
-    const plan = nativeSkillsUpdatePlanFor([headlong, copilot], "/fixture/trx")
+    const plan = nativeSkillsUpdatePlanFor([pi, copilot], "/fixture/trx")
 
     expect(plan?.targets.map(({ ref }) => ref)).toEqual([copilot.ref])
-    expect(nativeSkillsUpdateCommand(headlong)).toBeUndefined()
+    expect(nativeSkillsUpdateCommand(pi)).toBeUndefined()
     expect(nativeSkillsUpdateCommand(copilot)).toEqual({
       executable: "/fixture/trx",
       args: ["upgrade", "copilot", "default", "--skills-only"],

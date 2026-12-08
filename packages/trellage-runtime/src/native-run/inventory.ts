@@ -137,18 +137,12 @@ const lifecycleAdmissionProfile = (prepared: PreparedRun): string | undefined =>
   if (prepared.clean) return undefined
   const preset = selectedPreset(prepared.plan)
   switch (prepared.adapter.id) {
-    case "agency":
-      return "azure"
     case "copilot":
       return preset ?? "hve"
     case "claude": {
       const profile = preset ?? "default"
       return ["default", "office", "office-charts"].includes(profile) ? profile : undefined
     }
-    case "jcode":
-      return "default"
-    case "omp":
-      return preset ?? "default"
     default:
       return undefined
   }
@@ -219,16 +213,6 @@ const checkLegacyAdmission = async (
       },
       inventory: payload,
     }
-  if (prepared.adapter.id === "agency" && typeof payload?.authenticationMethod !== "string")
-    return {
-      check: {
-        id: "admission",
-        status: "failed",
-        detail: "Agency inventory did not report an authentication method",
-        readiness: "unhealthy",
-      },
-      inventory: payload,
-    }
   return {
     check: {
       id: "admission",
@@ -239,20 +223,7 @@ const checkLegacyAdmission = async (
   }
 }
 
-const knownVersionHarnesses = new Set([
-  "agency",
-  "claude",
-  "codex",
-  "copilot",
-  "empryo",
-  "fx",
-  "grok",
-  "jcode",
-  "omp",
-  "pi",
-  "uji",
-  "nodecode",
-])
+const knownVersionHarnesses = new Set(["claude", "codex", "copilot", "grok", "pi"])
 
 const checkBinary = async (
   prepared: PreparedRun,
@@ -264,28 +235,7 @@ const checkBinary = async (
   readonly checks: ReadonlyArray<DependencyCheck>
 }> => {
   const command = prepared.launch.command
-  let probeCommand = command
-  if (
-    prepared.adapter.id === "jcode" &&
-    !(environment.TRELLAGE_JCODE_BIN && path.isAbsolute(environment.TRELLAGE_JCODE_BIN))
-  ) {
-    const runtime = lifecycleRuntime("jcode")
-    if (runtime) {
-      try {
-        const admission = await execute(
-          lifecycleRuntimeCommand(runtime, environment.HOME),
-          ["_trx-executable"],
-          environment,
-          15_000,
-        )
-        const candidate = admission.stdout.trim()
-        if (admission.status === 0 && path.isAbsolute(candidate)) probeCommand = candidate
-      } catch {
-        // The admission inventory check below reports the lifecycle ownership failure.
-      }
-    }
-  }
-  const resolved = await resolve(probeCommand, environment)
+  const resolved = await resolve(command, environment)
   if (resolved === null)
     return {
       binary: { command, path: null, version: null },

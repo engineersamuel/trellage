@@ -707,15 +707,13 @@ export const buildGuideLaunchCommand = (
  * An empty list means the prompt must stay a bare positional: `pi` has
  * no end-of-options guard, and its parser reads `--` as an
  * unknown flag that then consumes the prompt as its value and discards it. A
- * harness absent from this table takes no argv prompt at all — `jcode` has
- * neither a positional prompt nor an initial-message flag — so it keeps the
+ * harness absent from this table takes no argv prompt at all, so it keeps the
  * paste path.
  */
 const nativeArgvPromptSeparator: Record<string, ReadonlyArray<string>> = {
   copilot: ["-i"],
   codex: [],
   claude: [],
-  omp: [],
   pi: [],
 }
 

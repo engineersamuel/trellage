@@ -160,7 +160,7 @@ request-body logging. No host credential file is copied.
 
 The workflow verifies one exact `OK` response from each Native pair through
 `trx run`: `copilot/hve`, `codex/pstack`, `claude/default`, composed
-`grok/superpowers`, `jcode/default`, `omp/default`, and `pi/default`.
+`grok/superpowers`, and `pi/default`.
 `trx run` resolves the same composition catalog as `trx list`.
 
 On Linux, installing a tool with `mise use -g` is not enough for non-login SSH
@@ -200,32 +200,18 @@ not the upstream plugin, hooks, or extensions. It does not add this skill to
 automatic instructions. Use your harness's explicit skill interface; command
 syntax differs between harnesses.
 
-| Harness             | Command in the harness conversation                     |
-| ------------------- | ------------------------------------------------------- |
-| Codex               | `$i-have-adhd`                                          |
-| Claude Code, Grok   | `/i-have-adhd`                                          |
-| Copilot, Agency     | `/i-have-adhd`, subject to the compatibility note below |
-| Oh My Pi, Pi | `/skill:i-have-adhd`                                    |
+| Harness           | Command in the harness conversation                     |
+| ----------------- | ------------------------------------------------------- |
+| Codex             | `$i-have-adhd`                                          |
+| Claude Code, Grok | `/i-have-adhd`                                          |
+| Copilot           | `/i-have-adhd`, subject to the compatibility note below |
+| Pi                | `/skill:i-have-adhd`                                    |
 
 On Copilot versions affected by
 [github/copilot-cli#4438](https://github.com/github/copilot-cli/issues/4438),
 explicitly ask the agent to read and apply the profile's
 `skills/i-have-adhd/SKILL.md` file instead of using its `skill` tool. Keep the
 manual-only metadata; removing it would permit automatic activation.
-
-JCode does not enforce the upstream manual-only metadata. Its adapter therefore keeps
-this skill outside JCode's automatic discovery paths. Use
-`trx skill jcode i-have-adhd "PROMPT"` for a one-shot request with the skill applied.
-See the [JCode manual skill instructions](prototypes/trellage-jcode-profiles/README.md#manual-output-skill)
-for use in an existing interactive session. After explicit activation, the
-upstream mode lasts for that session until you request `stop adhd mode` or
-`normal mode`.
-
-Headlong also ignores the manual-only metadata. Its copy stays in the private
-managed store, outside both identity skill registries. In the Headlong
-conversation, explicitly ask it to read and apply
-`~/.headlong/.trellage/skills/i-have-adhd/SKILL.md`.
-It is not registered with Headlong's `skills show` command.
 
 The built-in agent profiles use Native routes:
 
@@ -236,7 +222,6 @@ trx run claude council
 trx run claude ecc
 trx run claude frontend-design
 trx run claude social-media
-trx run headlong default
 ```
 
 `trx` is the only Trellage entrypoint. The former Sandbox CLI (`trellage`),
@@ -472,22 +457,11 @@ and the harness still launches. Invalid shared configuration is a configuration
 error, not an unsupported-integration warning. `--dry-run` reports the effective
 common MCP names without starting servers or calling a model.
 
-This milestone supports stdio and HTTP MCPs in **Claude, Copilot, Codex, JCode,
-Grok, Pi, and Nodecode**. Agency, OMP, Uji, Fx, and Headlong currently warn
-and omit common MCPs because an isolated native injection route has not been
-verified. Legacy SSE is supported only by Claude, Copilot, JCode, and Grok.
+This milestone supports stdio and HTTP MCPs in **Claude, Copilot, Codex,
+Grok, and Pi**. Legacy SSE is supported only by Claude, Copilot, and Grok.
 Pi selectively enables its built-in MCP extension; other automatic extensions
 remain disabled. Environment references in remote URLs are not supported;
 prefer authentication headers where the harness supports them.
-
-Nodecode uses ordinary MCP for Perplexity, not a special web-search provider.
-Its persistent MCP configuration is reconciled under the composition guard.
-Nodecode currently supports stdio and header-free HTTP endpoints only. HTTP
-headers are warned about and omitted: Nodecode lacks native environment-backed
-headers, and a terminal-scoped authentication bridge cannot safely serve its
-long-lived shared gateway. Use a stdio server for authenticated services such as
-Perplexity. No resolved API key is written to Nodecode's config, and host Nodecode
-configuration is not modified.
 
 ### Native runtime composition (`trx run`)
 
@@ -639,20 +613,14 @@ The reader does not rewrite the user's file.
 
 ## Native harness routes
 
-The built-in Claude, Headlong, and OMP routes run on the host:
+Trellage Native supports five harnesses: `claude`, `codex`, `copilot`, `pi`, and
+`grok`. Retired harnesses: see [`docs/retired-harnesses.md`](docs/retired-harnesses.md).
+
+The built-in Claude route runs on the host:
 
 ```bash
 trx run claude default
-trx run headlong default
-trx run omp default
 ```
-
-Headlong keeps its persistent identity and memory under `~/.headlong`, and its
-dashboard binds to loopback port 18080. Install the upstream `ada` and
-`headlong-init` commands and start `copilot-proxy-rs` before the first run.
-Headlong continues after its TUI exits; use `ada stop` to stop it and
-`ada start` to resume it. See
-[`profile-guides/native/headlong/default.md`](profile-guides/native/headlong/default.md).
 
 ## Trellage Native (`trx`)
 
@@ -673,23 +641,16 @@ Install the dependencies for the harnesses you use. On a brand-new machine:
    - GitHub Copilot needs `copilot` (`gh extension install
 github/gh-copilot` or the standalone Copilot CLI) already authenticated,
      plus `jq` and `python3`.
-   - Agency needs Microsoft Agency on `PATH` or at
-     `~/.config/agency/CurrentVersion/agency`, Node.js, npm, npx, and either
-     complete Azure environment credentials or an existing `az login`.
    - Claude Code needs the `claude` CLI (`npm install -g
 @anthropic-ai/claude-code`) and `python3`.
    - composed Grok needs the `grok` CLI. `trx run grok` uses
      `copilot-proxy-rs`, generated API-key-only configuration, and Grok's
      native workspace sandbox; it does not require or copy an xAI login.
-   - JCode and Pi need `mise` and `curl`; first use resolves their selected
-     runtime according to each backend's lifecycle.
-   - OMP needs a host-installed `omp` executable, `jq`, and `curl`. Bun,
-     Homebrew, and mise are supported owners for automatic update/check;
-     manually maintained executables also work for setup and launch. Trellage
-     does not install or pin a private OMP copy.
+   - Pi needs `mise` and `curl`; first use resolves its selected
+     runtime according to its backend's lifecycle.
 3. **Browse with `trx list`.** Listing does not require every harness to be
    installed. Launch with `trx run HARNESS [PROFILE...]`.
-4. Claude, JCode, Pi, Grok, and the default Codex provider use
+4. Claude, Pi, Grok, and the default Codex provider use
    the keyless `copilot-proxy-rs` service at `http://127.0.0.1:8080`. Start
    that proxy and make sure it has a valid GitHub Copilot device-flow login
    before using those harnesses. A `401` or `GitHub OAuth device flow is not
@@ -715,19 +676,12 @@ compose restart` in the proxy's project directory) so it picks up the
    Copilot API rejects it with "Copilot token request denied" because it
    lacks the Copilot OAuth app's scope.
 
-OMP default uses native Copilot authentication. Its keyless `local` profile
-(routed to a self-hosted Qwen model, not GitHub Copilot) is a separate setup
-and is not fixed by the device-flow login above.
-
 Install the private harness backends and the `trx` router from the
 repository root:
 
 ```bash
 (cd prototypes/trellage-copilot-profiles && ./install.sh)
-(cd prototypes/trellage-agency-profiles && ./install.sh)
 (cd prototypes/trellage-claude-profiles && ./install.sh)
-(cd prototypes/trellage-jcode-profiles && ./install.sh)
-(cd prototypes/trellage-omp-profiles && ./install.sh)
 (cd prototypes/trellage-router && ./install.sh)
 ```
 
@@ -736,16 +690,13 @@ healthy before launching, for example:
 
 ```bash
 trx setup copilot --all
-trx setup agency azure
-trx setup jcode
-trx setup omp default
 trx doctor copilot awesome
 trx run list
 ```
 
 Pi and Codex are installed and updated outside Trellage. Use
 `trx inventory pi PROFILE --json` or `trx inventory codex PROFILE --json` to
-inspect them. The five private backends repair launch-required state on demand,
+inspect them. The two private backends repair launch-required state on demand,
 so a separate setup step is optional.
 
 For harness versions and skills, use `trx admin`: it shows every launchable
@@ -768,8 +719,8 @@ trx upgrade all --yes      # Run without an interactive confirmation.
 These actions update Trellage-managed shared Native runtimes once, refresh the
 shared skill caches, then copy and verify skills for lifecycle-backed profiles.
 The final Native skill copies cannot be overwritten by a later harness updater.
-Profile version and source pins are preserved. Codex, Pi, Grok, Uji, Fx,
-Headlong, and Agency updates are externally managed and appear as informational
+Profile version and source pins are preserved. Codex, Pi, and Grok updates
+are externally managed and appear as informational
 entries, not failures. Real failures are reported while independent updates continue. This
 does not install Trellage or restart sessions.
 
@@ -791,15 +742,14 @@ trx skills update --upgrade-pins  # Persist newer pinned versions atomically.
 An unsuccessful update preserves the previous cache and configuration.
 Use `trx upgrade all` to update harnesses and deployed skill copies together.
 
-Reinstall the Native backends before refreshing skills after a catalog or shared-helper change. For `i-have-adhd`, the
-updated JCode adapter must be installed before `trx skills update`; publishing only the catalog is not enough. Then
+Reinstall the Native backends before refreshing skills after a catalog or shared-helper change. Then
 synchronize the refreshed skills with `trx upgrade HARNESS PROFILE --skills-only`, or let its next normal launch sync
 the cache. Existing comparison images must be rebuilt with the updated Trellage compiler and runtime.
 
 GitHub Copilot Native runs use `trx run copilot PROFILE`.
 
 Native lifecycle commands use the same identity, for example
-`trx setup agency azure`, `trx doctor omp default`, and
+`trx setup copilot hve`, `trx doctor claude default`, and
 `trx inventory claude default --json`.
 
 Their isolated profile homes are rooted at:
@@ -807,73 +757,8 @@ Their isolated profile homes are rooted at:
 ```text
 ~/.local/share/trellage/profiles/codex/<profile>/home/
 ~/.local/share/trellage/profiles/copilot/<profile>/home/
-~/.local/share/trellage/profiles/agency/<profile>/home/
 ~/.local/share/trellage/profiles/claude/default/home/
-~/.local/share/trellage/profiles/jcode/default/home/
-~/.omp/profiles/trellage-qwen-local/
 ```
-
-The native `omp` backend uses the host-installed `omp` executable and provides two isolated profiles:
-`local` routes every built-in model role to keyless
-`copilot-proxy-rs/qwen3.6-35b-a3b-local` on
-`http://127.0.0.1:8080/v1`, while `default` uses OMP's native GitHub Copilot
-authentication and discovered models. Trellage does not install or pin a
-private OMP copy. A valid manually maintained host executable is enough for
-setup, launch, repair, doctor, and inventory. Bun, Homebrew, and mise are the
-supported owners for automatic update and latest-version checks; use one of
-these commands when that owner is detected:
-
-```text
-bun update -g --latest @oh-my-pi/pi-coding-agent '@oh-my-pi/pi-natives*'
-brew upgrade can1357/tap/omp
-mise upgrade github:can1357/oh-my-pi
-```
-
-The wrapper resolves and checks the host executable on every setup, launch,
-doctor, inventory, and update command. Unknown ownership fails update and
-check but does not block setup, launch, repair, doctor, or inventory; update a
-manually maintained binary with the mechanism that installed it. The default
-profile uses the same host-auth precedence as the container profile
-(`COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN`, then `gh auth token`) and
-on macOS additionally falls back to the existing `copilot-cli` Keychain
-credential. It defaults to `github-copilot/gpt-5.6-sol:medium`:
-
-```bash
-trx setup omp local
-trx setup omp default
-trx doctor omp local
-trx doctor omp default
-trx run omp local -- -p "Reply exactly OMP_LOCAL_OK"
-trx run omp default -p "Reply exactly OMP_COPILOT_OK"
-trx upgrade omp default --check
-trx upgrade omp default
-trx repair omp default
-```
-
-`trx run omp default` uses native Copilot. `trx run omp local` preserves the
-former bare-`omp` local Qwen setup and its separate state. Trellage leaves each
-profile's `config.yml`, Copilot `models.yml`, authentication, sessions, caches,
-history, and unrelated state byte-for-byte unchanged. The local profile's
-`models.yml` is the one provider-file exception because OMP has no equivalent
-overlay mechanism.
-
-The wrapper composes policy through `PI_CONFIG_FILES`: an existing list is
-preserved and the Trellage profile overlay is appended last. Explicit OMP
-`--config` arguments load later and override the overlay. The common policy
-disables startup update checks and marketplace auto-update, sets `yolo` tool
-approval, enables Git protection and secret handling, and uses streaming cache
-warming.
-
-Headless capability publication is conservative. The OMP harness accepts
-`--headless-policy no-user-input` for either profile only at exact OMP 18.8.5;
-the default profile publishes the verified prompt/text contract, while the
-local profile remains conservative and unverified because it has no live smoke
-contract for the local route. Other versions publish conservative metadata and
-fail closed after an unverified upgrade; keeping OMP current does not itself
-establish headless compatibility.
-
-See the [native OMP guide](prototypes/trellage-omp-profiles/README.md) for
-ownership, update, repair, and uninstall behavior.
 
 Pi profiles use the host-installed `pi` executable. Trellage composes their
 configuration at launch but does not install or update Pi.
@@ -981,14 +866,14 @@ replacing the installed native command:
 
 ```bash
 mise run trx
-mise run trx -- run agency azure
+mise run trx -- run copilot hve
 mise run trx -- run list
 mise run trx -- run list --json
 mise run trx -- guide "Write a LinkedIn post about AI agents"
 ```
 
-`mise run trx -- run agency azure` launches `agency/azure` without opening the
-composer. Arguments after `--` pass unchanged to the Agency-managed Copilot CLI.
+`mise run trx -- run copilot hve` launches `copilot/hve` without opening the
+composer. Arguments after `--` pass unchanged to the Copilot CLI.
 
 `trx list` prints a harness table with built-in presets and a profile table with
 harness limits and `always` or `optional` mode. `trx list --json` returns schema
@@ -1002,9 +887,6 @@ current pane. In a Herdr pane, `H` opens a right-hand pane in the current Git
 worktree and runs the composed command there. Browsing does not set up, repair,
 update, call a model, use the network, or mutate profile state.
 Launching prepares the selected profile and attempts to refresh floating skills.
-The native `jcode` backend runs jcode against `copilot-proxy-rs`, defaulting to
-`gpt-5.6-sol` with `medium` reasoning in an isolated `JCODE_HOME`. Install and
-manage it from `prototypes/trellage-jcode-profiles`.
 
 ### Profile and prompt guide
 
@@ -1680,36 +1562,6 @@ disables its interactive output, question, warning, and stop-and-ask rules.
 Guide content and the execution objective are sent to TypeSafe for Jev matching and to the
 configured Copilot model for fallback matching and subsequent LLM phases.
 
-The native `agency` backend runs Microsoft Agency's managed Copilot CLI with the
-repository-local `trellage-azure` Agency profile:
-
-```bash
-trx setup agency azure
-trx doctor agency azure
-trx inventory agency azure --json
-trx run agency azure
-```
-
-It preserves the real `HOME` and current worktree, but sets
-`COPILOT_HOME=~/.local/share/trellage/profiles/agency/trellage-azure/home`.
-Agency receives `--profile-only trellage-azure`; Copilot arguments follow the
-required `--` separator. The committed `agency.toml` enables Microsoft Learn
-and Azure MCP `2.0.5` with eleven exact read-only subscription, resource-group,
-ACR, storage, and resource-health tools. It contains no credentials and does
-not enable deployment or write tools. This first release works only from this
-repository because Agency discovers the named profile from the worktree-root
-configuration.
-
-Live Agency and Azure checks are never part of `make test`. Run the explicit
-interactive proof only after recording the exact installed versions:
-
-```bash
-TRELLAGE_AGENCY_LIVE=1 \
-TRELLAGE_AGENCY_VERSION='<exact Agency version>' \
-TRELLAGE_AGENCY_COPILOT_VERSION='<exact managed Copilot version>' \
-  prototypes/trellage-agency-profiles/tests/live.sh
-```
-
 Native profiles run directly on the host and are state-isolation conveniences,
 not security boundaries.
 
@@ -1776,7 +1628,7 @@ Open the live apps:
 ## Native Agent Profile Matrix
 
 Prerequisites are the installed commands `trx`, `codex`, and `jq`; provisioned Codex/Copilot profiles; and authenticated
-CLI sessions. The Agency, Claude, and JCode backends have their own contracts and router integration but are not yet
+CLI sessions. The Claude backend has its own contracts and router integration but is not yet
 part of the plugin-and-skill profile matrix. Composed Grok is verified by the Native runtime tests rather than this
 legacy profile matrix. Live verification also requires paid model access.
 
@@ -2097,99 +1949,3 @@ Every profile load attempts this check; there is no freshness TTL. Each ref
 check has a two-second limit so a slow remote falls back to validated last-good
 content with a warning. Pinned sources reuse their validated resolved content
 until explicitly upgraded.
-
-### Nodecode skills and persistent state
-
-`trx run nodecode PROFILE...` uses the selected profiles from
-`~/.config/trellage/config.toml`, including their configured always-profile
-selection (`--no-always` omits it). There is no separate Nodecode skill allowlist.
-The normal source-refresh, pinned-selector, and validated-cache rules apply.
-
-- Ordinary selected skills become **data-only native knowledge**. Their Lisp
-  wrappers contain escaped text, not executable upstream forms. Complete skill
-  directories are retained, and the knowledge names their durable asset paths.
-- `alwaysOn` skills also contribute the canonical composed instructions to the
-  home `AGENTS.md`. Trellage preserves rules outside its marked block.
-- Manual-only skills, including `i-have-adhd`, stay outside native knowledge
-  discovery. Invoke a selected manual skill explicitly in Nodecode with
-  `/trx-skill SKILL PROMPT`, for example
-  `/trx-skill i-have-adhd Help me break this task into small steps`.
-  The Trellage-owned command validates the snapshot manifest and submits the
-  skill text, asset location, and prompt as a new turn. It does not install
-  upstream plugins, hooks, or extensions.
-
-This controls managed discovery and activation, **not host-access authorization**:
-Nodecode is not sandboxed by Trellage, and a slash command is not proof of human
-consent. Existing conversation text and learned content are not erased when a
-skill is deselected. After changing selections, use `/index reload` in an
-existing conversation, or start a new one.
-
-Each composition has a persistent Nodecode home. Before launch, Trellage builds
-and validates a content-addressed snapshot, then reconciles only its
-`trellage-knowledge` and `nodecode-trellage-manual` cell links and its instruction
-block. Activation has a rollback journal; ownership conflicts or edits inside
-the managed block fail rather than overwrite user work. Snapshots are retained
-without automatic garbage collection because old conversations can reference
-their assets. User cells, settings, learning, sessions, and native update policy
-are preserved. Dry runs do not activate cells or change home instructions.
-
-Multiple terminals can launch the same composition in the same or different
-worktrees. Trellage does not reserve the composition for a session or reject a
-launch because Nodecode's store is busy. Nodecode owns its gateway election:
-each normal launch creates a fresh session and attaches to the existing gateway,
-or starts one if needed. Trellage serializes only the brief managed-file
-preparation transaction, which ends before the harness is spawned.
-
-An attached session uses the running gateway's configuration and environment;
-launching another terminal does not restart its cells or inject new API keys.
-Gateway-level changes may still require a native reload or restart. This is not
-a Trellage launch restriction.
-
-### Installing and updating Nodecode
-
-Install Nodecode using its [official installer](https://nodecode.ai/install.sh):
-
-```sh
-curl -fsSL https://nodecode.ai/install.sh | sh
-```
-
-`trx run nodecode default` launches that installed binary. Installed Nodecode
-already checks for stable-channel updates in the background (initially after
-about 30 seconds, then via its release feed and periodic polling). Trellage
-leaves that native updater enabled by default and preserves the profile's
-`update.mode` (`auto`, `ask`, or `off`) and release hold. It does not force an
-update before every launch or rerun the installer inside `NODECODE_HOME`, which
-Trellage uses for profile state. Short runs may finish before the first check.
-
-For an immediate, explicit upgrade:
-
-```sh
-trx upgrade nodecode
-trx upgrade nodecode --dry-run  # preview only; no download or execution
-trx upgrade all --yes          # includes Nodecode
-```
-
-The upgrade command calls `nodecode update`, using Nodecode's own staged,
-checksum-verified updater. This updates the shared installation, not just one
-profile; `--all` and profile arguments do not create separate binary installs.
-An explicit native update can lift a release hold. Failures remain nonzero;
-no extra `--yes` flag is passed to Nodecode. `TRELLAGE_NODECODE_BIN` overrides
-the executable used for both launch and explicit upgrade.
-
-See the [Nodecode update policy](https://nodecode.ai/docs/updates) and
-[release pages](https://github.com/nodecode-ai/nodecode/releases). Updates use
-Nodecode's channel feed rather than treating GitHub release tags as build IDs.
-
-### Installing Empryo
-
-Install Empryo using its [official installer](https://empryo.com/install.sh):
-
-```sh
-curl -fsSL empryo.com/install.sh | EMPRYO_THEME=crimson bash
-```
-
-`trx run empryo default` launches `~/.empryo/bin/empryo` (override with
-`TRELLAGE_EMPRYO_BIN`). Each launch registers the `copilot-proxy-rs` provider
-in `~/.empryo/config.json` and sets `defaultModel` to
-`copilot-proxy-rs/gpt-6.1-sol` (or the `--model` you pass) at medium effort.
-Empryo updates itself; `trx upgrade empryo` reports it as externally managed.

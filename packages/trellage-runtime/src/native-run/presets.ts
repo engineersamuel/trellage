@@ -1,5 +1,4 @@
 export const nativeHarnessPresets = {
-  agency: ["azure"],
   claude: [
     "blog",
     "council",
@@ -15,14 +14,7 @@ export const nativeHarnessPresets = {
   ],
   codex: ["pstack", "superpowers", "youtube"],
   copilot: ["awesome", "compound-engineering", "hve", "plannotator", "superpowers", "tufte-vdqi"],
-  fx: ["default"],
-  headlong: ["default"],
-  jcode: ["default"],
-  omp: ["default", "local"],
   pi: ["default"],
-  uji: ["default"],
-  nodecode: ["default"],
-  empryo: ["default"],
 } as const satisfies Readonly<Record<string, ReadonlyArray<string>>>
 
 /** Shipped profiles selected by their own name on every harness they list; a user profile of the same name wins. */

@@ -3,20 +3,7 @@
   "lastUpdated": "2026-09-10",
   "description": "Hand-maintained ledger of whether each Trellage profile has completed an end-to-end Herdr run. This is a curated signal from manual verification, not a live probe. Status values are verified, known-issue, and untested. See docs/rlm-herdr-handoff.md for category definitions.",
   "entries": [
-    {
-      "profile": "azure",
-      "harness": "agency",
-      "status": "untested",
-      "notes": "Static harness, state-isolation, Agency configuration, inventory, and router contracts pass; awaiting an end-to-end Agency and Azure MCP round trip."
-    },
     { "profile": "default", "harness": "claude", "status": "verified" },
-    {
-      "profile": "default",
-      "harness": "fx",
-      "status": "untested",
-      "notes": "Fx preserves host HOME and ~/.fx context by design; static adapter and router contracts pass, but no end-to-end Herdr round trip is recorded."
-    },
-    { "profile": "default", "harness": "omp", "status": "verified" },
     {
       "profile": "default",
       "harness": "pi",
@@ -67,20 +54,6 @@
       "status": "known-issue",
       "issue": "A",
       "notes": "Agent-detection timeout (300s); no pane ever detected."
-    },
-    {
-      "profile": "default",
-      "harness": "jcode",
-      "status": "known-issue",
-      "issue": "A",
-      "notes": "Agent-detection timeout (300s); no pane ever detected."
-    },
-    {
-      "profile": "local",
-      "harness": "omp",
-      "status": "known-issue",
-      "issue": "G",
-      "notes": "No local Qwen inference backend is registered with the running copilot-proxy-rs instance; out-of-repo infrastructure provisioning, not a Trellage code defect. driveLoop also masked the real error as an empty submind-answerer response."
     }
   ]
 }

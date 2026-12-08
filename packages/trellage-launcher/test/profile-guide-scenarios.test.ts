@@ -2,11 +2,7 @@ import { lstat, readdir, readFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
-import {
-  loadProfileGuide,
-  parseProfileGuideIdentity,
-  type ProfileGuideIdentity,
-} from "@trellage/guide-core"
+import { loadProfileGuide, parseProfileGuideIdentity, type ProfileGuideIdentity } from "@trellage/guide-core"
 import { describe, expect, it } from "vitest"
 
 import { literalGuideMatch, prefilterGuideMatchCatalogEntries } from "../src/guide-api.ts"
@@ -176,7 +172,6 @@ const conservativeHeadless = {
   testedHarnessVersion: null,
 }
 
-
 const nativeCatalogFamily = async (
   prototypes: string,
   family: string,
@@ -240,44 +235,7 @@ const nativeCatalogs = async (): Promise<ReadonlyMap<string, NativeCatalogMetada
         ),
       },
     ] as const
-  return new Map([
-    ...entries.flat(),
-    firstmate("claude"),
-    firstmate("pi"),
-    [
-      "headlong/default",
-      {
-        description: "Persistent Headlong agent with durable identity, memory, and background thinking on the host.",
-        headless: validateHeadlessCapabilitiesV1(conservativeHeadless, "headlong/default.headless"),
-      },
-    ],
-    [
-      "fx/default",
-      {
-        description: "Fx with shared host context through copilot-proxy-rs",
-        headless: validateHeadlessCapabilitiesV1(
-          {
-            schemaVersion: 1,
-            prompt: true,
-            outputFormats: ["text", "json"],
-            eventContract: null,
-            trellageEventContract: null,
-            sessionId: "native",
-            resume: true,
-            resumeWithPrompt: true,
-            questionToolControl: "prompt-only",
-            changedFiles: "native",
-            usage: true,
-            cost: true,
-            modelOverride: true,
-            effortOverride: true,
-            testedHarnessVersion: null,
-          },
-          "fx/default.headless",
-        ),
-      },
-    ] as const,
-  ])
+  return new Map([...entries.flat(), firstmate("claude"), firstmate("pi")])
 }
 
 const nativeGuideIdentities = async (): Promise<
@@ -303,17 +261,13 @@ const nativeCatalogEntry = async (
   const loaded = await loadProfileGuide(guideRoot, identity)
   const catalogMetadata = metadata.get(`${identity.harness}/${identity.profile}`) ?? {
     description: loaded.guide.bestFor.join("; "),
-    headless: validateHeadlessCapabilitiesV1(
-      conservativeHeadless,
-      `${identity.harness}/${identity.profile}.headless`,
-    ),
+    headless: validateHeadlessCapabilitiesV1(conservativeHeadless, `${identity.harness}/${identity.profile}.headless`),
   }
   return {
     ref: formatCompositionRef(identity.harness, [identity.profile]),
     harness: identity.harness,
     profiles: [identity.profile],
     kind: "preset",
-    canonicalHarness: identity.harness !== "fx" && identity.harness !== "headlong",
     description: catalogMetadata.description,
     headless: catalogMetadata.headless,
     herdrCompatibility: { status: "test" },
@@ -457,16 +411,16 @@ describe("profile guide recommendation scenarios", () => {
       for (const profileRef of scenario.excludedProfiles) {
         expect(knownProfiles.has(profileRef), `${scenario.id} references unknown profile ${profileRef}`).toBe(true)
         const alternativeRank = refs.indexOf(profileRef) + 1
-        if (alternativeRank > 0) {
-          expect(
-            alternativeRank,
-            `${scenario.id} should rank ${profileRef} below the expected profile`,
-          ).toBeGreaterThan(expectedRank)
-        }
+        expect(
+          alternativeRank > 0 ? alternativeRank : Number.POSITIVE_INFINITY,
+          `${scenario.id} should rank ${profileRef} below the expected profile`,
+        ).toBeGreaterThan(expectedRank)
       }
-      expect(candidates.map(({ harness, profiles, workflowId }) => `${formatCompositionRef(harness, profiles)}/${workflowId}`)).not.toEqual(
-        expect.arrayContaining(["native:copilot/hve/rpi-agent-cycle"]),
-      )
+      expect(
+        candidates.map(
+          ({ harness, profiles, workflowId }) => `${formatCompositionRef(harness, profiles)}/${workflowId}`,
+        ),
+      ).not.toEqual(expect.arrayContaining(["native:copilot/hve/rpi-agent-cycle"]))
       expect(candidates.map(({ workflowId }) => workflowId)).not.toEqual(
         expect.arrayContaining(["run-council-deliberation"]),
       )
@@ -502,7 +456,6 @@ describe("profile guide recommendation scenarios", () => {
     ).map(({ ref }) => ref)
     expect(rustSimdRefs).toHaveLength(12)
     expect(rustSimdRefs).toContain("native:codex/pstack")
-    expect(rustSimdRefs).toContain("native:headlong/default")
   })
 
   it("keeps the full catalog for low-signal anaphoric intents", async () => {

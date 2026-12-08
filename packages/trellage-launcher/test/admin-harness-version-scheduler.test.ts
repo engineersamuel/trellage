@@ -42,13 +42,13 @@ class DeferredRunner implements CommandRunner {
 }
 
 const nativeEntry = (overrides: Partial<AdminProfileEntry> = {}): AdminProfileEntry => ({
-  ref: "native:omp/local",
+  ref: "native:pi/local",
   surface: "native",
-  launcher: "omp",
-  harness: "oh-my-pi",
+  launcher: "pi",
+  harness: "pi",
   name: "local",
-  description: "Oh My Pi native profile.",
-  commandPath: "/opt/trellage/omp/bin/trx",
+  description: "Pi native profile.",
+  commandPath: "/opt/trellage/pi/bin/trx",
   doctorSupported: true,
   inventorySupported: true,
   health: "healthy",
@@ -59,9 +59,10 @@ const nativeEntry = (overrides: Partial<AdminProfileEntry> = {}): AdminProfileEn
   updateCheckStale: false,
   ...overrides,
   profiles: overrides.profiles ?? [overrides.name ?? "local"],
-  lifecycle: Object.hasOwn(overrides, "lifecycle") ? overrides.lifecycle! : { runtime: "omp", profile: overrides.name ?? "local" },
+  lifecycle: Object.hasOwn(overrides, "lifecycle")
+    ? overrides.lifecycle!
+    : { runtime: "pi", profile: overrides.name ?? "local" },
 })
-
 
 const runResult = (installed: string | null, latest: string | null, latestDiagnostic?: string): CommandRunResult => ({
   stdout: JSON.stringify({
@@ -83,8 +84,8 @@ const flush = async (): Promise<void> => {
 
 describe("runBatchedHarnessVersionChecks", () => {
   it("uses a lifecycle-backed row as the single shared-runtime probe", () => {
-    const config = nativeEntry({ ref: "native:omp/awesome", name: "awesome", profiles: ["awesome"], lifecycle: null })
-    const preset = nativeEntry({ ref: "native:omp/default", name: "default", profiles: ["default"] })
+    const config = nativeEntry({ ref: "native:pi/awesome", name: "awesome", profiles: ["awesome"], lifecycle: null })
+    const preset = nativeEntry({ ref: "native:pi/default", name: "default", profiles: ["default"] })
     expect(harnessVersionOperations([config, preset]).map((operation) => operation.entry.ref)).toEqual([preset.ref])
   })
 
@@ -139,8 +140,8 @@ describe("runBatchedHarnessVersionChecks", () => {
     await batch
 
     expect(manager.status(harnessVersionRefFor("native:copilot")).state).toBe("failure")
-    expect(manager.status(harnessVersionRefFor("native:omp")).state).toBe("success")
-    expect(settled.some(({ key, result }) => key === "native:omp" && result.result.latest.kind === "known")).toBe(true)
+    expect(manager.status(harnessVersionRefFor("native:pi")).state).toBe("success")
+    expect(settled.some(({ key, result }) => key === "native:pi" && result.result.latest.kind === "known")).toBe(true)
   })
 
   it("resolves immediately when no operation is supported", async () => {
@@ -148,7 +149,7 @@ describe("runBatchedHarnessVersionChecks", () => {
     const manager = new AdminRunManager({ runner })
     await expect(
       runBatchedHarnessVersionChecks(
-        [nativeEntry({ launcher: "agency", harnessVersionSupported: false })],
+        [nativeEntry({ launcher: "custom", harnessVersionSupported: false })],
         manager,
         emptyCache(),
       ),
@@ -161,14 +162,14 @@ describe("harnessVersionResultForOperation", () => {
   it("is absent until an operation has run and parses its eventual result", async () => {
     const runner = new DeferredRunner()
     const manager = new AdminRunManager({ runner })
-    expect(harnessVersionResultForOperation("native:omp", manager)).toBeUndefined()
+    expect(harnessVersionResultForOperation("native:pi", manager)).toBeUndefined()
 
     const batch = runBatchedHarnessVersionChecks([nativeEntry()], manager, emptyCache())
     await flush()
     runner.resolveNext(runResult("18.1.1", "18.1.2"))
     await batch
 
-    expect(harnessVersionResultForOperation("native:omp", manager)).toEqual({
+    expect(harnessVersionResultForOperation("native:pi", manager)).toEqual({
       installed: { kind: "known", version: "18.1.1" },
       latest: { kind: "known", version: "18.1.2" },
     })

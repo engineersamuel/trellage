@@ -11,9 +11,9 @@ host through `trx run HARNESS [PROFILE...] [-- AGENT_ARGS]`.
   (`trx run grok`) enables its native OS-level sandbox (Seatbelt/Landlock, workspace-write scope, network allowed).
   `trx run codex` uses Full Access by default: no command approval prompts and no Codex OS sandbox, for both interactive
   and non-interactive launches. See `docs/native-sandbox-research.md`.
-- The `trx` router presents canonical Native harnesses: `agency`, `codex`, `claude`, `copilot`, `empryo`, `jcode`,
-  `omp`, `pi`, `grok`, and `uji`. Five private backends provide launch-time admission, setup, or executable
-  resolution outside `PATH`.
+- The `trx` router presents canonical Native harnesses: `claude`, `codex`, `copilot`, `pi`, and `grok`. Two private
+  backends (`cldx`, `cpx`) provide launch-time admission, setup, or executable resolution outside `PATH`. Retired
+  harnesses: see `docs/retired-harnesses.md`.
 - `trx run HARNESS clean` launches `claude`, `codex`, `copilot`, or `pi` with no skills, MCP servers, instructions,
   hooks, or plugins from trx, the repository, or the host, and installs nothing. Other harnesses refuse a clean run.
 - `trx run claude firstmate` and `trx run pi firstmate` run [Firstmate](https://github.com/kunchenguid/firstmate) from
@@ -131,15 +131,6 @@ host through `trx run HARNESS [PROFILE...] [-- AGENT_ARGS]`.
 - `packages/trellage-runtime` contains shared Bun execution and source-runtime support.
 - `prototypes/trellage-router` and the retained `prototypes/trellage-*-profiles`
   directories contain the Native router, adapters, private backends, and catalogs.
-- Uji runs through `trx run uji default` and routes to the local `copilot-proxy-rs` endpoint; its generated config,
-  selected skills, custom tools, and session database are profile-scoped, while Uji credentials remain in its normal
-  data directory. The tracked Lua tools are copied from `packages/trellage-runtime/src/native-run/uji-tools.lua`; their
-  content hash invalidates the generated configuration when they change. Uji defaults to
-  `uji.tool.policy({ default = "allow" })`, so its tools run without per-call approval and are not sandboxed.
-- Empryo runs through `trx run empryo default`. Before each launch trx writes a `copilot-proxy-rs` custom provider,
-  `defaultModel` (default `copilot-proxy-rs/gpt-6.1-sol`), and `performance.effort` into the host
-  `~/.empryo/config.json`, preserving other keys; Empryo state is not profile-scoped. Install with
-  `curl -fsSL empryo.com/install.sh | bash`.
 - `prototypes/software-factory` is the software factory. Its prompts, models, thresholds and catalogs are files, not
   code: `coordinator/defaults/` ships them, and `~/.config/trellage/factory/` overrides them. Read
   `prototypes/software-factory/coordinator/AGENTS.md` before you change factory prompts or settings.
@@ -250,13 +241,6 @@ endpoints. Use Central Feed Services (CFS) packagefeedproxy instead:
 - The three common bundles MUST retain `i-have-adhd` with manual activation
   only. Preserve its upstream manual-invocation metadata; do not enable
   `alwaysOn` or install its upstream plugin, hooks, or extensions.
-- JCode MUST keep `i-have-adhd` outside JCode's automatic skill discovery.
-  Its managed library lives outside `JCODE_HOME`; explicit requests use
-  `trx skill jcode i-have-adhd PROMPT`. Reinstall the updated Native backends before
-  refreshing a shared cache that adds this skill.
-- Headlong MUST keep `i-have-adhd` in its private managed store, not in an
-  identity's `skills` or `kernel` registry. Explicit requests read and apply
-  its private `SKILL.md`; Headlong does not enforce the upstream manual flag.
 - Every native profile load attempts to refresh unpinned sources from their
   default branch. Pinned tags or commits stay fixed during launch. An unsuccessful
   floating refresh may reuse only a validated, matching cache with a warning;

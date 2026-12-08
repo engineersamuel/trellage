@@ -38,7 +38,6 @@ export interface CompositionCatalogEntry {
   readonly harness: string
   readonly profiles: ReadonlyArray<string>
   readonly kind: "preset" | "config" | "shared" | "special"
-  readonly canonicalHarness: boolean
   readonly description: string
   readonly headless: HeadlessCapabilitiesV1
   readonly herdrCompatibility: HerdrCompatibilityInfo
@@ -74,22 +73,8 @@ const interactiveOnlyHeadless: HeadlessCapabilitiesV1 = {
 }
 
 const lifecycleCatalogPackages: Readonly<Record<string, string>> = {
-  agency: "trellage-agency-profiles",
   claude: "trellage-claude-profiles",
   copilot: "trellage-copilot-profiles",
-  jcode: "trellage-jcode-profiles",
-  omp: "trellage-omp-profiles",
-}
-
-const builtInDescriptions: Readonly<Record<string, string>> = {
-  "fx/default": "Fx with shared host context through copilot-proxy-rs",
-  "headlong/default": "Persistent Headlong agent with durable identity, memory, and background thinking on the host.",
-  "uji/default":
-    "Uji with generated configuration, selected skills, and keyless model routing through copilot-proxy-rs.",
-  "nodecode/default":
-    "Nodecode with a profile-scoped home and keyless model routing through copilot-proxy-rs; no added skills.",
-  "empryo/default":
-    "Empryo for repo-wide engineering: code-graph navigation, structural edits, and end-to-end verification; keyless gpt-6.1-sol through copilot-proxy-rs.",
 }
 
 const adapterHeadlessCapabilities: Readonly<Record<string, HeadlessCapabilitiesV1>> = {
@@ -320,8 +305,7 @@ const compositionRows = (catalog: LoadedRunCatalog, harness: string, presets: Le
     ...builtInProfiles.map((profile) => ({
       profile,
       kind: "preset" as const,
-      description:
-        presets[profile]?.description ?? builtInDescriptions[`${harness}/${profile}`] ?? `${harness} ${profile}`,
+      description: presets[profile]?.description ?? `${harness} ${profile}`,
       headless: presets[profile]?.headless ?? capabilities,
     })),
     ...catalog.profileEntries
@@ -351,7 +335,6 @@ const compositionEntry = async (
     harness,
     profiles: [row.profile],
     kind: row.kind,
-    canonicalHarness: harness !== "fx" && harness !== "headlong",
     description: guide?.bestFor[0] ?? row.description,
     headless: row.headless,
     herdrCompatibility: ledger.get(`${harness}/${row.profile}`) ?? { status: "untested" },

@@ -58,8 +58,10 @@ afterEach(async () => {
 
 describe("profile guide parser", () => {
   const withInteraction = (interaction: unknown, agent = "hve-core:dt-coach"): string =>
-    validGuide.replace("    skill: social-media-skills:post-writer",
-      `    launchAgent: ${JSON.stringify(agent)}\n    interaction: ${JSON.stringify(interaction)}`)
+    validGuide.replace(
+      "    skill: social-media-skills:post-writer",
+      `    launchAgent: ${JSON.stringify(agent)}\n    interaction: ${JSON.stringify(interaction)}`,
+    )
 
   it("requires a known interactive surface and exact, unique skill requirements", () => {
     const interaction = { mode: "interactive", requiredSkills: ["dt-methods"] }
@@ -77,7 +79,9 @@ describe("profile guide parser", () => {
     ]) {
       expect(() => parseProfileGuide("native/copilot/hve.md", withInteraction(invalid))).toThrow(/interaction/u)
     }
-    expect(() => parseProfileGuide("native/copilot/hve.md", source.replace('    launchAgent: "hve-core:dt-coach"\n', ""))).toThrow("launchAgent")
+    expect(() =>
+      parseProfileGuide("native/copilot/hve.md", source.replace('    launchAgent: "hve-core:dt-coach"\n', "")),
+    ).toThrow("launchAgent")
   })
 
   it("parses a valid guide and preserves its Markdown body", () => {
@@ -264,7 +268,6 @@ describe("profile guide goal execution", () => {
     ["native/claude/default.md", "codex-goal"],
     ["native/copilot/hve.md", "codex-goal"],
     ["native/copilot/hve.md", "claude-goal"],
-    ["native/agency/trellage-azure.md", "claude-goal"],
     ["native/pi/default.md", "claude-goal"],
   ])("rejects %s with controller %s", (identity, controller) => {
     expect(() => parseProfileGuide(identity, withGoalExecution({ controller, workflowIds: ["post-writer"] }))).toThrow(
@@ -310,7 +313,6 @@ describe("profile guide goal execution", () => {
       ),
     ).toThrow("uses launchAgent")
   })
-
 })
 
 describe("profile guide identities", () => {
@@ -323,9 +325,7 @@ describe("profile guide identities", () => {
 
   it("reports missing and unexpected guide identities", () => {
     const coverage = validateProfileGuideCoverage(
-      [
-        { surface: "native", harness: "copilot", profile: "hve" },
-      ],
+      [{ surface: "native", harness: "copilot", profile: "hve" }],
       ["native/copilot/unknown.md"],
     )
 

@@ -31,8 +31,6 @@ export const loadRunBehaviorDomain = async () => {
     "scripts/exhaustive-run-command.ts",
     "scripts/exhaustive-clean-run-world.ts",
     "scripts/exhaustive-admission-mocks.ts",
-    "scripts/exhaustive-host-admission.ts",
-    "scripts/exhaustive-runtime-admission.ts",
     "scripts/exhaustive-github-bridge.ts",
     "scripts/exhaustive-firstmate.ts",
     "scripts/trellage-statusline.sh",
@@ -62,7 +60,8 @@ const readOptional = async (file: string) =>
 
 export const defaultRunBehaviorSamples = 4000
 /** Evenly spaced ordinals; the last sampled case is always inside the product. */
-export const runBehaviorStride = (total: bigint, samples: bigint): bigint => (total / samples > 0n ? total / samples : 1n)
+export const runBehaviorStride = (total: bigint, samples: bigint): bigint =>
+  total / samples > 0n ? total / samples : 1n
 
 if (import.meta.main) {
   assert.equal(process.env.TRELLAGE_TEST_OFFLINE, "1", "use scripts/test-offline.sh --native-sources")
@@ -112,7 +111,7 @@ if (import.meta.main) {
         assert.deepEqual(parsed, expectedOptions, id)
         let world = worlds.get(parsed!.harness)
         if (!world) {
-          world = await createRunWorld(parsed!.harness)
+          world = await createRunWorld()
           worlds.set(parsed!.harness, world)
         }
         const history = path.join(world.paths.state, "selections.json"),
@@ -172,7 +171,12 @@ if (import.meta.main) {
       outcomes[expected] = (outcomes[expected] ?? 0) + 1
       digest.update(`${index}\n`)
       if ((step + 1n) % 1000n === 0n)
-        console.error(JSON.stringify({ executed: (step + 1n).toString(), total: sampled ? sampleCount.toString() : total.toString() }))
+        console.error(
+          JSON.stringify({
+            executed: (step + 1n).toString(),
+            total: sampled ? sampleCount.toString() : total.toString(),
+          }),
+        )
     }
   } finally {
     for (const world of worlds.values()) await world.close()

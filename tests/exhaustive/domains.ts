@@ -95,8 +95,6 @@ export const exhaustiveDomains = async (root: string) => {
       [
         ["representative", "gpt-5.6-sol"],
         ["provider-qualified", "github-copilot/claude-opus-5.5"],
-        ["uji-qualified", "copilot-proxy-rs/gpt-6-astra"],
-        ["uji-empty-id", "copilot-proxy-rs/"],
         ["empty", ""],
         ["unicode", "モデル"],
         ["long", "m".repeat(4096)],
@@ -256,8 +254,7 @@ export const exhaustiveDomains = async (root: string) => {
         "Omission and each -h/--help/help root alias, placed before the command and combined with every command-specific option state. Root help exits before command parsing or Bun startup.",
       runDispatch:
         "Omitted and empty first operand, every harness, unknown harness, and -h/--help/help aliases; combined with every remaining run domain. The Bash router discards trailing operands after an empty first operand and normalizes help aliases before runtime parsing.",
-      runModel:
-        "No declared maximum; empty, provider-qualified (including Uji's required copilot-proxy-rs/ID and empty-ID boundary), Unicode, and 4096-character representatives.",
+      runModel: "No declared maximum; empty, provider-qualified, Unicode, and 4096-character representatives.",
       runValuedSyntax:
         "Model, effort, and skill values each include separated, inline, repeated distinct, duplicate, and empty-first occurrences, plus missing values and flag-shaped values. Scalars retain the last occurrence; skills accumulate and validate every occurrence.",
       runFlagOrder:

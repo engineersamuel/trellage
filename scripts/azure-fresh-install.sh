@@ -41,7 +41,7 @@ Authentication:
   SSH and written only to VM tmpfs.
 
 The automated Native matrix invokes `copilot/hve`, `codex/pstack`, `claude/default`,
-composed `grok/superpowers`, `jcode/default`, `omp/default`, and `pi/default` through `trx run`.
+composed `grok/superpowers`, and `pi/default` through `trx run`.
 Bare `trx` opens the interactive run composer.
 EOF
 }
@@ -691,14 +691,10 @@ run_text_probe() {
 printf 'acceptance: setting up Native profiles\n'
 trx setup copilot hve
 trx setup claude
-trx setup jcode
-trx setup omp default
 
 printf 'acceptance: checking Native profiles\n'
 trx doctor copilot hve
 trx doctor claude
-trx doctor jcode
-trx doctor omp default
 
 trx run list --json >"$log_dir/trx-list.json"
 jq -e '
@@ -707,8 +703,6 @@ jq -e '
       ["copilot", "hve"],
       ["codex", "pstack"],
       ["claude", "default"],
-      ["jcode", "default"],
-      ["omp", "default"],
       ["pi", "default"]
     ]
   | map(. as $pair
@@ -721,8 +715,6 @@ for pair in \
   'copilot hve' \
   'codex pstack' \
   'claude default' \
-  'jcode default' \
-  'omp default' \
   'pi default'; do
   read -r harness profile <<<"$pair"
   trx inventory "$harness" "$profile" --json \
@@ -777,20 +769,6 @@ jq -Rse '
 
 run_text_probe native-grok \
   trx run grok superpowers -- -p 'Reply exactly OK. Do not use tools.'
-
-timeout --signal=TERM --kill-after=30s 15m \
-  trx run jcode default -- run \
-  --json \
-  --quiet \
-  --tool-profile none \
-  'Reply exactly OK. Do not use tools.' \
-  >"$log_dir/native-jcx.json" 2>"$log_dir/native-jcx.stderr"
-jq -e '.text == "OK"' "$log_dir/native-jcx.json" >/dev/null
-
-run_text_probe native-omp \
-  trx run omp default -- \
-  --headless-policy no-user-input \
-  -p 'Reply exactly OK. Do not use tools.'
 
 run_text_probe pi \
   trx run pi default -- -p 'Reply exactly OK. Do not use tools.'

@@ -59,10 +59,7 @@ fi
 
 native_packages=(
   trellage-copilot-profiles
-  trellage-agency-profiles
   trellage-claude-profiles
-  trellage-jcode-profiles
-  trellage-omp-profiles
 )
 
 install_native_stack() {
@@ -115,8 +112,7 @@ install_native_stack() {
   fi
 
   local record cmd package version runtime marker ownership
-  for record in 'cpx copilot v1' 'agx agency v1' 'cldx claude v1' \
-    'jcx jcode v1' 'omp omp v2'; do
+  for record in 'cpx copilot v1' 'cldx claude v1'; do
     read -r cmd package version <<<"$record"
     runtime="$HOME/.local/share/trellage/$cmd"
     marker="trellage-$package-profiles"

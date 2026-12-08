@@ -64,16 +64,6 @@ describe("read-only Admin skills discovery", () => {
     expect(run).toHaveBeenCalledTimes(2)
   })
 
-  it("reports Headlong skills as synced at launch without probing unsupported lifecycle commands", async () => {
-    const headlong = { ...entry("default"), ref: "native:headlong/default", launcher: "headlong" }
-    const run = vi.fn<CommandRunner["run"]>()
-    expect((await check([headlong], run)).get(headlong.ref)).toEqual({
-      kind: "unknown",
-      diagnostic: "Headlong syncs its managed skills from the shared cache when it launches.",
-    })
-    expect(run.mock.calls.map(([, args]) => args)).toEqual([["--help"]])
-  })
-
   it.each(["", "current", "{}", '{"kind":"unknown"}', '{"kind":"current"}\nnoise', '{"kind":"current"}\n{}'])(
     "does not call missing or malformed evidence current: %s",
     async (text) => {

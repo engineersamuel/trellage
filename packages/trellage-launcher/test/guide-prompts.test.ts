@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises"
 import { describe, expect, it } from "vitest"
 
 describe("default guide prompts", () => {
-  it("offers Headlong and integrates workflow requirements without repetition", async () => {
+  it("offers Poteto Mode and integrates workflow requirements without repetition", async () => {
     const [matchPrompt, generatePrompt, optimizePrompt, refinePrompt] = await Promise.all([
       readFile(new URL("../prompts/match.md", import.meta.url), "utf8"),
       readFile(new URL("../prompts/generate.md", import.meta.url), "utf8"),
@@ -11,14 +11,9 @@ describe("default guide prompts", () => {
     ])
     const normalizedGeneratePrompt = generatePrompt.replace(/\s+/gu, " ")
 
-    expect(matchPrompt).toContain("Treat Headlong as a cross-cutting persistence option.")
-    expect(matchPrompt).toContain("include Headlong among the five candidates")
-    expect(matchPrompt).toContain("Do not force Headlong")
     expect(matchPrompt).toContain("Treat Poteto Mode as a cross-cutting structured-engineering option.")
     expect(matchPrompt).toContain("`$poteto-mode` hook marker and `$pstack-for-codex:poteto-mode` skill invocation")
-    expect(matchPrompt).toContain("When both Headlong and Poteto Mode fit,")
-    expect(matchPrompt).toContain("include both and use the third")
-    expect(matchPrompt).toContain("position for the strongest task-specific alternative")
+    expect(matchPrompt).toContain("Do not force Poteto Mode into simple questions")
     expect(matchPrompt).toContain("Rank the user's requested outcome, not the amount of text")
     expect(matchPrompt).toContain("Treat\n`avoidFor` and unmet prerequisites as negative evidence")
     expect(matchPrompt).toContain("resolve the choice with\ntheir actual runtime differences")
@@ -29,7 +24,9 @@ describe("default guide prompts", () => {
     expect(matchPrompt).toContain("Select only workflows in the supplied catalog")
     expect(generatePrompt).toContain("write only the body that belongs in")
     expect(generatePrompt).toContain("Do not copy its fixed prefix or suffix")
-    expect(generatePrompt).toContain('For a workflow with neither `skill` nor `frame: "fixed"`, write the complete prompt')
+    expect(generatePrompt).toContain(
+      'For a workflow with neither `skill` nor `frame: "fixed"`, write the complete prompt',
+    )
     expect(generatePrompt).toContain("do not assume the caller will add a")
     expect(generatePrompt).toContain("substantive authored workflow requirements")
     expect(generatePrompt).toContain("preserve only the user's idea, question, and stated scope")
@@ -71,11 +68,18 @@ describe("default guide prompts", () => {
 
     expect(generatePrompt).toContain("write each candidate as a concise task brief")
     for (const section of [
-      "Objective", "Context", "Target State", "Scope", "Constraints",
-      "Acceptance Criteria", "Action Boundaries", "Progress Evidence",
-    ]) expect(generatePrompt).toContain(`\`${section}\``)
+      "Objective",
+      "Context",
+      "Target State",
+      "Scope",
+      "Constraints",
+      "Acceptance Criteria",
+      "Action Boundaries",
+      "Progress Evidence",
+    ])
+      expect(generatePrompt).toContain(`\`${section}\``)
     expect(generatePrompt).toContain("only when one of those fields contains it")
-    expect(generatePrompt).toContain("include \"Make only the changes this task requires.\"")
+    expect(generatePrompt).toContain('include "Make only the changes this task requires."')
     expect(generatePrompt).toContain("except that a code change always keeps the `Constraints` sentence above")
     expect(generatePrompt).toContain("Never fill a section with placeholders or generic text")
     expect(generatePrompt).toContain("otherwise it stops and reports the decision it needs")
@@ -86,9 +90,13 @@ describe("default guide prompts", () => {
     expect(optimizePrompt).toContain("`GitHub Copilot` route is for inline code completion and does not apply")
     expect(optimizePrompt).toContain("do not ask which tool it is")
     for (const rule of [
-      "the Memory Block", "the Agentic Output Warning", "\"✅ after each step\" progress lines",
-      "new \"Stop and ask\" gates", "escalation of wording to MUST, NEVER",
-    ]) expect(optimizePrompt).toContain(rule)
+      "the Memory Block",
+      "the Agentic Output Warning",
+      '"✅ after each step" progress lines',
+      'new "Stop and ask" gates',
+      "escalation of wording to MUST, NEVER",
+    ])
+      expect(optimizePrompt).toContain(rule)
     expect(refinePrompt).toContain("Keep its task-brief sections, acceptance criteria, and action boundaries")
   })
 

@@ -10,13 +10,6 @@ export function expectedRunArgumentTail(
 ): readonly string[] {
   let args: string[]
   switch (harness) {
-    case "agency":
-    case "fx":
-    case "headlong":
-    case "jcode":
-    case "omp":
-      args = []
-      break
     case "pi":
     case "claude":
     case "grok":
@@ -46,9 +39,6 @@ export function expectedRunArgumentTail(
             ? ["resume", resume.id]
             : ["resume"]
       if (args.length && forwarded[0] === "exec") return ["exec", ...args, ...forwarded.slice(1)]
-      break
-    case "uji":
-      args = !resume ? ["new"] : resume.kind === "pick" && resume.id ? ["resume", "--id", resume.id] : ["resume"]
       break
     default:
       throw Error(`No resume command expectation for harness ${harness}`)
@@ -91,8 +81,6 @@ export function expectedRunRejection(
     const supported = inventory.catalog.profiles[profile]?.harnesses
     if (supported && !supported.includes(options.harness)) return "unsupported"
   }
-  if (options.harness === "uji" && options.model !== undefined && !/^copilot-proxy-rs\/.+$/u.test(options.model))
-    return "usage"
   if (profiles.some((profile) => !Object.hasOwn(inventory.catalog.profiles, profile))) return "unknown-profile"
   if (!options.dryRun && !options.allowUnprovenIsolation && adapter.isolation.status !== "proven") return "isolation"
   return undefined

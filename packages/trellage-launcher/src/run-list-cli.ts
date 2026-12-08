@@ -3,7 +3,6 @@ import { loadRunCatalog, type RunCatalog, type RunCatalogProfile } from "./run-c
 
 export interface RunListHarness {
   readonly harness: string
-  readonly canonical: boolean
   readonly presets: ReadonlyArray<string>
   readonly profiles: ReadonlyArray<string>
 }
@@ -23,7 +22,6 @@ export const buildRunList = (catalog: RunCatalog): RunListDocument => ({
   schemaVersion: 2,
   harnesses: catalog.harnesses.map(({ harness }) => ({
     harness,
-    canonical: harness !== "fx" && harness !== "headlong",
     presets: catalog.presetsByHarness[harness] ?? [],
     profiles: [
       ...new Set([
@@ -40,7 +38,12 @@ const renderTable = (headers: ReadonlyArray<string>, rows: ReadonlyArray<Readonl
     Math.max(header.length, ...rows.map((row) => row[column]?.length ?? 0)),
   )
   return [headers, ...rows]
-    .map((row) => row.map((value, column) => value.padEnd(widths[column] ?? value.length)).join("  ").trimEnd())
+    .map((row) =>
+      row
+        .map((value, column) => value.padEnd(widths[column] ?? value.length))
+        .join("  ")
+        .trimEnd(),
+    )
     .join("\n")
 }
 

@@ -33,7 +33,12 @@ import type {
 } from "../src/guide-provider.ts"
 import type { SelectedGuideDocument } from "../src/guide-selected.ts"
 import { GuideArtifactCache } from "../src/guide-match-cache.ts"
-import { defaultWorktreeBranch, type GitInspectionReady, type HerdrContext, type SelectedProfile, type WorktreeCollisionResult } from "../src/guide-launch.ts"
+import {
+  type GitInspectionReady,
+  type HerdrContext,
+  type SelectedProfile,
+  type WorktreeCollisionResult,
+} from "../src/guide-launch.ts"
 import { ProfileReadinessKind, type ProfileReadinessResult } from "../src/guide-preflight.ts"
 import {
   GuideGenerationPhase,
@@ -431,7 +436,7 @@ const pstackFallbackGuide: ProfileGuideV1 = {
       skill: "pstack-for-codex:interrogate",
       examples: ["Review this change"],
       promptTemplate:
-        "$pstack-for-codex:interrogate {{intent}}\n" + "$pstack-for-codex:no-comments\n" + "$pstack-for-codex:unslop",
+        "$pstack-for-codex:interrogate {{intent}}\n$pstack-for-codex:no-comments\n$pstack-for-codex:unslop",
     },
   ],
 }
@@ -505,20 +510,33 @@ const fallbackRoundTripCases: ReadonlyArray<FallbackRoundTripCase> = [
   },
 ]
 
-const buildCatalog = (_tmpRoot: string): CompositionCatalog => compositionFixtureCatalog([
-  compositionFixtureEntry({
-    harness: "codex", profile: "reviewer", description: "Codex host-native launcher.",
-    headless: headless({ prompt: true }), guide: guideReviewer, commandPath: "/opt/trellage/codex/bin/trx",
-  }),
-  compositionFixtureEntry({
-    harness: "jcode", profile: "writer", description: "Jules code-native launcher.",
-    headless: headless({ prompt: true }), guide: guideWriter, commandPath: "/opt/trellage/jcode/bin/trx",
-  }),
-  compositionFixtureEntry({
-    harness: "copilot", profile: "planner", description: "Copilot planning profile.",
-    headless: headless({ prompt: false }), guide: guidePlanner, commandPath: "/opt/trellage/copilot/bin/trx",
-  }),
-])
+const buildCatalog = (_tmpRoot: string): CompositionCatalog =>
+  compositionFixtureCatalog([
+    compositionFixtureEntry({
+      harness: "codex",
+      profile: "reviewer",
+      description: "Codex host-native launcher.",
+      headless: headless({ prompt: true }),
+      guide: guideReviewer,
+      commandPath: "/opt/trellage/codex/bin/trx",
+    }),
+    compositionFixtureEntry({
+      harness: "grok",
+      profile: "writer",
+      description: "Grok host-native launcher.",
+      headless: headless({ prompt: true }),
+      guide: guideWriter,
+      commandPath: "/opt/trellage/grok/bin/trx",
+    }),
+    compositionFixtureEntry({
+      harness: "copilot",
+      profile: "planner",
+      description: "Copilot planning profile.",
+      headless: headless({ prompt: false }),
+      guide: guidePlanner,
+      commandPath: "/opt/trellage/copilot/bin/trx",
+    }),
+  ])
 
 const buildCatalogWithSkillReviewer = (tmpRoot: string): CompositionCatalog => {
   const catalog = buildCatalog(tmpRoot)
@@ -532,17 +550,26 @@ const buildCatalogWithSkillReviewer = (tmpRoot: string): CompositionCatalog => {
 
 const buildCatalogWithPinnedLenses = (tmpRoot: string): CompositionCatalog => {
   const catalog = buildCatalog(tmpRoot)
-  const claude = (profile: string, description: string, guide: ProfileGuideV1) => compositionFixtureEntry({
-    harness: "claude", profile, description, guide, headless: headless({ prompt: false }),
-    commandPath: "/opt/trellage/claude/bin/trx",
-  })
+  const claude = (profile: string, description: string, guide: ProfileGuideV1) =>
+    compositionFixtureEntry({
+      harness: "claude",
+      profile,
+      description,
+      guide,
+      headless: headless({ prompt: false }),
+      commandPath: "/opt/trellage/claude/bin/trx",
+    })
   return {
     ...catalog,
     entries: [
       ...catalog.entries,
       compositionFixtureEntry({
-        harness: "copilot", profile: "hve", description: "Copilot with HVE Core.", guide: guideHve,
-        headless: catalog.entries[0]!.headless, commandPath: "/opt/trellage/copilot/bin/trx",
+        harness: "copilot",
+        profile: "hve",
+        description: "Copilot with HVE Core.",
+        guide: guideHve,
+        headless: catalog.entries[0]!.headless,
+        commandPath: "/opt/trellage/copilot/bin/trx",
       }),
       claude("council", "Native Claude Council profile.", guideCouncil),
       claude("research", "Native Claude Research profile.", guideResearch),
@@ -606,7 +633,7 @@ const recommendation = (overrides: Partial<GuideRecommendation> = {}): GuideReco
 
 const recommendationTriple = (): readonly [GuideRecommendation, GuideRecommendation, GuideRecommendation] => [
   recommendation({ ref: "native:codex/reviewer", harness: "codex", profiles: ["reviewer"], workflowId: "review" }),
-  recommendation({ ref: "native:jcode/writer", harness: "jcode", profiles: ["writer"], workflowId: "draft" }),
+  recommendation({ ref: "native:grok/writer", harness: "grok", profiles: ["writer"], workflowId: "draft" }),
   recommendation({ ref: "native:copilot/planner", harness: "copilot", profiles: ["planner"], workflowId: "plan" }),
 ]
 
@@ -634,7 +661,7 @@ const collisionInspection = (
   baseRef: "main",
   branch: "worktree/do-the-thing",
   dirty: false,
-  branchExists: kind !== "branch-active" ? true : true,
+  branchExists: true,
   activeBranchWorktree: null,
   activePathWorktree: null,
   collision: { kind, ...(collisionPath === undefined ? {} : { path: collisionPath }) },
@@ -1090,10 +1117,16 @@ describe("guideUiReducer: intent and match", () => {
   })
 
   it("renders Jev execution without a Copilot effort label", () => {
-    expect(matchExecutionLabel({ backend: "jev", model: "jev-test" }, "fallback", GuideEffort.High)).toBe("Jev model: jev-test")
-    expect(matchExecutionLabel({ backend: "copilot", model: "copilot-test", effort: "high" }, "fallback", GuideEffort.Medium)).toBe(
-      "Copilot model: copilot-test · Effort: high",
+    expect(matchExecutionLabel({ backend: "jev", model: "jev-test" }, "fallback", GuideEffort.High)).toBe(
+      "Jev model: jev-test",
     )
+    expect(
+      matchExecutionLabel(
+        { backend: "copilot", model: "copilot-test", effort: "high" },
+        "fallback",
+        GuideEffort.Medium,
+      ),
+    ).toBe("Copilot model: copilot-test · Effort: high")
   })
 
   it("shows why Jev was skipped and clears the notice when a later attempt uses Jev", () => {
@@ -1122,11 +1155,14 @@ describe("guideUiReducer: intent and match", () => {
     expect(state.matchFallback).toEqual(missing)
 
     let retry = createInitialGuideUiState("Review my PR")
-    retry = guideUiReducer({ ...retry, matchFallback: missing }, {
-      type: GuideUiActionType.MatchAttempt,
-      execution: { backend: "jev", model: "jev-test" },
-      profileCount: 3,
-    })
+    retry = guideUiReducer(
+      { ...retry, matchFallback: missing },
+      {
+        type: GuideUiActionType.MatchAttempt,
+        execution: { backend: "jev", model: "jev-test" },
+        profileCount: 3,
+      },
+    )
     expect(retry.matchFallback).toBeUndefined()
   })
 
@@ -1281,7 +1317,11 @@ describe("guideUiReducer: recommendations and generation", () => {
       selectedProfile: nativeSelectedProfile(true),
     })
     const candidates = candidateTriple()
-    state = guideUiReducer(state, { type: GuideUiActionType.GenerateTemplateFallback, candidates, reason: "Model changed required workflow text" })
+    state = guideUiReducer(state, {
+      type: GuideUiActionType.GenerateTemplateFallback,
+      candidates,
+      reason: "Model changed required workflow text",
+    })
     expect(state.stage).toBe(GuideUiStage.Candidates)
     expect(state.templateFallback).toEqual({ kind: "validation", reason: "Model changed required workflow text" })
     expect(state.candidates).toBe(candidates)
@@ -1503,7 +1543,13 @@ describe("guideUiReducer: candidates, direct edit, and refine", () => {
       state.selectedCandidate?.prompt ?? "",
       "/repo",
     )
-    expect(result.command.args).toEqual(["run", "codex", "reviewer", "--", "/review-diff /different-command Keep this full user edit."])
+    expect(result.command.args).toEqual([
+      "run",
+      "codex",
+      "reviewer",
+      "--",
+      "/review-diff /different-command Keep this full user edit.",
+    ])
     const serialized = JSON.stringify(result)
     expect(serialized).not.toContain("promptTemplate")
     expect(serialized).not.toContain("fixedFrame")
@@ -1570,7 +1616,7 @@ describe("guideUiReducer: candidates, direct edit, and refine", () => {
 
     const editedPrompt = state.candidates?.[0]?.prompt
     expect(editedPrompt).toBe(
-      "$pstack-for-codex:interrogate Review the queue race.\n" + "Also verify rollback evidence." + suffix,
+      "$pstack-for-codex:interrogate Review the queue race.\nAlso verify rollback evidence." + suffix,
     )
     expect(editedPrompt?.match(/\$pstack-for-codex:interrogate/gu)).toHaveLength(1)
     expect(editedPrompt?.match(/\$pstack-for-codex:no-comments/gu)).toHaveLength(1)
@@ -1782,7 +1828,12 @@ describe("runGuideMatchingStep", () => {
     const provider: GuideProvider = {
       match: async () => ({
         candidates: recommendationTriple().map(({ harness, profiles, workflowId, confidence, reason, tradeoff }) => ({
-          harness, profiles, workflowId, confidence, reason, tradeoff,
+          harness,
+          profiles,
+          workflowId,
+          confidence,
+          reason,
+          tradeoff,
         })),
       }),
       generate: () => Promise.reject(new Error("generate must not be called during matching")),
@@ -1810,9 +1861,16 @@ describe("runGuideMatchingStep", () => {
     const matcher = {
       execution: { backend: "jev" as const, model: "jev-test" },
       revision: "fixture",
-      match: async () => ({ candidates: recommendationTriple().map(({ harness, profiles, workflowId, confidence, reason, tradeoff }) => ({
-        harness, profiles, workflowId, confidence, reason, tradeoff,
-      })) }),
+      match: async () => ({
+        candidates: recommendationTriple().map(({ harness, profiles, workflowId, confidence, reason, tradeoff }) => ({
+          harness,
+          profiles,
+          workflowId,
+          confidence,
+          reason,
+          tradeoff,
+        })),
+      }),
     }
     const provider = new FakeGuideProvider()
     const response = await runGuideMatchingStep(
@@ -1834,16 +1892,20 @@ describe("runGuideMatchingStep", () => {
     const matcher = {
       execution: { backend: "jev" as const, model: "jev-test" },
       revision: "fixture",
-      match: async () => { throw new Error("matcher should not start") },
+      match: async () => {
+        throw new Error("matcher should not start")
+      },
     }
-    await expect(runGuideMatchingStep(
-      new FakeGuideProvider(),
-      buildCatalog("/tmp-unused"),
-      { intent: "Review my PR", model: "test-model", effort: GuideEffort.Medium },
-      undefined,
-      undefined,
-      { matcher, signal: controller.signal },
-    )).rejects.toThrow()
+    await expect(
+      runGuideMatchingStep(
+        new FakeGuideProvider(),
+        buildCatalog("/tmp-unused"),
+        { intent: "Review my PR", model: "test-model", effort: GuideEffort.Medium },
+        undefined,
+        undefined,
+        { matcher, signal: controller.signal },
+      ),
+    ).rejects.toThrow(/operation was aborted/u)
   })
 
   it("reuses final matching results through the workflow artifact cache", async () => {
@@ -1855,9 +1917,16 @@ describe("runGuideMatchingStep", () => {
         match: async () => {
           matchCalls += 1
           return {
-            candidates: recommendationTriple().map(({ harness, profiles, workflowId, confidence, reason, tradeoff }) => ({
-              harness, profiles, workflowId, confidence, reason, tradeoff,
-            })),
+            candidates: recommendationTriple().map(
+              ({ harness, profiles, workflowId, confidence, reason, tradeoff }) => ({
+                harness,
+                profiles,
+                workflowId,
+                confidence,
+                reason,
+                tradeoff,
+              }),
+            ),
           }
         },
         generate: () => Promise.reject(new Error("generate must not be called")),
@@ -2430,7 +2499,7 @@ describe("runGuideRefinementStep", () => {
     })
     expect(refined).toEqual({
       title: "Optimized refinement",
-      prompt: "/social-media-skills:post-writer " + "Prompt Master: Use a concrete lesson about AI agents.",
+      prompt: "/social-media-skills:post-writer Prompt Master: Use a concrete lesson about AI agents.",
       notes: "Prompt Master kept the concise framing.",
     })
   })
@@ -2452,7 +2521,7 @@ describe("runGuideRefinementStep", () => {
       refineResult: {
         candidate: {
           title: "Rollback plan",
-          prompt: "Use the writing-plans skill:\n" + "Plan the retry migration with rollback steps.",
+          prompt: "Use the writing-plans skill:\nPlan the retry migration with rollback steps.",
           notes: "Adds rollback steps.",
         },
       },
@@ -2699,7 +2768,6 @@ describe("runGuideRefinementStep", () => {
     expect(refined.prompt).toBe("/review-diff /different-command Keep the user's changed frame text and add tests.")
     expect(refined.prompt.match(/\/review-diff/gu)).toHaveLength(1)
   })
-
 })
 
 // ---------------------------------------------------------------------------
@@ -2737,12 +2805,12 @@ describe("literalGuideRecommendations / enrichLiteralCandidate", () => {
       const lenses = pinnedGuideLenses(buildCatalogWithPinnedLenses("/tmp-unused"))
 
       expect(
-        lenses.map(({ kind, key, decision, recommendation }) => ({
+        lenses.map(({ kind, key, decision, recommendation: lensRecommendation }) => ({
           kind,
           key,
           decision,
-          ref: recommendation.ref,
-          workflowId: recommendation.workflowId,
+          ref: lensRecommendation.ref,
+          workflowId: lensRecommendation.workflowId,
         })),
       ).toEqual([
         {
@@ -2778,11 +2846,16 @@ describe("literalGuideRecommendations / enrichLiteralCandidate", () => {
 
     it("omits the six hats lens when its Native profile is not in the catalog", () => {
       const catalog = buildCatalogWithPinnedLenses("/tmp-unused")
-      const withoutSixHats = { ...catalog, entries: catalog.entries.filter(({ ref }) => ref !== "native:claude/six-hats") }
+      const withoutSixHats = {
+        ...catalog,
+        entries: catalog.entries.filter(({ ref }) => ref !== "native:claude/six-hats"),
+      }
 
-      expect(pinnedGuideLenses(withoutSixHats).filter(({ decision }) => decision).map(({ kind }) => kind)).toEqual([
-        "council",
-      ])
+      expect(
+        pinnedGuideLenses(withoutSixHats)
+          .filter(({ decision }) => decision)
+          .map(({ kind }) => kind),
+      ).toEqual(["council"])
     })
 
     it("selects the pinned HVE lens with its validated Copilot agent override", () => {
@@ -2806,7 +2879,8 @@ describe("literalGuideRecommendations / enrichLiteralCandidate", () => {
     const catalog = buildCatalog("/tmp-unused")
     expect(() =>
       enrichLiteralCandidate(catalog, {
-        harness: "missing", profiles: ["profile"],
+        harness: "missing",
+        profiles: ["profile"],
         workflowId: "review",
         confidence: 0.5,
         reason: "n/a",
@@ -2912,9 +2986,13 @@ describe("markdownPromptLines", () => {
     const lines = markdownPromptLines("Use **important requirement** now", 12)
     expect(lines.every((line) => stringWidth(line.text) <= 12)).toBe(true)
     expect(lines.map((line) => line.text).join("")).toBe("Use important requirement now")
-    expect(lines.flatMap((line) => line.segments ?? [])
-      .filter((segment) => segment.kind === "bold")
-      .map((segment) => segment.text).join("")).toBe("important requirement")
+    expect(
+      lines
+        .flatMap((line) => line.segments ?? [])
+        .filter((segment) => segment.kind === "bold")
+        .map((segment) => segment.text)
+        .join(""),
+    ).toBe("important requirement")
   })
 
   it.each([4, 11, 32])("keeps complete commands and links at width %s", (width) => {
@@ -2928,15 +3006,18 @@ describe("markdownPromptLines", () => {
       expect(lines.every((line) => stringWidth(line.text) <= width)).toBe(true)
       expect(lines.map((line) => line.text).join("")).toBe(text)
       expect(lines.flatMap((line) => line.segments ?? []).every((segment) => segment.kind === kind)).toBe(true)
-      expect(lines.flatMap((line) => line.segments ?? []).map((segment) => segment.text).join("")).toBe(text)
+      expect(
+        lines
+          .flatMap((line) => line.segments ?? [])
+          .map((segment) => segment.text)
+          .join(""),
+      ).toBe(text)
     }
   })
 
   it("preserves ordered protocol numbers and indentation", () => {
     const protocol = ["1. READ", "2. PLAN", "3. DO", "4. VERIFY", "5. DECIDE", "  12) Resume"]
-    expect(markdownPromptLines(protocol.join("\n"), 40)).toEqual(
-      protocol.map((text) => ({ text, kind: "list" })),
-    )
+    expect(markdownPromptLines(protocol.join("\n"), 40)).toEqual(protocol.map((text) => ({ text, kind: "list" })))
   })
 
   it("styles supplied section labels without rewriting code or similar prose", () => {
@@ -2987,10 +3068,16 @@ describe("markdownPromptLines", () => {
   it("repeats diff markers on wrapped lines without changing the source", () => {
     const source = "````diff\n+added value spans lines\n-removed value spans lines\n```\n+still code\n````"
     const lines = markdownPromptLines(source, 10, undefined, true)
-    expect(lines.filter((line) => line.kind === "diff-add").every((line) =>
-      line.text.startsWith("+") && stringWidth(line.text) <= 10)).toBe(true)
-    expect(lines.filter((line) => line.kind === "diff-remove").every((line) =>
-      line.text.startsWith("-") && stringWidth(line.text) <= 10)).toBe(true)
+    expect(
+      lines
+        .filter((line) => line.kind === "diff-add")
+        .every((line) => line.text.startsWith("+") && stringWidth(line.text) <= 10),
+    ).toBe(true)
+    expect(
+      lines
+        .filter((line) => line.kind === "diff-remove")
+        .every((line) => line.text.startsWith("-") && stringWidth(line.text) <= 10),
+    ).toBe(true)
     expect(lines.some((line) => line.text === "```" && line.kind === "diff-context")).toBe(true)
     expect(lines.some((line) => line.text.startsWith("+still") && line.kind === "diff-add")).toBe(true)
     expect(lines.some((line) => line.text === "````")).toBe(false)
@@ -3106,7 +3193,9 @@ describe("destinationOptions", () => {
         expect(candidatePaneHeight(10)).toBe(6)
         expect(candidateRailWidth(100)).toBe(30)
         expect(candidateRailWidth(60)).toBe(20)
-        expect(compactCommandPreview("trx run copilot hve -- -i 'line one\nline two'")).toBe("trx run copilot hve -- -i 'line one line two'")
+        expect(compactCommandPreview("trx run copilot hve -- -i 'line one\nline two'")).toBe(
+          "trx run copilot hve -- -i 'line one line two'",
+        )
       })
 
       it("wraps and pages large guide text without losing content", () => {
@@ -3189,8 +3278,11 @@ describe("buildCurrentTerminalResult: headless gating", () => {
       "/repo",
     )
     expect(result.command.args).toEqual([
-      "run", "copilot", "hve",
-      "--", "--agent",
+      "run",
+      "copilot",
+      "hve",
+      "--",
+      "--agent",
       "hve-core:rpi-agent",
       "-i",
       "Build the feature through the full RPI cycle.",
@@ -3219,8 +3311,6 @@ describe("buildCurrentTerminalResult: headless gating", () => {
     expect(result.command.args).toEqual(["run", "unknown", "reviewer"])
     expect(result.promptHandling).toBe("manual-paste")
   })
-
-
 })
 
 describe("Herdr result builders: trust-safe initial prompt delivery", () => {
@@ -3240,7 +3330,16 @@ describe("Herdr result builders: trust-safe initial prompt delivery", () => {
       "/repo",
       herdrContext,
     )
-    expect(result.command.args).toEqual(["run", "copilot", "hve", "--", "--agent", "hve-core:rpi-agent", "-i", "Run the complete RPI cycle."])
+    expect(result.command.args).toEqual([
+      "run",
+      "copilot",
+      "hve",
+      "--",
+      "--agent",
+      "hve-core:rpi-agent",
+      "-i",
+      "Run the complete RPI cycle.",
+    ])
     expect(result.promptDelivery).toBe("command")
   })
 
@@ -3769,11 +3868,15 @@ describe("guideUiReducer: prepared goal ownership", () => {
     composeGuideGoalCandidate(execution, bodies[2]),
   ] as const
 
-  const matched = (): GuideUiState => guideUiReducer({
-    ...createInitialGuideUiState(goal.prompt),
-    goal,
-    matchedGoalFingerprint: goal.fingerprint,
-  }, { type: GuideUiActionType.MatchSucceeded, recommendations: recommendationTriple() })
+  const matched = (): GuideUiState =>
+    guideUiReducer(
+      {
+        ...createInitialGuideUiState(goal.prompt),
+        goal,
+        matchedGoalFingerprint: goal.fingerprint,
+      },
+      { type: GuideUiActionType.MatchSucceeded, recommendations: recommendationTriple() },
+    )
 
   const generated = (): GuideUiState => {
     let state = guideUiReducer(matched(), {
@@ -3793,16 +3896,22 @@ describe("guideUiReducer: prepared goal ownership", () => {
   it("keeps a fork's approved goal and source when the main goal changes", () => {
     const initial = generated()
     const main = guideUiReducer(initial, { type: GuideUiActionType.ForkMain })
-    const nextGoal = prepareGuideGoal(renderGuideGoalProposal(goalMeSkill, {
-      ...goalDraft, task: "Produce a different report for a different project.",
-    }))
-    const rematched = guideUiReducer({
-      ...main,
-      stage: GuideUiStage.PromptReview,
-      goal: nextGoal,
-      textDraft: nextGoal.prompt,
-      promptReviewAugmented: nextGoal.prompt,
-    }, { type: GuideUiActionType.PromptReviewSubmit })
+    const nextGoal = prepareGuideGoal(
+      renderGuideGoalProposal(goalMeSkill, {
+        ...goalDraft,
+        task: "Produce a different report for a different project.",
+      }),
+    )
+    const rematched = guideUiReducer(
+      {
+        ...main,
+        stage: GuideUiStage.PromptReview,
+        goal: nextGoal,
+        textDraft: nextGoal.prompt,
+        promptReviewAugmented: nextGoal.prompt,
+      },
+      { type: GuideUiActionType.PromptReviewSubmit },
+    )
     expect(rematched.goal).toBe(nextGoal)
     expect(rematched.stage).toBe(GuideUiStage.Matching)
     expect(forkState(rematched, 1)?.selectedGoal).toBe(goal)
@@ -3820,9 +3929,12 @@ describe("guideUiReducer: prepared goal ownership", () => {
     let state = guideUiReducer(generated(), { type: GuideUiActionType.CandidatesEnqueue })
     state = guideUiReducer(state, { type: GuideUiActionType.QueuePlacementHere })
     const jobId = state.queue.entries[0]?.id
-    const nextGoal = prepareGuideGoal(renderGuideGoalProposal(goalMeSkill, {
-      ...goalDraft, task: "Produce a different report for a different project.",
-    }))
+    const nextGoal = prepareGuideGoal(
+      renderGuideGoalProposal(goalMeSkill, {
+        ...goalDraft,
+        task: "Produce a different report for a different project.",
+      }),
+    )
     const mainRecommendations = [recommendation({ workflowId: "different-goal-workflow" })]
     state = {
       ...state,
@@ -3901,9 +4013,13 @@ describe("guideUiReducer: prepared goal ownership", () => {
     expect(updated.candidates?.[0].goalExecution?.goal).toBe(goal)
     expect(updated.candidates?.[0].prompt).toMatch(/^\/goal /u)
     expect(updated.candidates?.[0].prompt).toContain(goalDraft.task)
-    const invalid = guideUiReducer({
-      ...editing, textDraft: "/goal Start a second controller.",
-    }, { type: GuideUiActionType.DirectEditSubmit })
+    const invalid = guideUiReducer(
+      {
+        ...editing,
+        textDraft: "/goal Start a second controller.",
+      },
+      { type: GuideUiActionType.DirectEditSubmit },
+    )
     expect(invalid.stage).toBe(GuideUiStage.DirectEditor)
     expect(invalid.errorMessage).toContain("another goal controller")
     expect(invalid.candidates).toBe(candidates)
@@ -3936,7 +4052,10 @@ describe("guideUiReducer: prepared goal ownership", () => {
     expect(Object.isFrozen(state.queue.entries[0]?.goalExecution?.goal.draft.criteria)).toBe(true)
     state = guideUiReducer(state, { type: GuideUiActionType.QueueEditStart })
     expect(state.textDraft).toBe(bodies[0].prompt)
-    state = guideUiReducer(state, { type: GuideUiActionType.EditorChange, text: "Start with a regression for retries." })
+    state = guideUiReducer(state, {
+      type: GuideUiActionType.EditorChange,
+      text: "Start with a regression for retries.",
+    })
     state = guideUiReducer(state, { type: GuideUiActionType.QueueEditSubmit })
     expect(state.queue.entries[0]?.goalExecution?.goal).toEqual(goal)
     expect(state.queue.entries[0]?.goalExecution?.approach).toBe("Start with a regression for retries.")

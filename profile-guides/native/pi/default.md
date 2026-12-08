@@ -33,7 +33,7 @@ and themes rather than using the configured profile.
 
 ## Avoid This Profile When
 
-- You need host-specific Claude, Codex, Cursor, or OMP MCP configuration
+- You need host-specific Claude, Codex, or Cursor MCP configuration
   auto-loaded; managed `mcp.json` sets `hostConfigDiscovery` to `off`, and
   only the documented `pi-mcp-adapter` precedence applies.
 - You need a different extension list mid-session; the `default` preset keeps

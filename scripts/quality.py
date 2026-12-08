@@ -49,11 +49,8 @@ GLOBAL = {
     ".syncpackrc.json",
 }
 NATIVE = {
-    "agency": "native-agency-profile",
     "claude": "native-claude-profile",
     "copilot": "native-copilot-profiles",
-    "jcode": "native-jcode-profile",
-    "omp": "native-omp-profile",
 }
 PROTOTYPES = {
     "prototypes/simd-binary-search/": "rust",
@@ -445,9 +442,7 @@ def test_commands(value: dict, lane: str) -> list[tuple[str, list[str]]]:
         commands = [("isolation-canaries", ["make", "offline-llm-contract"])]
         if set(value["targets"]) - BASE_TARGETS:
             commands.append(("offline-prepare", ["make", "test-prepare"]))
-        parallel = sorted(
-            set(value["targets"]) - {"native-omp-profile", "native-claude-profile", "native-profile-router"}
-        )
+        parallel = sorted(set(value["targets"]) - {"native-claude-profile", "native-profile-router"})
         commands.append(
             (
                 "affected-contracts",
@@ -463,7 +458,7 @@ def test_commands(value: dict, lane: str) -> list[tuple[str, list[str]]]:
                 ],
             )
         )
-        for target in ("native-omp-profile", "native-claude-profile", "native-profile-router"):
+        for target in ("native-claude-profile", "native-profile-router"):
             if target in value["targets"]:
                 commands.append(
                     (target, [sys.executable, "scripts/test-offline.py", "--", "make", "TEST_TIMING=1", target])

@@ -14,12 +14,12 @@ import {
 import type { AdminProfileEntry } from "../src/admin-model.ts"
 
 const nativeEntry = (overrides: Partial<AdminProfileEntry> = {}): AdminProfileEntry => ({
-  ref: "native:omp/local",
+  ref: "native:pi/local",
   surface: "native",
-  launcher: "omp",
-  harness: "omp",
+  launcher: "pi",
+  harness: "pi",
   name: "local",
-  description: "Oh My Pi native profile.",
+  description: "Pi native profile.",
   commandPath: "/usr/local/bin/trx",
   doctorSupported: true,
   inventorySupported: true,
@@ -31,9 +31,10 @@ const nativeEntry = (overrides: Partial<AdminProfileEntry> = {}): AdminProfileEn
   updateCheckStale: false,
   ...overrides,
   profiles: overrides.profiles ?? [overrides.name ?? "local"],
-  lifecycle: Object.hasOwn(overrides, "lifecycle") ? overrides.lifecycle! : { runtime: "omp", profile: overrides.name ?? "local" },
+  lifecycle: Object.hasOwn(overrides, "lifecycle")
+    ? overrides.lifecycle!
+    : { runtime: "pi", profile: overrides.name ?? "local" },
 })
-
 
 const known = (installed: string, latest: string): AdminHarnessVersionResult => ({
   installed: { kind: "known", version: installed },
@@ -49,32 +50,30 @@ describe("buildHarnessVersionCommand", () => {
   it("builds a launcher-scoped native command", () => {
     expect(buildHarnessVersionCommand(nativeEntry())).toEqual({
       executable: "/usr/local/bin/trx",
-      args: ["harness-version", "omp", "local"],
+      args: ["harness-version", "pi", "local"],
     })
   })
 
   it("uses inventory v2 for externally managed harness versions", () => {
     const grok = nativeEntry({
-      ref: "native:grok/default", launcher: "grok", harness: "grok", profiles: ["default"], lifecycle: null,
+      ref: "native:grok/default",
+      launcher: "grok",
+      harness: "grok",
+      profiles: ["default"],
+      lifecycle: null,
     })
     expect(buildHarnessVersionCommand(grok)).toEqual({
       executable: "/usr/local/bin/trx",
       args: ["inventory", "grok", "default", "--json"],
     })
-    expect(parseHarnessVersionOutput(JSON.stringify({
-      schemaVersion: 2,
-      binary: { command: "grok", path: "/opt/grok", version: "1.0.46" },
-    }))).toEqual({ installed: { kind: "known", version: "1.0.46" }, latest: { kind: "unsupported" } })
-  })
-
-  it("uses JCode's host version command when lifecycle metadata is absent", () => {
-    const jcode = nativeEntry({
-      ref: "native:jcode/awesome", launcher: "jcode", harness: "jcode", profiles: ["awesome"], lifecycle: null,
-    })
-    expect(buildHarnessVersionCommand(jcode)).toEqual({
-      executable: "/usr/local/bin/trx",
-      args: ["harness-version", "jcode", "awesome"],
-    })
+    expect(
+      parseHarnessVersionOutput(
+        JSON.stringify({
+          schemaVersion: 2,
+          binary: { command: "grok", path: "/opt/grok", version: "1.0.46" },
+        }),
+      ),
+    ).toEqual({ installed: { kind: "known", version: "1.0.46" }, latest: { kind: "unsupported" } })
   })
 })
 
@@ -188,9 +187,9 @@ describe("operation and release identities", () => {
     expect(
       harnessVersionOperationKeyFor(
         nativeEntry({
-          launcher: "agency",
-          harness: "agency",
-          ref: "native:agency/default",
+          launcher: "custom",
+          harness: "custom",
+          ref: "native:custom/default",
           harnessVersionSupported: false,
         }),
       ),
@@ -200,7 +199,12 @@ describe("operation and release identities", () => {
 
 describe("reconcileHarnessVersionResults", () => {
   it("shares a known latest across rows of one Native release without copying installed", () => {
-    const first = nativeEntry({ ref: "native:copilot/default", launcher: "copilot", harness: "copilot", name: "default" })
+    const first = nativeEntry({
+      ref: "native:copilot/default",
+      launcher: "copilot",
+      harness: "copilot",
+      name: "default",
+    })
     const second = nativeEntry({ ref: "native:copilot/hve", launcher: "copilot", harness: "copilot", name: "hve" })
     expect(harnessVersionReleaseKeyFor(first)).toBe("copilot-cli")
     const raw = new Map<string, AdminHarnessVersionResult>([["native:copilot", known("1.0.82", "1.0.90")]])
@@ -212,7 +216,12 @@ describe("reconcileHarnessVersionResults", () => {
 
 describe("harnessVersionEntriesForForceResync", () => {
   it("refreshes every row that shares a Native release", () => {
-    const first = nativeEntry({ ref: "native:copilot/default", launcher: "copilot", harness: "copilot", name: "default" })
+    const first = nativeEntry({
+      ref: "native:copilot/default",
+      launcher: "copilot",
+      harness: "copilot",
+      name: "default",
+    })
     const second = nativeEntry({ ref: "native:copilot/hve", launcher: "copilot", harness: "copilot", name: "hve" })
     expect(harnessVersionEntriesForForceResync(first, [first, second, nativeEntry()])).toEqual([first, second])
   })

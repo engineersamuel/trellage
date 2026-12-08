@@ -1,4 +1,4 @@
-import { lstat, readFile } from "node:fs/promises"
+import { lstat } from "node:fs/promises"
 import path from "node:path"
 import { adapters } from "./adapters.ts"
 import { executableOnPath, harnessBinaryAvailable } from "./requirements.ts"
@@ -127,14 +127,10 @@ const inspectInstructions = async (
   return reasons
 }
 
-const usesLifecycle = (profile: ResolvedNamedProfile, environment: NodeJS.ProcessEnv): boolean => {
+const usesLifecycle = (profile: ResolvedNamedProfile): boolean => {
   switch (profile.harness) {
-    case "agency":
     case "copilot":
-    case "omp":
       return true
-    case "jcode":
-      return !path.isAbsolute(environment.TRELLAGE_JCODE_BIN ?? "")
     case "claude":
       return (
         !profile.definitionKey.startsWith("preset-claude-") ||
@@ -150,7 +146,7 @@ const inspectLifecycle = async (
   context: NativeReadinessContext,
 ): Promise<ReadinessReason[]> => {
   const runtime = lifecycleRuntime(profile.harness)
-  if (!runtime || !usesLifecycle(profile, context.environment)) return []
+  if (!runtime || !usesLifecycle(profile)) return []
   const override = context.environment[`TRELLAGE_${profile.harness.toUpperCase()}_LIFECYCLE_BIN`]
   const executable =
     override && path.isAbsolute(override)
@@ -204,52 +200,6 @@ const inspectWorkingDirectories = async (
   return { reasons, setup }
 }
 
-const inspectAgencyConfiguration = async (context: NativeReadinessContext): Promise<ReadinessReason[]> => {
-  const reasons: ReadinessReason[] = []
-  for (const command of ["npm", "npx"])
-    if (!(await executableOnPath(command, context.environment))) reasons.push(missingCommand(command))
-  const root = path.join(context.environment.HOME ?? "", ".local/share/trellage/profiles/agency/trellage-azure")
-  const marker = path.join(root, ".managed-by-trellage-agency-profiles")
-  const markerInfo = await optionalStat(marker)
-  if (
-    !markerInfo?.isFile() ||
-    markerInfo.size > 128 ||
-    (await readFile(marker, "utf8")).trim() !== "trellage-agency-profile-v1"
-  )
-    reasons.push({
-      code: "missing-config",
-      message: "Agency profile setup is missing or invalid; run trx setup agency azure",
-      prerequisite: "agency-profile",
-    })
-  let worktree = path.resolve(context.cwd)
-  while (worktree !== path.dirname(worktree) && !(await optionalStat(path.join(worktree, ".git"))))
-    worktree = path.dirname(worktree)
-  const config = await optionalStat(path.join(worktree, "agency.toml"))
-  if (!config?.isFile())
-    reasons.push({
-      code: "missing-config",
-      message: "Agency needs a repository agency.toml",
-      prerequisite: "agency.toml",
-    })
-  return reasons
-}
-
-const inspectAgencyAuth = async (
-  context: NativeReadinessContext,
-): Promise<{ reasons: ReadinessReason[]; unverified: string[] }> => {
-  const envAuth = ["AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET", "AZURE_TENANT_ID"].every((name) =>
-    context.environment[name]?.trim(),
-  )
-  const reasons: ReadinessReason[] = []
-  if (!envAuth && !(await executableOnPath("az", context.environment)))
-    reasons.push({
-      code: "missing-config",
-      message: "Agency requires Azure environment credentials or the Azure CLI",
-      prerequisite: "azure-auth",
-    })
-  return { reasons, unverified: envAuth ? [] : ["azure-account-presence"] }
-}
-
 const inspectCopilotAuth = async (
   context: NativeReadinessContext,
 ): Promise<{ reasons: ReadinessReason[]; unverified: string[] }> => {
@@ -292,13 +242,7 @@ export const inspectProfileReadiness = async (
     const directories = await inspectWorkingDirectories(profile, context.environment)
     reasons.push(...directories.reasons)
     setup.push(...directories.setup)
-    if (profile.harness === "agency") {
-      reasons.push(...(await inspectAgencyConfiguration(context)))
-      const auth = await inspectAgencyAuth(context)
-      reasons.push(...auth.reasons)
-      unverified.push(...auth.unverified)
-    }
-    if (["copilot", "omp"].includes(profile.harness)) {
+    if (profile.harness === "copilot") {
       const auth = await inspectCopilotAuth(context)
       reasons.push(...auth.reasons)
       unverified.push(...auth.unverified)

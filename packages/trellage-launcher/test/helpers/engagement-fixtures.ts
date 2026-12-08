@@ -60,7 +60,6 @@ export const createEngagementFixture = async (directory: string) => {
         harness: "copilot",
         profiles: ["hve"],
         kind: "preset",
-        canonicalHarness: true,
         description: "Native HVE",
         commandPath: "/fixture/trx",
         herdrCompatibility: { status: "untested" },

@@ -4,41 +4,12 @@ import type { CompositionCatalog, CompositionCatalogEntry } from "./composition-
 import { ProfileReadinessKind, type ProfileReadinessResult } from "./guide-preflight.ts"
 
 /** Canonical Native harness identifiers. */
-export type NativeHarnessId =
-  | "agency"
-  | "claude"
-  | "codex"
-  | "copilot"
-  | "fx"
-  | "grok"
-  | "headlong"
-  | "jcode"
-  | "omp"
-  | "pi"
-  | "uji"
-  | "nodecode"
-  | "empryo"
+export type NativeHarnessId = "claude" | "codex" | "copilot" | "grok" | "pi"
 
-const allNativeHarnesses: ReadonlyArray<NativeHarnessId> = [
-  "agency",
-  "claude",
-  "codex",
-  "copilot",
-  "fx",
-  "grok",
-  "headlong",
-  "jcode",
-  "omp",
-  "pi",
-  "uji",
-  "nodecode",
-  "empryo",
-]
+const allNativeHarnesses: ReadonlyArray<NativeHarnessId> = ["claude", "codex", "copilot", "grok", "pi"]
 
-const updateCheckHarnesses: ReadonlySet<NativeHarnessId> = new Set(["copilot", "fx", "jcode", "omp"])
-const versionProbeHarnesses: ReadonlySet<NativeHarnessId> = new Set(
-  allNativeHarnesses.filter((harness) => harness !== "headlong"),
-)
+const updateCheckHarnesses: ReadonlySet<NativeHarnessId> = new Set(["copilot"])
+const versionProbeHarnesses: ReadonlySet<NativeHarnessId> = new Set(allNativeHarnesses)
 
 export interface NativeLauncherCapabilities {
   readonly doctorSupported: boolean
@@ -50,7 +21,7 @@ export interface NativeLauncherCapabilities {
 export const nativeLauncherCapabilities = (
   harness: string,
   lifecycle: CompositionCatalogEntry["lifecycle"] = isKnownNativeLauncher(harness) &&
-  !["codex", "fx", "grok", "headlong", "pi", "uji", "nodecode", "empryo"].includes(harness)
+  !["codex", "grok", "pi"].includes(harness)
     ? { runtime: harness, profile: "default" }
     : null,
 ): NativeLauncherCapabilities => {

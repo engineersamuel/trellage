@@ -46,13 +46,13 @@ class DeferredRunner implements CommandRunner {
 }
 
 const entry = (overrides: Partial<AdminProfileEntry>): AdminProfileEntry => ({
-  ref: overrides.ref ?? "native:jcode/default",
+  ref: overrides.ref ?? "native:copilot/default",
   surface: "native",
-  launcher: "jcode",
-  harness: "jcode",
+  launcher: "copilot",
+  harness: "copilot",
   name: "default",
-  description: "Prime native launcher.",
-  commandPath: "/opt/trellage/jcode/bin/trx",
+  description: "Copilot native launcher.",
+  commandPath: "/opt/trellage/copilot/bin/trx",
   doctorSupported: true,
   inventorySupported: true,
   health: "healthy",
@@ -64,10 +64,10 @@ const entry = (overrides: Partial<AdminProfileEntry>): AdminProfileEntry => ({
   version: "0.8.1",
   ...overrides,
   profiles: overrides.profiles ?? [overrides.name ?? "default"],
-  lifecycle: overrides.lifecycle ?? { runtime: "jcx", profile: overrides.name ?? "default" },
+  lifecycle: overrides.lifecycle ?? { runtime: "cpx", profile: overrides.name ?? "default" },
 })
 
-const current = (): CommandRunResult => ({ stdout: "jcx update: 0.8.1 is current", stderr: "", exitCode: 0 })
+const current = (): CommandRunResult => ({ stdout: "cpx update: 0.8.1 is current", stderr: "", exitCode: 0 })
 const emptyCache: AdminVersionCacheRecord = { schemaVersion: 2, entries: {} }
 
 const flush = async (): Promise<void> => {
@@ -81,7 +81,7 @@ describe("runBatchedVersionChecks", () => {
     const entries = [entry({})]
     const freshCache: AdminVersionCacheRecord = {
       schemaVersion: 2,
-      entries: { "native:jcode/default": { result: { current: true }, checkedAt: Date.now() } },
+      entries: { "native:copilot/default": { result: { current: true }, checkedAt: Date.now() } },
     }
 
     await runBatchedVersionChecks(entries, manager, freshCache)
@@ -100,7 +100,7 @@ describe("runBatchedVersionChecks", () => {
     await batch
 
     expect(runner.calls).toEqual([
-      { executable: "/opt/trellage/jcode/bin/trx", args: ["upgrade", "jcode", "default", "--check"] },
+      { executable: "/opt/trellage/copilot/bin/trx", args: ["upgrade", "copilot", "default", "--check"] },
     ])
     expect(manager.status(updateCheckRefFor(entries[0]!.ref)).state).toBe("success")
   })
@@ -111,7 +111,7 @@ describe("runBatchedVersionChecks", () => {
     const entries = [entry({})]
     const staleCache: AdminVersionCacheRecord = {
       schemaVersion: 2,
-      entries: { "native:jcode/default": { result: { current: true }, checkedAt: Date.now() - 25 * 60 * 60 * 1000 } },
+      entries: { "native:copilot/default": { result: { current: true }, checkedAt: Date.now() - 25 * 60 * 60 * 1000 } },
     }
 
     const batch = runBatchedVersionChecks(entries, manager, staleCache)
@@ -134,7 +134,7 @@ describe("runBatchedVersionChecks", () => {
   it("isolates one profile's failure from another profile's result", async () => {
     const runner = new DeferredRunner()
     const manager = new AdminRunManager({ runner })
-    const entries = [entry({ ref: "native:jcode/a", name: "a" }), entry({ ref: "native:jcode/b", name: "b" })]
+    const entries = [entry({ ref: "native:copilot/a", name: "a" }), entry({ ref: "native:copilot/b", name: "b" })]
 
     const batch = runBatchedVersionChecks(entries, manager, emptyCache, { maxConcurrent: 1 })
     await flush()
@@ -143,8 +143,8 @@ describe("runBatchedVersionChecks", () => {
     runner.resolveNext(current())
     await batch
 
-    expect(manager.status(updateCheckRefFor("native:jcode/a")).state).toBe("failure")
-    expect(manager.status(updateCheckRefFor("native:jcode/b")).state).toBe("success")
+    expect(manager.status(updateCheckRefFor("native:copilot/a")).state).toBe("failure")
+    expect(manager.status(updateCheckRefFor("native:copilot/b")).state).toBe("success")
   })
 
   it("bypasses a fresh cache entry when forceResync is set", async () => {
@@ -153,7 +153,7 @@ describe("runBatchedVersionChecks", () => {
     const entries = [entry({})]
     const freshCache: AdminVersionCacheRecord = {
       schemaVersion: 2,
-      entries: { "native:jcode/default": { result: { current: true }, checkedAt: Date.now() } },
+      entries: { "native:copilot/default": { result: { current: true }, checkedAt: Date.now() } },
     }
 
     const batch = runBatchedVersionChecks(entries, manager, freshCache, { forceResync: true })
@@ -178,7 +178,7 @@ describe("runBatchedVersionChecks", () => {
     await batch
 
     expect(results).toHaveLength(1)
-    expect(results[0]!.ref).toBe("native:jcode/default")
+    expect(results[0]!.ref).toBe("native:copilot/default")
     expect(results[0]!.entry.result).toEqual({ current: true, installed: "0.8.1" })
   })
 
@@ -230,8 +230,8 @@ describe("versionCheckResultForEntry", () => {
     runner.rejectNext(
       new CommandRunnerError({
         kind: "exited",
-        executable: "/opt/trellage/jcode/bin/trx",
-        args: ["upgrade", "jcode", "default", "--check"],
+        executable: "/opt/trellage/copilot/bin/trx",
+        args: ["upgrade", "copilot", "default", "--check"],
         stdout: "superpowers: update available (6.2.0 -> 6.3.0)",
         stderr: "",
         exitCode: 1,
@@ -252,10 +252,10 @@ describe("versionCheckResultForEntry", () => {
     runner.rejectNext(
       new CommandRunnerError({
         kind: "exited",
-        executable: "/opt/trellage/jcode/bin/trx",
-        args: ["upgrade", "jcode", "default", "--check"],
+        executable: "/opt/trellage/copilot/bin/trx",
+        args: ["upgrade", "copilot", "default", "--check"],
         stdout: "",
-        stderr: "jcx: failed to fetch or parse official manifest for default",
+        stderr: "cpx: failed to fetch or parse official manifest for default",
         exitCode: 2,
         message: "command exited with status 2",
       }),
@@ -264,7 +264,7 @@ describe("versionCheckResultForEntry", () => {
 
     expect(versionCheckResultForEntry(target, manager)).toEqual({
       malformed: true,
-      diagnostic: "update --check failure: jcx: failed to fetch or parse official manifest for default",
+      diagnostic: "update --check failure: cpx: failed to fetch or parse official manifest for default",
     })
   })
 })
@@ -272,14 +272,14 @@ describe("versionCheckResultForEntry", () => {
 describe("shouldAutoRetryMalformedVersion", () => {
   it("retries a malformed result not yet auto-retried this session", () => {
     expect(
-      shouldAutoRetryMalformedVersion({ malformed: true, diagnostic: "boom" }, "native:jcode:default", new Set()),
+      shouldAutoRetryMalformedVersion({ malformed: true, diagnostic: "boom" }, "native:copilot:default", new Set()),
     ).toBe(true)
   })
 
   it("never retries a non-malformed (current/mismatched) result", () => {
-    expect(shouldAutoRetryMalformedVersion({ current: true }, "native:jcode:default", new Set())).toBe(false)
+    expect(shouldAutoRetryMalformedVersion({ current: true }, "native:copilot:default", new Set())).toBe(false)
     expect(
-      shouldAutoRetryMalformedVersion({ current: false, latest: "0.9.0" }, "native:jcode:default", new Set()),
+      shouldAutoRetryMalformedVersion({ current: false, latest: "0.9.0" }, "native:copilot:default", new Set()),
     ).toBe(false)
   })
 
@@ -287,8 +287,8 @@ describe("shouldAutoRetryMalformedVersion", () => {
     expect(
       shouldAutoRetryMalformedVersion(
         { malformed: true, diagnostic: "boom" },
-        "native:jcode:default",
-        new Set(["native:jcode:default"]),
+        "native:copilot:default",
+        new Set(["native:copilot:default"]),
       ),
     ).toBe(false)
   })

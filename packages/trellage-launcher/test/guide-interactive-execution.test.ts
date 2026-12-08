@@ -50,20 +50,21 @@ const profile = (headlessPrompt: boolean): SelectedProfile => ({
   profiles: ["hve-core"],
   headlessPrompt,
 })
-// jcode is the one harness with no argv prompt at all, so jcx is the only
-// launcher still on Herdr's paste path.
+// grok has no argv prompt entry, so it stays on Herdr's paste path.
 const agentPromptProfile: SelectedProfile = {
   surface: "native",
-  harness: "jcode",
+  harness: "grok",
   commandPath: "/opt/trellage/bin/trx",
   profiles: ["reviewer"],
   headlessPrompt: false,
 }
 
+type RunInteractive = NonNullable<GuideInteractiveExecutionServices["runInteractive"]>
+
 const services = (
   runner: CommandRunner,
   writes: string[],
-  runInteractive: NonNullable<GuideInteractiveExecutionServices["runInteractive"]> = vi.fn(async () => undefined),
+  runInteractive: RunInteractive = vi.fn<RunInteractive>(async () => undefined),
 ): GuideInteractiveExecutionServices => ({
   runner,
   write: (text) => writes.push(text),
@@ -75,9 +76,9 @@ describe("interactive guide result execution", () => {
     const { candidate, execution } = goalTransportFixture()
     const runner = new RecordingRunner()
     const writes: string[] = []
-    await expect(executeGuideUiResult(
-      buildPrintResult(candidate.prompt, candidate.goalExecution), services(runner, writes),
-    )).resolves.toBe(0)
+    await expect(
+      executeGuideUiResult(buildPrintResult(candidate.prompt, candidate.goalExecution), services(runner, writes)),
+    ).resolves.toBe(0)
     expect(writes.join("")).toContain("Selected goal (not launched)")
     expect(writes.join("")).toContain("Type '/goal '")
     expect(writes.join("")).toContain(guideGoalActivationInput(execution, candidate.prompt).body)
@@ -89,17 +90,16 @@ describe("interactive guide result execution", () => {
     const { profile: selected, candidate } = goalTransportFixture()
     const runner = new RecordingRunner()
     const writes: string[] = []
-    const runInteractive = vi.fn(async () => {
+    const runInteractive = vi.fn<RunInteractive>(async () => {
       expect(writes.join("")).toContain("Type '/goal '")
       return undefined
     })
-    await expect(executeGuideUiResult(
-      buildCurrentTerminalResult(selected, candidate.prompt, "/repo", candidate.goalExecution),
-      {
+    await expect(
+      executeGuideUiResult(buildCurrentTerminalResult(selected, candidate.prompt, "/repo", candidate.goalExecution), {
         ...services(runner, writes, runInteractive),
         checkReadiness: async () => ({ kind: ProfileReadinessKind.Ready, summary: "Fixture runtime checked." }),
-      },
-    )).resolves.toBe(0)
+      }),
+    ).resolves.toBe(0)
     expect(runInteractive).toHaveBeenCalledWith(
       { executable: selected.commandPath, args: ["run", "codex", "superpowers"] },
       { cwd: "/repo", env: expect.objectContaining({ TRELLAGE_AUTOMATION: "1" }) },
@@ -112,14 +112,13 @@ describe("interactive guide result execution", () => {
     const { profile: selected, candidate } = goalTransportFixture("claude-goal")
     const runner = new RecordingRunner()
     const writes: string[] = []
-    const runInteractive = vi.fn(async () => undefined)
-    await expect(executeGuideUiResult(
-      buildCurrentTerminalResult(selected, candidate.prompt, "/repo", candidate.goalExecution),
-      {
+    const runInteractive = vi.fn<RunInteractive>(async () => undefined)
+    await expect(
+      executeGuideUiResult(buildCurrentTerminalResult(selected, candidate.prompt, "/repo", candidate.goalExecution), {
         ...services(runner, writes, runInteractive),
         checkReadiness: async () => ({ kind: ProfileReadinessKind.Ready, summary: "Fixture runtime checked." }),
-      },
-    )).resolves.toBe(0)
+      }),
+    ).resolves.toBe(0)
     expect(runInteractive).toHaveBeenCalledWith(
       { executable: selected.commandPath, args: ["run", "claude", "default", "--", "-p", candidate.prompt] },
       { cwd: "/repo", env: expect.objectContaining({ TRELLAGE_AUTOMATION: "1" }) },
@@ -134,15 +133,29 @@ describe("interactive guide result execution", () => {
       { stdout: "", stderr: "", exitCode: 0 },
     ])
     const writes: string[] = []
-    await expect(executeGuideUiResult(
-      buildCurrentHerdrWorkspaceResult(selected, candidate.prompt, "/repo", { workspaceId: "2", paneId: "2-1", surface: "pane" }, "right", candidate.goalExecution),
-      {
-        ...services(runner, writes),
-        checkReadiness: async () => ({ kind: ProfileReadinessKind.Ready, summary: "Fixture runtime checked." }),
-      },
-    )).resolves.toBe(2)
+    await expect(
+      executeGuideUiResult(
+        buildCurrentHerdrWorkspaceResult(
+          selected,
+          candidate.prompt,
+          "/repo",
+          { workspaceId: "2", paneId: "2-1", surface: "pane" },
+          "right",
+          candidate.goalExecution,
+        ),
+        {
+          ...services(runner, writes),
+          checkReadiness: async () => ({ kind: ProfileReadinessKind.Ready, summary: "Fixture runtime checked." }),
+        },
+      ),
+    ).resolves.toBe(2)
     expect(runner.calls).toHaveLength(2)
-    expect(runner.calls[1]?.args).toEqual(["pane", "run", "2-3", "env TRELLAGE_AUTOMATION=1 /opt/trellage/bin/trx run claude default"])
+    expect(runner.calls[1]?.args).toEqual([
+      "pane",
+      "run",
+      "2-3",
+      "env TRELLAGE_AUTOMATION=1 /opt/trellage/bin/trx run claude default",
+    ])
     expect(writes.join("")).toContain("needs-input in pane 2-3")
     expect(writes.join("")).toContain("The goal has not been activated.")
     expect(writes.join("")).toContain("Type '/goal '")
@@ -152,17 +165,18 @@ describe("interactive guide result execution", () => {
     const { profile: selected, candidate } = goalTransportFixture()
     const runner = new RecordingRunner()
     const writes: string[] = []
-    const runInteractive = vi.fn(async () => undefined)
-    await expect(executeGuideUiResult(
-      buildCurrentTerminalResult(selected, candidate.prompt, "/repo", candidate.goalExecution),
-      {
+    const runInteractive = vi.fn<RunInteractive>(async () => undefined)
+    await expect(
+      executeGuideUiResult(buildCurrentTerminalResult(selected, candidate.prompt, "/repo", candidate.goalExecution), {
         ...services(runner, writes, runInteractive),
         checkReadiness: async () => ({
-          kind: ProfileReadinessKind.Blocked, summary: "Goal activation is blocked",
-          diagnostic: "Managed goals are disabled.", goalReadiness: "blocked",
+          kind: ProfileReadinessKind.Blocked,
+          summary: "Goal activation is blocked",
+          diagnostic: "Managed goals are disabled.",
+          goalReadiness: "blocked",
         }),
-      },
-    )).rejects.toThrow("Managed goals are disabled.")
+      }),
+    ).rejects.toThrow("Managed goals are disabled.")
     expect(runInteractive).not.toHaveBeenCalled()
     expect(writes.join("")).toContain("Resolve the error before native input.")
     expect(writes.join("")).toContain(guideGoalActivationInput(candidate.goalExecution, candidate.prompt).body)
@@ -172,16 +186,31 @@ describe("interactive guide result execution", () => {
     const { profile: selected, candidate } = goalTransportFixture()
     const runner = new RecordingRunner([
       { stdout: '{"result":{"pane":{"pane_id":"2-3"}}}', stderr: "", exitCode: 0 },
-      new CommandRunnerError({ kind: "exited", executable: "herdr", args: ["pane", "run"], message: "pane startup failed", exitCode: 1 }),
+      new CommandRunnerError({
+        kind: "exited",
+        executable: "herdr",
+        args: ["pane", "run"],
+        message: "pane startup failed",
+        exitCode: 1,
+      }),
     ])
     const writes: string[] = []
-    await expect(executeGuideUiResult(
-      buildCurrentHerdrWorkspaceResult(selected, candidate.prompt, "/exact/checkout", { workspaceId: "2", paneId: "2-1", surface: "pane" }, "right", candidate.goalExecution),
-      {
-        ...services(runner, writes),
-        checkReadiness: async () => ({ kind: ProfileReadinessKind.Ready, summary: "Fixture runtime checked." }),
-      },
-    )).rejects.toMatchObject({ kind: "startup", paneId: "2-3", cwd: "/exact/checkout", message: "pane startup failed" })
+    await expect(
+      executeGuideUiResult(
+        buildCurrentHerdrWorkspaceResult(
+          selected,
+          candidate.prompt,
+          "/exact/checkout",
+          { workspaceId: "2", paneId: "2-1", surface: "pane" },
+          "right",
+          candidate.goalExecution,
+        ),
+        {
+          ...services(runner, writes),
+          checkReadiness: async () => ({ kind: ProfileReadinessKind.Ready, summary: "Fixture runtime checked." }),
+        },
+      ),
+    ).rejects.toMatchObject({ kind: "startup", paneId: "2-3", cwd: "/exact/checkout", message: "pane startup failed" })
     expect(writes.join("")).toContain("Pane: 2-3. Directory: /exact/checkout.")
     expect(writes.join("")).toContain("Type '/goal '")
     expect(writes.join("")).toContain(guideGoalActivationInput(candidate.goalExecution, candidate.prompt).body)
@@ -232,7 +261,7 @@ describe("interactive guide result execution", () => {
   it("prints manual-paste content before an interactive terminal launch", async () => {
     const runner = new RecordingRunner()
     const writes: string[] = []
-    const runInteractive = vi.fn(async () => undefined)
+    const runInteractive = vi.fn<RunInteractive>(async () => undefined)
     const result = buildCurrentTerminalResult(profile(false), "Draft the post.", "/repo")
 
     await expect(executeGuideUiResult(result, services(runner, writes, runInteractive))).resolves.toBe(0)
@@ -246,7 +275,7 @@ describe("interactive guide result execution", () => {
   it("does not print an argv-delivered terminal prompt", async () => {
     const runner = new RecordingRunner()
     const writes: string[] = []
-    const runInteractive = vi.fn(async () => undefined)
+    const runInteractive = vi.fn<RunInteractive>(async () => undefined)
     const result = buildCurrentTerminalResult(profile(true), "Draft the post.", "/repo")
 
     await expect(executeGuideUiResult(result, services(runner, writes, runInteractive))).resolves.toBe(0)
@@ -266,7 +295,7 @@ describe("interactive guide result execution", () => {
   it("passes a Codex prompt positionally without printing manual-paste instructions", async () => {
     const runner = new RecordingRunner()
     const writes: string[] = []
-    const runInteractive = vi.fn(async () => undefined)
+    const runInteractive = vi.fn<RunInteractive>(async () => undefined)
     const result = buildCurrentTerminalResult(
       {
         surface: "native",
@@ -297,7 +326,7 @@ describe("interactive guide result execution", () => {
     const runner = new RecordingRunner()
     const writes: string[] = []
     const result = buildCurrentTerminalResult(profile(true), "Draft the post.", "/repo")
-    const runInteractive = vi.fn(async () => {
+    const runInteractive = vi.fn<RunInteractive>(async () => {
       throw new CommandRunnerError({
         kind: "exited",
         executable: command.executable,
@@ -313,7 +342,7 @@ describe("interactive guide result execution", () => {
   it("rejects an unknown result action without running a command", async () => {
     const runner = new RecordingRunner()
     const writes: string[] = []
-    const runInteractive = vi.fn(async () => undefined)
+    const runInteractive = vi.fn<RunInteractive>(async () => undefined)
 
     await expect(
       executeGuideUiResult(
@@ -377,7 +406,12 @@ describe("interactive guide result execution", () => {
     expect(runner.calls).toHaveLength(2)
     expect(runner.calls[1]).toMatchObject({
       executable: "herdr",
-      args: ["pane", "run", "2-3", "env TRELLAGE_AUTOMATION=1 /opt/trellage/bin/trx run copilot hve-core -- -i 'Draft the post.'"],
+      args: [
+        "pane",
+        "run",
+        "2-3",
+        "env TRELLAGE_AUTOMATION=1 /opt/trellage/bin/trx run copilot hve-core -- -i 'Draft the post.'",
+      ],
     })
     expect(writes).toHaveLength(0)
   })
@@ -471,7 +505,7 @@ describe("interactive guide result execution", () => {
     await expect(executeGuideUiResult(result, services(runner, writes))).rejects.toThrow("pane launch failed")
     expect(runner.calls[2]).toMatchObject({
       executable: "herdr",
-      args: ["pane", "run", "3-1", "env TRELLAGE_AUTOMATION=1 /opt/trellage/bin/trx run jcode reviewer"],
+      args: ["pane", "run", "3-1", "env TRELLAGE_AUTOMATION=1 /opt/trellage/bin/trx run grok reviewer"],
       options: { cwd: "/actual/path" },
     })
     expect(writes).toEqual(["Profile launch did not complete. Selected prompt:\n\nDraft the post.\n"])
@@ -490,12 +524,7 @@ describe("interactive guide result execution", () => {
       { stdout: "", stderr: "", exitCode: 0 },
     ])
     const writes: string[] = []
-    const result = buildExistingHerdrWorktreeResult(
-      agentPromptProfile,
-      "Draft the post.",
-      "/primary",
-      "/existing/path",
-    )
+    const result = buildExistingHerdrWorktreeResult(agentPromptProfile, "Draft the post.", "/primary", "/existing/path")
 
     await expect(executeGuideUiResult(result, services(runner, writes))).resolves.toBe(0)
     expect(runner.calls[0]).toMatchObject({
@@ -504,7 +533,7 @@ describe("interactive guide result execution", () => {
     })
     expect(runner.calls[1]).toMatchObject({
       executable: "herdr",
-      args: ["pane", "run", "4-1", "env TRELLAGE_AUTOMATION=1 /opt/trellage/bin/trx run jcode reviewer"],
+      args: ["pane", "run", "4-1", "env TRELLAGE_AUTOMATION=1 /opt/trellage/bin/trx run grok reviewer"],
       options: { cwd: "/returned/path" },
     })
     expect(writes).toHaveLength(0)

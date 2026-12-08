@@ -34,18 +34,13 @@ scan_legacy_identity() {
   || fail 'standalone pstack launcher prototype remains'
 [[ -d "$repo_root/prototypes/trellage-copilot-profiles" ]] \
   || fail 'Copilot profiles prototype path is missing'
-[[ -d "$repo_root/prototypes/trellage-agency-profiles" ]] \
-  || fail 'Agency profiles prototype path is missing'
 [[ -d "$repo_root/prototypes/trellage-claude-profiles" ]] \
   || fail 'Claude profile prototype path is missing'
 [[ -d "$repo_root/prototypes/trellage-claude-common" ]] \
   || fail 'shared native Claude prototype path is missing'
-[[ ! -e "$repo_root/prototypes/trellage-fx-profiles" ]] \
-  || fail 'retired Fx launcher package remains'
 [[ ! -e "$repo_root/prototypes/trellage-profiles" ]] \
   || fail 'ambiguous legacy Copilot profiles prototype path remains'
 [[ ! -e "$repo_root/prototypes/trellage-grok-profiles" ]] || fail 'legacy Grok profiles prototype path remains'
-[[ -d "$repo_root/prototypes/trellage-jcode-profiles" ]] || fail 'jcode profile prototype path is missing'
 [[ ! -e "$repo_root/prototypes/harness-profiles" ]] || fail 'legacy Copilot profiles prototype path remains'
 [[ ! -e "$repo_root/prototypes/harness-grok-profiles" ]] || fail 'legacy Grok profiles prototype path remains'
 
@@ -53,15 +48,6 @@ grep -Eq "^\\.PHONY:.* native-copilot-profiles( |$)" "$repo_root/Makefile" \
   || fail "Makefile does not declare native-copilot-profiles phony"
 grep -Eq "^PARALLEL_TEST_TARGETS :=.* native-copilot-profiles( |$)" "$repo_root/Makefile" \
   || fail "Makefile test does not run native-copilot-profiles"
-for target in native-agency-profile native-jcode-profile native-omp-profile; do
-  grep -Eq "^\\.PHONY:.* ${target}( |$)" "$repo_root/Makefile" \
-    || fail "Makefile does not declare ${target} phony"
-  grep -Eq "^PROFILE_ONLY_TEST_TARGETS :=.* ${target}( |$)" "$repo_root/Makefile" \
-    || fail "Makefile does not keep ${target} for profile-only runs"
-  if grep -Eq "^(PARALLEL_TEST_TARGETS|TIMING_SENSITIVE_TEST_TARGETS|FINAL_TEST_TARGETS) :=.* ${target}( |$)" "$repo_root/Makefile"; then
-    fail "Makefile full run still runs profile-only ${target}"
-  fi
-done
 for target in native-claude-profile native-tui-matrix-test; do
   grep -Eq "^\\.PHONY:.* ${target}( |$)" "$repo_root/Makefile" \
     || fail "Makefile does not declare ${target} phony"
@@ -84,12 +70,8 @@ fi
   || fail 'parallel launcher target must not run the fingerprint performance contract'
 grep -Fqx $'\t$(UNIX_ONLY) bash prototypes/trellage-copilot-profiles/tests/contract.sh' \
   "$repo_root/Makefile" || fail 'Makefile Copilot profiles target is stale'
-grep -Fqx $'\tbash prototypes/trellage-agency-profiles/tests/contract.sh' \
-  "$repo_root/Makefile" || fail 'Makefile Agency profile target is stale'
 grep -Fqx $'\t$(UNIX_ONLY) bash prototypes/trellage-claude-profiles/tests/contract.sh' \
   "$repo_root/Makefile" || fail 'Makefile Claude profile target is stale'
-grep -Fqx $'\tbash prototypes/trellage-jcode-profiles/tests/contract.sh' \
-  "$repo_root/Makefile" || fail 'Makefile jcode profile target is stale'
 
 audit_error_output="$(mktemp "${TMPDIR:-/tmp}/trellage-identity-audit-error.XXXXXX")"
 trap 'rm -f -- "$audit_error_output"' EXIT
@@ -108,10 +90,8 @@ grep -Fq 'trellage identity contract: rg audit failed with status ' \
 
 scan_legacy_identity \
   "$repo_root/prototypes/trellage-copilot-profiles" \
-  "$repo_root/prototypes/trellage-agency-profiles" \
   "$repo_root/prototypes/trellage-claude-common" \
   "$repo_root/prototypes/trellage-claude-profiles" \
-  "$repo_root/prototypes/trellage-jcode-profiles" \
   "$repo_root/Makefile" \
   || fail 'legacy product identity remains or the operational audit failed'
 
