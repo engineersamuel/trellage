@@ -1,28 +1,44 @@
 import "./spec.css"
+import { el } from "./dom"
 // Worker spec dialog, shared by both UIs: what a worker was started with and what its runtime loaded.
 // Data comes from GET /api/workers/<id>/spec.
 
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] => {
-  const e = document.createElement(tag)
-  if (cls) e.className = cls
-  if (text) e.textContent = text
-  return e
-}
-
 type Spec = {
-  id: string; name: string; role: string; model: string; auth: string; owner: string; home: string; step: string | null
-  worktree: { path: string | null; repository: string | null; branch: string | null; base: string | null; head: string | null; folder: string | null; conversation: { id: string; title: string } | null }
+  id: string
+  name: string
+  role: string
+  model: string
+  auth: string
+  owner: string
+  home: string
+  step: string | null
+  worktree: {
+    path: string | null
+    repository: string | null
+    branch: string | null
+    base: string | null
+    head: string | null
+    folder: string | null
+    conversation: { id: string; title: string } | null
+  }
   skills: { name: string; dir: string | null; healed: boolean; loaded: boolean }[]
   loadedSkills: { name: string; source: string; enabled: boolean; requested: boolean; path: string | null }[]
   mcpServers: { name: string; status: string; source: string | null }[]
-  plugins: string[]; customTools: string[]; skillDirectories: string[]; extraPath: string[]
-  systemPrompt: string | null; sessionId: string | null
+  plugins: string[]
+  customTools: string[]
+  skillDirectories: string[]
+  extraPath: string[]
+  systemPrompt: string | null
+  sessionId: string | null
 }
 
 const copyBtn = (text: string) => {
   const b = el("button", "sfs-copy", "Copy")
   b.title = text
-  b.onclick = () => void navigator.clipboard?.writeText(text).then(() => ((b.textContent = "Copied"), setTimeout(() => (b.textContent = "Copy"), 1200)))
+  b.onclick = () =>
+    void navigator.clipboard
+      ?.writeText(text)
+      .then(() => ((b.textContent = "Copied"), setTimeout(() => (b.textContent = "Copy"), 1200)))
   return b
 }
 
@@ -57,12 +73,24 @@ export const renderSpec = (s: Spec): HTMLElement => {
       row("Path", wt.path, true),
       row("Conversation", wt.conversation?.title ?? null),
     ),
-    section("Agent", row("Role", s.role), row("Step", s.step), row("Model", `${s.model} · ${s.auth}`), row("Owner", s.owner), row("Session", s.sessionId), row("Home", s.home, true)),
+    section(
+      "Agent",
+      row("Role", s.role),
+      row("Step", s.step),
+      row("Model", `${s.model} · ${s.auth}`),
+      row("Owner", s.owner),
+      row("Session", s.sessionId),
+      row("Home", s.home, true),
+    ),
   )
   const req = s.skills.length
     ? s.skills.map((k) => {
         const r = el("div", `sfs-skill ${k.loaded ? "ok" : "bad"}`)
-        r.append(el("span", "sfs-mark", k.loaded ? "✓" : "✗"), el("b", "", k.name), el("span", "sfs-muted", `${k.loaded ? "loaded" : "NOT loaded"}${k.healed ? " · healed copy" : ""}`))
+        r.append(
+          el("span", "sfs-mark", k.loaded ? "✓" : "✗"),
+          el("b", "", k.name),
+          el("span", "sfs-muted", `${k.loaded ? "loaded" : "NOT loaded"}${k.healed ? " · healed copy" : ""}`),
+        )
         if (k.dir) r.title = k.dir
         return r
       })
@@ -77,12 +105,24 @@ export const renderSpec = (s: Spec): HTMLElement => {
     if (k.path) r.title = k.path
     det.append(r)
   }
-  out.append(section("Loaded skills", s.loadedSkills.length ? det : empty("The runtime has not reported its skills yet.")))
   out.append(
-    section("MCP servers", ...(s.mcpServers.length ? s.mcpServers.map((m) => row(m.name, `${m.status}${m.source ? ` · ${m.source}` : ""}`)) : [empty("None.")])),
+    section("Loaded skills", s.loadedSkills.length ? det : empty("The runtime has not reported its skills yet.")),
+  )
+  out.append(
+    section(
+      "MCP servers",
+      ...(s.mcpServers.length
+        ? s.mcpServers.map((m) => row(m.name, `${m.status}${m.source ? ` · ${m.source}` : ""}`))
+        : [empty("None.")]),
+    ),
     section("Plugins", ...(s.plugins.length ? s.plugins.map((p) => row("", p)) : [empty("None.")])),
     section("Custom tools", s.customTools.length ? el("p", "sfs-mono", s.customTools.join(", ")) : empty("None.")),
-    section("Environment", row("Skill folders", s.skillDirectories.join("\n") || null), row("Extra PATH", s.extraPath.join("\n") || null), row("System prompt", s.systemPrompt)),
+    section(
+      "Environment",
+      row("Skill folders", s.skillDirectories.join("\n") || null),
+      row("Extra PATH", s.extraPath.join("\n") || null),
+      row("System prompt", s.systemPrompt),
+    ),
   )
   return out
 }

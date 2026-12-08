@@ -4,6 +4,7 @@ import { subscribeApprovals, type Approvals } from "./approvals"
 import { Effect } from "effect"
 import { fire, json, runOr, send } from "./http"
 import { Folder, Threads, type Thread } from "./schemas"
+import { el } from "./dom"
 // Conversation sidebar shared by both UIs. Plain DOM, mounted once per page, like the decision center.
 // Conversations are grouped under folders: "General" (the global coordinator) and one per git repo.
 // A repo conversation gets its own worktree and sub-coordinator on the server.
@@ -39,13 +40,6 @@ const threadHref = (threadId: string): string => {
   const url = new URL(window.location.href)
   url.searchParams.set("thread", threadId)
   return url.href
-}
-
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] => {
-  const e = document.createElement(tag)
-  if (cls) e.className = cls
-  if (text) e.textContent = text
-  return e
 }
 
 /** One Chief of Staff (ADR 0008): "new" in the General folder opens the CoS conversation. */

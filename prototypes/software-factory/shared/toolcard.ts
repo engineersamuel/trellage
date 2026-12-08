@@ -2,6 +2,7 @@ import "./toolcard.css"
 import type { FileDiff } from "./diff"
 import { renderDiffs } from "./diffview"
 import { path, toolGlyph, type Shape } from "./toolglyphs"
+import { el } from "./dom"
 // Tool Call Card and Tool Call Group, ported to plain DOM from affectUI
 // (MIT, https://www.affectui.com/components/tool-call-card). Same markup, classes and behavior,
 // without React: a card is built once and then patched, so its CSS animations play only when
@@ -36,13 +37,6 @@ export type GroupInput = { id: string; label: string; cards: readonly CardInput[
 const SVG_NS = "http://www.w3.org/2000/svg"
 const CODE_CAP = 220
 const OPEN_MAX = 640
-
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] => {
-  const e = document.createElement(tag)
-  if (cls) e.className = cls
-  if (text) e.textContent = text
-  return e
-}
 
 const svg = (cls: string, viewBox: string, shapes: readonly Shape[]): SVGSVGElement => {
   const s = document.createElementNS(SVG_NS, "svg")
