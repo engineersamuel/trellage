@@ -1,9 +1,5 @@
 /** Admin composition rows and their lazily refreshed operational state. */
-import {
-  loadProfileGuide,
-  profileGuideIdentityKey,
-  type ProfileGuideIdentity,
-} from "@trellage/guide-core"
+import { loadProfileGuide, profileGuideIdentityKey, type ProfileGuideIdentity } from "@trellage/guide-core"
 import type { CompositionCatalog, CompositionCatalogEntry } from "./composition-catalog.ts"
 import { ProfileReadinessKind, type ProfileReadinessResult } from "./guide-preflight.ts"
 
@@ -19,17 +15,30 @@ export type NativeHarnessId =
   | "jcode"
   | "omp"
   | "pi"
-  | "prime"
   | "uji"
   | "nodecode"
   | "empryo"
 
 const allNativeHarnesses: ReadonlyArray<NativeHarnessId> = [
-  "agency", "claude", "codex", "copilot", "fx", "grok", "headlong", "jcode", "omp", "pi", "prime", "uji", "nodecode", "empryo",
+  "agency",
+  "claude",
+  "codex",
+  "copilot",
+  "fx",
+  "grok",
+  "headlong",
+  "jcode",
+  "omp",
+  "pi",
+  "uji",
+  "nodecode",
+  "empryo",
 ]
 
-const updateCheckHarnesses: ReadonlySet<NativeHarnessId> = new Set(["copilot", "fx", "jcode", "omp", "prime"])
-const versionProbeHarnesses: ReadonlySet<NativeHarnessId> = new Set(allNativeHarnesses.filter((harness) => harness !== "headlong"))
+const updateCheckHarnesses: ReadonlySet<NativeHarnessId> = new Set(["copilot", "fx", "jcode", "omp"])
+const versionProbeHarnesses: ReadonlySet<NativeHarnessId> = new Set(
+  allNativeHarnesses.filter((harness) => harness !== "headlong"),
+)
 
 export interface NativeLauncherCapabilities {
   readonly doctorSupported: boolean
@@ -40,12 +49,18 @@ export interface NativeLauncherCapabilities {
 
 export const nativeLauncherCapabilities = (
   harness: string,
-  lifecycle: CompositionCatalogEntry["lifecycle"] = isKnownNativeLauncher(harness) && !["codex", "fx", "grok", "headlong", "pi", "uji", "nodecode", "empryo"].includes(harness)
+  lifecycle: CompositionCatalogEntry["lifecycle"] = isKnownNativeLauncher(harness) &&
+  !["codex", "fx", "grok", "headlong", "pi", "uji", "nodecode", "empryo"].includes(harness)
     ? { runtime: harness, profile: "default" }
     : null,
 ): NativeLauncherCapabilities => {
   if (!isKnownNativeLauncher(harness)) {
-    return { doctorSupported: false, inventorySupported: false, updateCheckSupported: false, harnessVersionSupported: false }
+    return {
+      doctorSupported: false,
+      inventorySupported: false,
+      updateCheckSupported: false,
+      harnessVersionSupported: false,
+    }
   }
   return {
     doctorSupported: lifecycle !== null,

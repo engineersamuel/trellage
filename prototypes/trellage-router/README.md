@@ -19,7 +19,6 @@ also require Node.js. Install the root source workspace dependencies with
 (cd ../trellage-claude-profiles && ./install.sh)
 (cd ../trellage-jcode-profiles && ./install.sh)
 (cd ../trellage-omp-profiles && ./install.sh)
-(cd ../trellage-prime-profiles && ./install.sh)
 ./install.sh
 ```
 
@@ -325,18 +324,15 @@ queued jobs do not block read-only review. They must be finished or removed
 before a new agent can take
 over the terminal. Symlinks, special files, and submodules cannot be selected.
 
-**Optimize** is separate from review. Press `o` in Guide to select skills
-(**First principles**, **Behavior preservation**, **Improve codebase
-architecture**, **UI and CSS** from [good-css.com](https://good-css.com)) and
-run them on the whole repository, not on a change set. Run them in the Copilot
-SDK in this terminal (all tools and permissions approved), or hand them to a
-Copilot, Codex, or Claude harness in this terminal, a new Herdr tab, or a new
-Herdr worktree. Harness runs are composed with only the selected skills'
-managed skills through `trx run HARNESS --no-always --skill OWNER/REPO:NAME`. Harness runs keep the harness's own permission settings.
-Skills are defined in `packages/trellage-launcher/src/guide-optimize.ts`.
-The architecture skill downloads its managed bundle before each run.
-`mise run trx-optimize-test -- --live` runs Optimize through the real Copilot SDK
-on a throwaway repository.
+**Optimize** is separate from review. Press `o` in Guide to select skills (**First principles**,
+**Behavior preservation**, **Improve codebase architecture**, **UI and CSS** from [good-css.com](https://good-css.com))
+and run them on the whole repository, not on a change set. Run them in the Copilot SDK in this terminal (all tools and
+permissions approved), or hand them to a Copilot, Codex, or Claude harness in this terminal, a new Herdr tab, or a new
+Herdr worktree. Harness runs are composed with only the selected skills' managed skills through
+`trx run HARNESS --no-always --skill OWNER/REPO:NAME`. Harness runs keep the harness's own permission settings. Skills
+are defined in `packages/trellage-launcher/src/guide-optimize.ts`. The architecture skill downloads its managed bundle
+before each run. `mise run trx-optimize-test -- --live` runs Optimize through the real Copilot SDK on a throwaway
+repository.
 
 The non-interactive API is side-effect-free:
 
@@ -397,10 +393,10 @@ as proof that an item is current. The confirmed selection is fixed when
 you press `y`; floating releases can still advance before an updater runs.
 When nothing is selected, `y` does not start a maintenance run.
 
-Native skill-only changes do not invoke a harness updater. Selected Native harness updates retain a required final managed-skill sync
-for their affected profiles; these dependencies are summarized rather than
-shown as unrelated skill updates. Shared-cache-only changes can run without
-profile copies. `U` remains the selected harness-only maintenance action.
+Native skill-only changes do not invoke a harness updater. Selected Native harness updates retain a required final
+managed-skill sync for their affected profiles; these dependencies are summarized rather than shown as unrelated skill
+updates. Shared-cache-only changes can run without profile copies. `U` remains the selected harness-only maintenance
+action.
 
 In `trx admin`, select a profile, press `U`, then `y` to update its harness.
 The confirmation names the affected surface and number of profiles. `U`
@@ -414,7 +410,7 @@ Use PageUp/PageDown to scroll and `q` or Esc to return to the list.
 Output history is kept only for the current Admin session, not in a log file.
 
 Copilot, Codex, and Claude update once per shared host binary. Oh My Pi, JCode,
-Pi Coding Agent, and Prime use `trx upgrade HARNESS PROFILE` once per shared
+and Pi Coding Agent use `trx upgrade HARNESS PROFILE` once per shared
 runtime. Grok, Uji, Fx, Headlong, and Agency are externally managed: Admin shows
 their installed version when the harness exposes one, but does not offer a fake
 updater. Plugin updates are not used as a substitute.
@@ -569,7 +565,6 @@ refuse to launch and print the reason:
 - `omp` installs managed skills and profile overlays before every launch.
 - `agency` launches its managed Copilot profile.
 - `jcode` discovers repository context and cannot switch it off.
-- `prime` repairs its runtime before launch and keeps its native kernel.
 - `fx` uses the host `HOME` and `~/.fx` by design.
 - `uji` workspace and tool isolation has not been verified.
 

@@ -4,13 +4,13 @@ import type { AdminProfileEntry } from "../src/admin-model.ts"
 import { buildUpdateCheckCommand, parseUpdateCheckOutput, versionColumnsFor } from "../src/admin-version-check.ts"
 
 const entry: AdminProfileEntry = {
-  ref: "native:prime:default",
+  ref: "native:jcode:default",
   surface: "native",
-  launcher: "prime",
-  harness: "prime",
+  launcher: "jcode",
+  harness: "jcode",
   name: "default",
   profiles: ["default"],
-  lifecycle: { runtime: "prx", profile: "default" },
+  lifecycle: { runtime: "jcx", profile: "default" },
   description: "Prime native profile.",
   commandPath: "/usr/local/bin/trx",
   doctorSupported: true,
@@ -28,18 +28,21 @@ describe("buildUpdateCheckCommand", () => {
   it("builds `update --check PROFILE` against the entry's own command path", () => {
     expect(buildUpdateCheckCommand(entry)).toEqual({
       executable: "/usr/local/bin/trx",
-      args: ["upgrade", "prime", "default", "--check"],
+      args: ["upgrade", "jcode", "default", "--check"],
     })
   })
 })
 
 describe("parseUpdateCheckOutput", () => {
-  it("parses the prime/jcode/omp 'is current' message family", () => {
-    expect(parseUpdateCheckOutput("prx update: 0.8.1 is current", "0.8.1")).toEqual({ current: true, installed: "0.8.1" })
+  it("parses the jcode/omp 'is current' message family", () => {
+    expect(parseUpdateCheckOutput("jcx update: 0.8.1 is current", "0.8.1")).toEqual({
+      current: true,
+      installed: "0.8.1",
+    })
   })
 
-  it("parses the prime/jcode/omp '-> available' message family", () => {
-    expect(parseUpdateCheckOutput("prx update: 0.8.1 -> 0.9.0 available", "0.8.1")).toEqual({
+  it("parses the jcode/omp '-> available' message family", () => {
+    expect(parseUpdateCheckOutput("jcx update: 0.8.1 -> 0.9.0 available", "0.8.1")).toEqual({
       current: false,
       installed: "0.8.1",
       latest: "0.9.0",
@@ -64,15 +67,16 @@ describe("parseUpdateCheckOutput", () => {
   })
 
   it("reports empty output as malformed", () => {
-    expect(parseUpdateCheckOutput("", "0.8.1")).toMatchObject({ malformed: true, diagnostic: expect.stringContaining("no output") })
+    expect(parseUpdateCheckOutput("", "0.8.1")).toMatchObject({
+      malformed: true,
+      diagnostic: expect.stringContaining("no output"),
+    })
   })
 
   it("reports unrecognized output as malformed rather than guessing a version", () => {
     const result = parseUpdateCheckOutput("some completely unrelated banner text", "0.8.1")
-    expect(result).toMatchObject({ malformed: true })
-    if ("malformed" in result) expect(result.diagnostic).toContain("unrecognized")
+    expect(result).toMatchObject({ malformed: true, diagnostic: expect.stringContaining("unrecognized") })
   })
-
 })
 
 describe("versionColumnsFor", () => {

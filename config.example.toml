@@ -730,10 +730,6 @@ harnesses = [ "omp" ]
 label = "pi / default"
 harnesses = [ "pi" ]
 
-[native.profiles.preset-prime-default]
-label = "prime / default"
-harnesses = [ "prime" ]
-
 [native.profiles.preset-uji-default]
 label = "uji / default"
 harnesses = [ "uji" ]
@@ -850,13 +846,6 @@ strengths = [ "Customizable coding workflows with Pi tools and extensions", "Pro
 weaknesses = [ "Work requiring an OS-level sandbox; isolated agent state is not a security boundary" ]
 best_for = [ "Customizable coding workflows with Pi tools and extensions", "Profile-isolated sessions with explicitly selected skills" ]
 avoid_for = [ "Work requiring an OS-level sandbox; isolated agent state is not a security boundary" ]
-
-[native.harnesses.prime.selection]
-description = "Prime agent with managed proxy routing and a Python/IPython execution runtime."
-strengths = [ "Engineering sessions that benefit from an IPython execution kernel" ]
-weaknesses = [ "Minimal setups without the Python runtime dependencies" ]
-best_for = [ "Engineering sessions that benefit from an IPython execution kernel" ]
-avoid_for = [ "Minimal setups without the Python runtime dependencies" ]
 
 [native.harnesses.grok.selection]
 description = "Grok with native workspace sandboxing and managed proxy authentication configuration."
@@ -2099,48 +2088,6 @@ examples = [ "Set a goal for this refactor and annotate the plan as each step co
 id = "subagent-and-workflow-fanout"
 description = "Coordinate subagents only when suitable additional tools are installed; report missing tools instead of assuming this profile supplies them."
 examples = [ "Split this migration into subagent tasks driven by a dynamic workflow", "Coordinate subagents on this cross-cutting refactor and integrate the verified result" ]
-
-[native.profiles.preset-prime-default.selection]
-description = "Prime Agent for persistent exploratory analysis and multi-turn work through daemon-backed IPython/RLM subagents and managed clarification."
-strengths = [ "persistent ipython rlm subagents", "daemon session persistence", "managed ask user extension", "keyless proxy model routing", "isolated prime profile home" ]
-weaknesses = [ "Hosts without network access to a PyPI simple index for kernel bootstrap; files.pythonhosted.org unreachable falls back to a mirror, but full offline bootstrap is not supported", "One-shot automation that assumes background workers exit with the process; long sessions can leave resident workers on the profile daemon socket until trx shutdown prime runs", "Tasks that need OS-level sandboxing or containment; prx adds no containment and Prime Agent runs with all host access available to the process" ]
-best_for = [ "Long-running or exploratory tasks that benefit from Prime's persistent IPython/RLM subagents and a resident daemon session", "Work where the agent needs to ask clarifying questions through the managed ask_user extension instead of guessing", "Tasks that should route through proxy-backed claude-opus-5.5 without any host Anthropic/OpenAI/Copilot credentials present" ]
-avoid_for = [ "Hosts without network access to a PyPI simple index for kernel bootstrap; files.pythonhosted.org unreachable falls back to a mirror, but full offline bootstrap is not supported", "One-shot automation that assumes background workers exit with the process; long sessions can leave resident workers on the profile daemon socket until trx shutdown prime runs", "Tasks that need OS-level sandboxing or containment; prx adds no containment and Prime Agent runs with all host access available to the process" ]
-capabilities = [ "persistent-ipython-rlm-subagents", "daemon-session-persistence", "managed-ask-user-extension", "keyless-proxy-model-routing", "isolated-prime-profile-home" ]
-
-[native.profiles.preset-prime-default.guide]
-document = "shipped:native/prime/default.md"
-
-[[native.profiles.preset-prime-default.guide.prerequisites]]
-id = "mise"
-description = "mise installed on the host; setup resolves the eligible Prime Agent release and runs its Rust installer into a private prefix."
-
-[[native.profiles.preset-prime-default.guide.prerequisites]]
-id = "uv"
-description = "uv available to the release installer, which creates the isolated Prime kernel venv (it installs uv when missing)."
-
-[[native.profiles.preset-prime-default.guide.prerequisites]]
-id = "proxy-health"
-description = "copilot-proxy-rs listening on http://127.0.0.1:8080 (Anthropic Messages API) and advertising claude-opus-5.5."
-
-[[native.profiles.preset-prime-default.guide.prerequisites]]
-id = "cli-tools"
-description = "curl and jq available on the host for setup, doctor, and update checks."
-
-[[native.profiles.preset-prime-default.guide.workflows]]
-id = "persistent-exploratory-investigation"
-description = "Investigate a complex code or data question across turns with persistent daemon-backed IPython/RLM subagents."
-examples = [ "Explore this dataset across several turns, test the hypotheses, and report the evidence", "Investigate this intermittent failure with a persistent kernel and carry the findings into the fix" ]
-
-[[native.profiles.preset-prime-default.guide.workflows]]
-id = "ask-user-clarification"
-description = "Rely on the managed ask_user extension so the agent pauses to ask a clarifying question instead of guessing on ambiguous instructions."
-examples = [ "This task is ambiguous; ask me before choosing an approach", "Before changing the API contract, ask which backward-compatibility option I want" ]
-
-[[native.profiles.preset-prime-default.guide.workflows]]
-id = "ipython-rlm-analysis"
-description = "Use Prime's persistent IPython/RLM subagents for exploratory data or code analysis that benefits from a resident kernel across turns."
-examples = [ "Load this dataset into the kernel and iteratively explore it across several turns", "Use the persistent kernel to compare these implementation options with measurements across turns" ]
 
 [native.profiles.base.selection]
 description = "Always-on shared skill selection applied before named profiles."

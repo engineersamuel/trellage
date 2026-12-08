@@ -23,7 +23,7 @@ grep -Fq 'copilot-proxy-rs uses COPILOT_PROXY_GITHUB_TOKEN' <<<"$help" \
   || fail 'help does not state the separate proxy authentication source'
 grep -Fq 'Bare `trx` opens the interactive run composer' <<<"$help" \
   || fail 'help does not explain the automated native launch'
-grep -Fq 'install the six launch-required lifecycle backends' <<<"$help" \
+grep -Fq 'install the five launch-required lifecycle backends' <<<"$help" \
   || fail 'help does not describe the Native backend installation'
 if grep -Fq 'trellage --profile claude-council' <<<"$help"; then
   fail 'help still describes the removed Sandbox acceptance profile'
@@ -44,7 +44,7 @@ grep -Fq 'image:          Canonical:ubuntu-24_04-lts:server-arm64:latest' <<<"$p
   || fail 'plan does not use Ubuntu 24.04 ARM64'
 grep -Fq 'SSH source:     192.0.2.10/32' <<<"$plan" \
   || fail 'plan does not preserve the restricted SSH source'
-grep -Fq 'agent probes:   eight launchers through trx run' <<<"$plan" \
+grep -Fq 'agent probes:   seven launchers through trx run' <<<"$plan" \
   || fail 'plan does not include all live Native agent probes'
 if grep -Fq 'sandbox probe:' <<<"$plan"; then
   fail 'plan still includes a removed Sandbox acceptance profile'
@@ -78,6 +78,7 @@ if grep -Eq 'npm (ci|run build)' "$script"; then
   fail 'bootstrap still compiles first-party application output'
 fi
 
+declare -a trellage_bun
 source "$repo_root/scripts/bun-runtime.sh"
 trellage_bun_runtime "$repo_root"
 candidate="$contract_root/candidate"
@@ -166,8 +167,7 @@ for pair in \
   'grok superpowers' \
   'jcode default' \
   'omp default' \
-  'pi default' \
-  'prime default'; do
+  'pi default'; do
   grep -Fq "trx run $pair --" "$script" \
     || fail "acceptance does not route $pair through trx run"
 done

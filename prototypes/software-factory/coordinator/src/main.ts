@@ -1,7 +1,16 @@
 // Software factory coordinator: HTTP API, raw feed, and AG-UI over SSE.
 import "./windowsHome.ts"
 import { KEEP_PER_WORKER } from "./events.ts"
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { execFileSync } from "node:child_process"
 import path from "node:path"
 import { tmpdir } from "node:os"
@@ -19,11 +28,33 @@ import {
 } from "./folders.ts"
 import { homeAll, homeFor, homeFile, homeWarning, readHome } from "./home.ts"
 import { cardsPrompt, coordinatorPrompt, deskPrompt, globalPrompt, researchPrompt, subPrompt } from "./prompts.ts"
-import { loadPrompt } from "./prompt.ts"
+import { loadPrompt, promptFile } from "./prompt.ts"
 import { configStore, type Scalar } from "./config.ts"
+import { ScorerDb, computeOutcomeMetrics, scoreCompletedWorker, scorerDbPath } from "./scorers.ts"
+import { captureGitDiff, detectRevertCommits, hasEscape, listEscapes, recordEscape } from "./escapes.ts"
+import {
+  attributeSnapshots,
+  buildRedraftPrompt,
+  checkRedraftBudget,
+  detectSnapshotRegressions,
+  runHolisticR31,
+  type FailureCitation,
+  type SnapshotMetrics,
+} from "./r31.ts"
+import {
+  addBenchTask,
+  listBenchRuns,
+  loadBenchTasks,
+  resolveBenchBaseSha,
+  runBenchSuite,
+  type BenchTask,
+  type BenchVariant,
+} from "./bench.ts"
+import { diffFiles } from "./sdlc.ts"
 import {
   APPLY,
   REJECT,
+  checkProposal,
   describe as describeProposal,
   ignoredInstructionProposalRules,
   isProposal,
@@ -31,7 +62,7 @@ import {
   settleProposal,
   type Proposal,
 } from "./configChanges.ts"
-import { evaluateInstructions, type Evaluation as PromptEvaluation } from "./promptEval.ts"
+import { evaluateInstructions, evaluatePrompt, type Evaluation as PromptEvaluation } from "./promptEval.ts"
 import { yieldOf } from "./yield.ts"
 import {
   attentionBackpressure,
@@ -114,7 +145,7 @@ import { criteriaResults, factoryThreadUrl } from "./sdlc.ts"
 import type { Verdict } from "../../shared/goal.ts"
 import { DEFAULT_RUN_USD } from "../../shared/goal.ts"
 import type { Approval } from "./approvals.ts"
-import { evaluationIsCurrent, lastEvaluation, verdictResults } from "./evaluate.ts"
+import { evaluationIsCurrent, evaluatorPermissions, lastEvaluation, parseVerdicts, verdictResults } from "./evaluate.ts"
 import { humanInstructionsBlock, instructionsPath, predict, readInstructions, shadowStats } from "./shadow.ts"
 import { findingTask, findReport } from "./reports.ts"
 import { CARD_TOOLS, cardOpenUi, reportFindings } from "./cards.ts"
@@ -150,6 +181,7 @@ import {
   zero,
   type AgentInfo,
 } from "./costs.ts"
+import { geminiReachable, reviewModelFor } from "./review.ts"
 import { factoryConfig } from "./config.ts"
 import { addLessons, artifact, readLessons, unprovenCriteria } from "./sdlc.ts"
 import { makeGrading } from "./grading.ts"
@@ -182,6 +214,7 @@ import { checkNames } from "./uiJudge.ts"
 import {
   AccountabilityDb,
   AccountabilityGrades,
+  accountabilityCalibration,
   accountabilityDbPath,
   accountabilityDimensions,
   accountabilityEvaluation,
@@ -257,6 +290,7 @@ for (const [k, s] of factory.sdlc) {
 }
 const threads = new Threads(factory.root)
 const accountabilityDb = new AccountabilityDb(accountabilityDbPath(factory.root))
+const scorerDb = new ScorerDb(scorerDbPath(factory.root))
 const accountabilityGrades = new AccountabilityGrades({
   store: factory.store,
   db: accountabilityDb,
@@ -269,7 +303,38 @@ factory.profileHook = (id) => {
   const t = threads.list().find((x) => subId(x.id) === id)
   return t?.profile ?? t?.goalSpec?.profile
 }
-factory.onWorkerEnd = accountabilityWorkerEnd(accountabilityGrades, () => factoryConfig().accountability.enabled)
+const runAccountabilityEnd = accountabilityWorkerEnd(accountabilityGrades, () => factoryConfig().accountability.enabled)
+factory.onWorkerEnd = (w, why) => {
+  runAccountabilityEnd(w, why)
+  if (w.role !== "worker") return
+  const cfg = factoryConfig()
+  if (!cfg.scorers.enabled) return
+  const t = threads.list().find((x) => subId(x.id) === w.owner)
+  const sdlc = w.owner ? factory.sdlc.get(w.owner) : undefined
+  const diff = t?.worktree && t.base ? diffFiles(t.worktree, t.base) : undefined
+  void Effect.runPromise(
+    scoreCompletedWorker(
+      {
+        workerId: w.id,
+        threadId: t?.id ?? null,
+        folderId: t?.folderId ?? null,
+        step: w.spec?.step ?? null,
+        task: w.task ?? "",
+        lastMessage: w.lastMessage ?? "",
+        configId: sdlc?.configId ?? null,
+        promptsId: sdlc?.promptsId ?? null,
+        store: factory.store,
+        db: scorerDb,
+        diff,
+      },
+      cfg,
+    ),
+  )
+    .then((row) => {
+      if (row) factory.publish(w.id, "factory.worker_scored", null, now(), row)
+    })
+    .catch(() => {})
+}
 factory.feed.subscribe(
   accountabilityEvaluation(accountabilityDb, (worker, type, value) =>
     factory.publish(worker, type, null, now(), value),
@@ -904,7 +969,34 @@ const cleanMergedThread = async (t: Thread): Promise<void> => {
   if (sdlc?.gates.some((g) => g.id === "postMerge" && g.chosen))
     void postMergeCheck(repo, t.branch!).then((r) => {
       factory.publish(subId(t.id), "factory.post_merge", null, now(), { threadId: t.id, ...r })
-      if (!r.ok) cosEvent(t.id, `[post-merge ${t.title}] ${r.detail}`)
+      if (!r.ok) {
+        if (factoryConfig().escapes.enabled) {
+          const ev = lastEvaluation(factory.evaluations.values(), subId(t.id))
+          let sha = "HEAD"
+          try {
+            sha = execFileSync("git", ["-C", repo, "rev-parse", "HEAD"], {
+              encoding: "utf8",
+            }).trim()
+          } catch {}
+          if (!hasEscape(factory.root, "post-merge-fail", repo, sha))
+            recordEscape(factory.root, {
+              kind: "post-merge-fail",
+              repo,
+              commit: sha,
+              revertedCommit: null,
+              prUrl: null,
+              threadId: t.id,
+              configId: sdlc.configId ?? null,
+              promptsId: sdlc.promptsId ?? null,
+              diff: captureGitDiff(repo, sha),
+              criteria: sdlc.criteria,
+              reviewFindings: [],
+              evaluatorVerdicts: ev?.verdicts.map((v) => `${v.id}:${v.verdict}`) ?? [],
+              ciFailureLog: r.detail,
+            })
+        }
+        cosEvent(t.id, `[post-merge ${t.title}] ${r.detail}`)
+      }
     })
   try {
     await stopConversationWorkers(t.id)
@@ -1376,12 +1468,13 @@ const ruleAnswer = (id: string, pick: string, rule: string, why: string) => {
 const r14Grant = (a: Approval): boolean => {
   const scopeId = a.topic === "ship" ? factory.approvals.shipScope(a.id) : null
   if (!scopeId || !ruleOn("r14")) return false
-  const blocker = r14Blocker(lastEvaluation(factory.evaluations.values(), scopeId))
+  const mergeRisk = factory.sdlc.get(scopeId)?.mergeRisk ?? null
+  const blocker = r14Blocker(lastEvaluation(factory.evaluations.values(), scopeId), mergeRisk)
   if (blocker) {
     cosLog("R14", a.threadId, `ship decision ${a.id}`, "refused", blocker)
     return false
   }
-  ruleAnswer(a.id, a.options[0]!, "R14", "every gate done; the independent evaluator passed every criterion")
+  ruleAnswer(a.id, a.options[0]!, "R14", "every gate done; evaluator passed and merge-risk vector is all low")
   return true
 }
 
@@ -1929,6 +2022,24 @@ const watchMain = async () => {
     }
     // R16: no live fix conversation (none yet, or its fix merged and main is still red): start one.
     const folder = threads.folders().find((f) => f.path === repo)
+    if (factoryConfig().escapes.enabled) {
+      if (!hasEscape(factory.root, "red-main", repo, main.sha))
+        recordEscape(factory.root, {
+          kind: "red-main",
+          repo,
+          commit: main.sha,
+          revertedCommit: null,
+          prUrl: null,
+          threadId: null,
+          configId: null,
+          promptsId: null,
+          diff: captureGitDiff(repo, main.sha),
+          criteria: [],
+          reviewFindings: [],
+          evaluatorVerdicts: [],
+          ciFailureLog: `main CI ${main.state} at ${main.sha}`,
+        })
+    }
     if (!folder || factory.spawnHold) continue
     const task = `Fix CI on main (Chief of Staff rule R15). The newest commit on main, ${main.sha}, has failing checks. Diagnose with \`gh run list --branch main\` and \`gh run view <id> --log-failed\`, fix the cause in this worktree, verify, ship and merge with merge_pr. Keep the change to the CI failure only.`
     const info = await startConversation(folder.id, task, deskThread().id)
@@ -1943,6 +2054,30 @@ const watchMain = async () => {
       "done",
       `main ${main.sha.slice(0, 10)} checks ${main.state}`,
     )
+  }
+  if (factoryConfig().escapes.enabled) {
+    for (const repo of repos) {
+      for (const rev of detectRevertCommits(repo)) {
+        const targetCommit = rev.revertedCommit ?? rev.revertCommit
+        if (!hasEscape(factory.root, "revert", repo, targetCommit))
+          recordEscape(factory.root, {
+            kind: "revert",
+            at: rev.at || undefined,
+            repo,
+            commit: targetCommit,
+            revertedCommit: rev.revertedCommit,
+            prUrl: null,
+            threadId: null,
+            configId: null,
+            promptsId: null,
+            diff: captureGitDiff(repo, targetCommit),
+            criteria: [],
+            reviewFindings: [],
+            evaluatorVerdicts: [],
+            ciFailureLog: `${rev.subject} (revert ${rev.revertCommit.slice(0, 10)})`,
+          })
+      }
+    }
   }
 }
 loop("cos-main-ci", "30 seconds", watchMain)
@@ -1986,17 +2121,118 @@ const archiveDone = (t: Thread) => {
   factory.publish("coordinator", "factory.thread_updated", null, now(), { threadId: t.id })
   cosLog("R25", t.id, "archive as successful", "done", t.cleanedAt ? "PR merged" : "done")
 }
+
+const proposeR31Redraft = async (
+  failures: readonly FailureCitation[],
+  snapshots: readonly SnapshotMetrics[],
+  cfg: ReturnType<typeof factoryConfig>,
+): Promise<{ proposed: boolean; detail: string }> => {
+  const name = "tasks/implement-rules"
+  const existing = factory.approvals
+    .pending()
+    .find((a) => isProposal(factory.root, a.id) && a.title === `Change prompt ${name}`)
+  if (existing)
+    return {
+      proposed: false,
+      detail: `prompt proposal ${existing.id} is still awaiting a human decision`,
+    }
+  const attempts = ledgerOf(factory.root)
+    .list(1000)
+    .filter((entry) => entry.rule === "R31H" && entry.action === "holistic prompt redraft")
+  const lastProposal = attempts.find((entry) => entry.result === "done")
+  if (lastProposal && Date.now() - lastProposal.at < 7 * 86_400_000)
+    return {
+      proposed: false,
+      detail: "R31 prompt redraft cooldown is active after a recent human proposal",
+    }
+  const lastAttempt = attempts[0]
+  if (lastAttempt?.result === "refused" && Date.now() - lastAttempt.at < 60 * 60_000)
+    return {
+      proposed: false,
+      detail: "R31 prompt redraft cooldown is active after a recent attempt",
+    }
+
+  const original = promptFile(name).body
+  const dir = mkdtempSync(path.join(tmpdir(), "sf-r31-redraft-"))
+  let worker: Worker | undefined
+  try {
+    const snapshotSummary = snapshots
+      .map((s) => `${s.key}: pass=${(s.passRate * 100).toFixed(1)}%, workers=${s.workers}, escapes=${s.escapes}`)
+      .join("\n")
+    worker = await factory.spawn({
+      name: "r31-redraft",
+      role: "worker",
+      step: "evaluate",
+      model: cfg.models.review.gpt,
+      workdir: dir,
+      permissions: evaluatorPermissions(dir),
+      task: `${buildRedraftPrompt(name, original, failures, cfg.cos.r31_budget_growth_max)}\n\nSnapshot results:\n${snapshotSummary}\n\nReturn only the complete replacement prompt body. Do not use a code fence or add commentary.`,
+    })
+    if (!(await worker.waitIdle(5 * 60_000)) || worker.status !== "idle")
+      return { proposed: false, detail: "R31 redraft worker did not finish within five minutes" }
+
+    const text = worker.lastMessage?.trim() ?? ""
+    const budget = checkRedraftBudget(original, text, cfg.cos.r31_budget_growth_max)
+    if (!budget.ok) return { proposed: false, detail: budget.reason }
+    const proposal: Proposal = {
+      kind: "prompt",
+      name,
+      text,
+      reason: `R31 found ${failures.length} recent worker failures across ${snapshots.length} prompt/config snapshots. The proposed full rewrite passed the configured size budget.`,
+    }
+    checkProposal(proposal)
+    const evaluation = await evaluatePrompt(factory.root, factory.approvals.list(), name, original, text)
+    const item = factory.approvals.open({
+      kind: "approval",
+      threadId: factory.currentThread,
+      ...describeProposal(proposal, evaluation),
+      options: [APPLY, REJECT],
+      optionDetails: ["Write the prompt override", "Keep the current prompt"],
+      context: "Chief of Staff · R31",
+      topic: "other",
+      humanOnly: true,
+    })
+    saveProposal(factory.root, item.id, proposal)
+    factory.publish("coordinator", "factory.approval_requested", null, now(), item)
+    return { proposed: true, detail: `prompt proposal ${item.id} is awaiting human review` }
+  } catch (error) {
+    return {
+      proposed: false,
+      detail: `R31 redraft failed: ${error instanceof Error ? error.message : String(error)}`,
+    }
+  } finally {
+    if (worker) await factory.stop(worker.id).catch((error) => console.error(`R31 worker cleanup failed: ${error}`))
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
 loop("cos-idle", "1 minute", idleSweep)
 loop(
   "cos-r31",
   "1 hour",
-  () =>
-    r31Tick({
-      root: factory.root,
-      db: accountabilityDb,
-      config: factoryConfig(),
-      publish: (entry) => factory.publish("coordinator", "factory.cos_action", null, now(), entry),
-    }),
+  () => {
+    const cfg = factoryConfig()
+    const publish = (entry: ReturnType<ReturnType<typeof ledgerOf>["add"]>) =>
+      factory.publish("coordinator", "factory.cos_action", null, now(), entry)
+    r31Tick({ root: factory.root, db: accountabilityDb, config: cfg, publish })
+    const calibrated = new Set(
+      accountabilityCalibration(accountabilityDb, cfg.accountability)
+        .filter((c) => c.calibrated)
+        .map((c) => c.control),
+    )
+    void Effect.runPromise(
+      runHolisticR31({
+        root: factory.root,
+        grades: accountabilityDb.rows(),
+        calibrated,
+        scores: scorerDb.list({ limit: 500 }),
+        escapes: listEscapes(factory.root, { limit: 200 }),
+        config: cfg,
+        publish,
+        proposeRedraft: (failures, snapshots) => proposeR31Redraft(failures, snapshots, cfg),
+      }),
+    ).catch((error) => console.error(`R31 analysis failed: ${error instanceof Error ? error.message : error}`))
+  },
   "5 minutes",
 )
 const openProposalCard = (p: Proposal, evaluation?: PromptEvaluation, context = "Chief of Staff") => {
@@ -2737,6 +2973,113 @@ for (const t of tournaments.settleAfterRestart())
       "[factory restarted] Your running job was stopped. Call tournament_status and start it again.",
     )
 
+const executeBenchCell = async ({
+  task,
+  variant,
+  workdir,
+  signal,
+}: {
+  task: BenchTask
+  variant: BenchVariant
+  workdir: string
+  signal: AbortSignal
+}) => {
+  if (!task.criteria.length) throw new Error(`benchmark task ${task.id} has no acceptance criteria`)
+  const startedAt = Date.now()
+  const workerIds: string[] = []
+  const cfg = factoryConfig()
+  let out: string | null = null
+  const runAgent = async (spec: Parameters<Factory["spawn"]>[0]): Promise<Worker> => {
+    if (signal.aborted) throw new Error("benchmark cell was cancelled")
+    const id = `bench-${crypto.randomUUID().replaceAll("-", "").slice(0, 10)}`
+    workerIds.push(id)
+    const stop = () => {
+      if (factory.workers.has(id))
+        void factory.stop(id).catch((error) => console.error(`benchmark worker stop failed: ${error}`))
+    }
+    signal.addEventListener("abort", stop, { once: true })
+    try {
+      const worker = await factory.spawn({ ...spec, id, owner: "coordinator", workdir })
+      if (signal.aborted) throw new Error("benchmark cell was cancelled")
+      if (!(await worker.waitIdle(cfg.bench.timeout_minutes * 60_000)))
+        throw new Error(`benchmark worker ${id} exceeded ${cfg.bench.timeout_minutes} minutes`)
+      if (worker.status !== "idle")
+        throw new Error(`benchmark worker ${id} ended with status ${worker.status}: ${worker.lastError ?? ""}`)
+      return worker
+    } finally {
+      signal.removeEventListener("abort", stop)
+    }
+  }
+
+  try {
+    const builder = await runAgent({
+      name: `bench-${task.id}-${variant.id}`,
+      role: "worker",
+      step: "implement",
+      ...(variant.model ? { model: variant.model } : {}),
+      ...(variant.harness ? { harness: { kind: variant.harness, profiles: [] } } : {}),
+      task: [
+        "Counterfactual benchmark task.",
+        `Request: ${task.request}`,
+        "Acceptance criteria:",
+        ...task.criteria.map((criterion, index) => `- AC-${index + 1}: ${criterion}`),
+        "Implement and verify this request in the supplied worktree. Do not commit, push, or modify any other checkout.",
+        "Report what you changed and which checks you ran.",
+      ].join("\n"),
+    })
+
+    const diff = execFileSync("git", ["-C", workdir, "diff", "--no-ext-diff", "--unified=2", "HEAD"], {
+      encoding: "utf8",
+      maxBuffer: 8 << 20,
+    }).slice(0, 12_000)
+    out = mkdtempSync(path.join(factory.root, "bench-eval-"))
+    await runAgent({
+      name: `bench-eval-${task.id}-${variant.id}`,
+      role: "worker",
+      step: "evaluate",
+      model: reviewModelFor(
+        variant.model ?? cfg.models.worker,
+        process.env.SF_REVIEW_MODEL,
+        geminiReachable(factory.settings.workers.harness),
+        cfg,
+      ),
+      permissions: evaluatorPermissions(out),
+      task: loadPrompt("tasks/evaluate", {
+        contract: task.criteria
+          .map((criterion, index) => `## AC-${index + 1}: ${criterion}\n- no check agreed`)
+          .join("\n\n"),
+        checks: task.checks?.length
+          ? task.checks.map((check) => `- \`${check}\``).join("\n")
+          : "- Run the repository's existing checks relevant to the changed files.",
+        diff: diff || "(no diff produced)",
+        out,
+        round: "1",
+      }),
+    })
+    const verdictsText = readFileSync(path.join(out, "verdicts.json"), "utf8")
+    const verdicts = parseVerdicts(verdictsText, task.criteria.length)
+    const criteriaPassed = verdicts.filter((v) => v.verdict === "pass").length
+    const rates = factory.store.rates()
+    const usd = factory.store
+      .usageRows()
+      .filter((row) => workerIds.includes(row.worker))
+      .reduce((sum, row) => sum + totalsOf(row, rates[row.model], cfg.costs.usd_per_ai_credit).usd, 0)
+    return {
+      passed: criteriaPassed === task.criteria.length,
+      criteriaPassed,
+      criteriaTotal: task.criteria.length,
+      usd: Number(usd.toFixed(4)),
+      durationMs: Date.now() - startedAt,
+      wasteWarnings: builder.failedTools,
+    }
+  } finally {
+    for (const id of workerIds)
+      if (factory.workers.has(id))
+        await factory.stop(id).catch((error) => console.error(`benchmark worker cleanup failed: ${error}`))
+    if (out) rmSync(out, { recursive: true, force: true })
+  }
+}
+
 if (GRADING) {
   loop("improvement-retry", "1 minute", retryImprovements)
   loop("grade-pending-checks", "1 minute", regradePending)
@@ -3389,6 +3732,254 @@ const routes: [string, RegExp, Handler][] = [
     async (_req, _url, [id]) => {
       const run = await runRecord(id!)
       return run ? json(run) : json({ error: `no thread ${id}` }, 404)
+    },
+  ],
+  [
+    "GET",
+    /^\/api\/scorers$/,
+    (_req, url) =>
+      json(
+        scorerDb.list({
+          limit: Math.min(Number(url.searchParams.get("limit") ?? 100) || 100, 1000),
+        }),
+      ),
+  ],
+  [
+    "GET",
+    /^\/api\/metrics\/outcomes$/,
+    () => {
+      const records = scorerDb.list({ limit: 2000 })
+      const { costs } = costTree()
+      let coordinatorTurns = 0
+      let workerCount = 0
+      for (const a of costs.values()) {
+        if (a.role === "worker") workerCount++
+        else coordinatorTurns += a.own.calls
+      }
+      return json(
+        computeOutcomeMetrics({
+          threads: threads.list(),
+          costs,
+          records,
+          coordinatorTurns,
+          workerCount,
+        }),
+      )
+    },
+  ],
+  [
+    "GET",
+    /^\/api\/escapes$/,
+    (_req, url) =>
+      json(
+        listEscapes(factory.root, {
+          limit: Math.min(Number(url.searchParams.get("limit") ?? 100) || 100, 500),
+        }),
+      ),
+  ],
+  [
+    "GET",
+    /^\/api\/merge-risk\/([^/]+)$/,
+    (_req, _url, [id]) => {
+      const s = factory.sdlc.get(subId(id!))
+      return s?.mergeRisk ? json(s.mergeRisk) : json({ error: `no merge-risk assessment for thread ${id}` }, 404)
+    },
+  ],
+  [
+    "GET",
+    /^\/api\/r31\/snapshots$/,
+    () => {
+      const snapshots = attributeSnapshots({
+        scores: scorerDb.list({ limit: 2000 }),
+        escapes: listEscapes(factory.root, { limit: 500 }),
+        grades: accountabilityDb.rows(),
+      })
+      const regressions = detectSnapshotRegressions(snapshots, factoryConfig().cos.r31_regression_drop)
+      return json({ snapshots, regressions })
+    },
+  ],
+  ["GET", /^\/api\/bench\/tasks$/, () => json(loadBenchTasks(factory.root))],
+  [
+    "POST",
+    /^\/api\/bench\/tasks$/,
+    async (req) => {
+      const b = (await req.json().catch(() => ({}))) as Record<string, unknown>
+      if (typeof b.threadId === "string" && b.threadId) {
+        const t = threads.get(b.threadId)
+        if (!t) return json({ error: `unknown thread ${b.threadId}` }, 404)
+        const folder = threads.folder(t.folderId)
+        if (!folder?.path) return json({ error: `thread ${b.threadId} has no registered repo folder` }, 400)
+        const s = factory.sdlc.get(subId(t.id))
+        if (!s?.criteria.length)
+          return json({ error: `thread ${b.threadId} has no acceptance criteria to benchmark` }, 400)
+        let baseSha = t.base ?? ""
+        if (!t.base) {
+          try {
+            baseSha = execFileSync("git", ["-C", folder.path, "rev-parse", "HEAD"], {
+              encoding: "utf8",
+            }).trim()
+          } catch (error) {
+            return json(
+              {
+                error: `cannot resolve benchmark base commit: ${error instanceof Error ? error.message : error}`,
+              },
+              400,
+            )
+          }
+        }
+        try {
+          baseSha = await resolveBenchBaseSha(folder.path, baseSha)
+        } catch (error) {
+          return json({ error: error instanceof Error ? error.message : String(error) }, 400)
+        }
+        const task = addBenchTask(factory.root, {
+          id: typeof b.id === "string" && b.id ? b.id : `thread-${t.id}`,
+          title: t.title || t.id,
+          repo: folder.path,
+          baseSha,
+          request: s?.request ?? t.title ?? "",
+          criteria: s?.criteria ?? [],
+          checks: s.checks,
+          capturedFromThread: t.id,
+        })
+        return json(task)
+      }
+      if (
+        typeof b.id !== "string" ||
+        typeof b.repo !== "string" ||
+        typeof b.baseSha !== "string" ||
+        typeof b.request !== "string" ||
+        !b.request.trim() ||
+        !Array.isArray(b.criteria) ||
+        !b.criteria.length ||
+        b.criteria.some((criterion) => typeof criterion !== "string" || !criterion.trim())
+      )
+        return json({ error: "provide threadId, or id + repo + baseSha + request" }, 400)
+      let repoPath: string
+      try {
+        repoPath = realpathSync(b.repo)
+      } catch {
+        return json({ error: "benchmark repo must be a registered repo folder" }, 400)
+      }
+      const registeredFolder = threads.folders().find((folder) => {
+        if (!folder.path) return false
+        try {
+          return realpathSync(folder.path) === repoPath
+        } catch {
+          return false
+        }
+      })
+      if (!registeredFolder?.path) return json({ error: "benchmark repo must be a registered repo folder" }, 400)
+      let baseSha: string
+      try {
+        baseSha = await resolveBenchBaseSha(registeredFolder.path, b.baseSha)
+      } catch (error) {
+        return json({ error: error instanceof Error ? error.message : String(error) }, 400)
+      }
+      return json(
+        addBenchTask(factory.root, {
+          id: b.id,
+          title: typeof b.title === "string" ? b.title : b.id,
+          repo: registeredFolder.path,
+          baseSha,
+          request: b.request,
+          criteria: b.criteria,
+        }),
+      )
+    },
+  ],
+  [
+    "GET",
+    /^\/api\/bench\/runs$/,
+    (_req, url) => json(listBenchRuns(factory.root, Math.min(Number(url.searchParams.get("limit") ?? 20) || 20, 100))),
+  ],
+  [
+    "POST",
+    /^\/api\/bench\/runs$/,
+    async (req) => {
+      const b = (await req.json().catch(() => ({}))) as Record<string, unknown>
+      const allTasks = loadBenchTasks(factory.root)
+      if (b.taskIds !== undefined && (!Array.isArray(b.taskIds) || b.taskIds.some((id) => typeof id !== "string")))
+        return json({ error: "taskIds must be an array of strings" }, 400)
+      const taskIds = Array.isArray(b.taskIds) ? b.taskIds : null
+      const tasks = taskIds ? allTasks.filter((task) => taskIds.includes(task.id)) : allTasks
+      if (!tasks.length) return json({ error: "no benchmark tasks selected" }, 400)
+      if (taskIds && (tasks.length !== taskIds.length || tasks.length !== new Set(taskIds).size))
+        return json({ error: "unknown or duplicate benchmark task id" }, 400)
+      const registeredRepos = threads.folders().flatMap((folder) => {
+        if (!folder.path) return []
+        try {
+          return [realpathSync(folder.path)]
+        } catch {
+          return []
+        }
+      })
+      if (
+        tasks.some((task) => {
+          try {
+            return !registeredRepos.includes(realpathSync(task.repo))
+          } catch {
+            return true
+          }
+        })
+      )
+        return json({ error: "benchmark tasks must use currently registered repo folders" }, 400)
+
+      const cfg = factoryConfig()
+      const defaults: BenchVariant[] = [
+        { id: "worker", label: `Worker (${cfg.models.worker})`, model: cfg.models.worker },
+        {
+          id: "small",
+          label: `Small (${cfg.routing.small_model})`,
+          model: cfg.routing.small_model,
+        },
+      ]
+      const variants: BenchVariant[] = Array.isArray(b.variants)
+        ? b.variants.flatMap((v): BenchVariant[] => {
+            if (!v || typeof v !== "object") return []
+            const item = v as Record<string, unknown>
+            if (
+              typeof item.id !== "string" ||
+              !item.id.trim() ||
+              typeof item.label !== "string" ||
+              !item.label.trim() ||
+              (item.model !== undefined && typeof item.model !== "string") ||
+              (item.harness !== undefined && !["claude", "pi"].includes(String(item.harness)))
+            )
+              return []
+            return [
+              {
+                id: item.id,
+                label: item.label,
+                ...(typeof item.model === "string" ? { model: item.model } : {}),
+                ...(typeof item.harness === "string" ? { harness: item.harness as BenchVariant["harness"] } : {}),
+              },
+            ]
+          })
+        : defaults
+      if (!variants.length || variants.length > 10 || new Set(variants.map((v) => v.id)).size !== variants.length)
+        return json(
+          {
+            error: "provide 1-10 unique benchmark variants with id, label, and optional model/claude-or-pi harness",
+          },
+          400,
+        )
+
+      const runs = b.runs === undefined ? cfg.bench.default_runs : Number(b.runs)
+      if (!Number.isInteger(runs) || runs < 1 || runs > 20)
+        return json({ error: "runs must be an integer from 1 to 20" }, 400)
+      const run = await Effect.runPromise(
+        runBenchSuite({
+          root: factory.root,
+          tasks,
+          variants,
+          runs,
+          concurrency: cfg.bench.max_parallel,
+          timeoutMs: cfg.bench.timeout_minutes * 60_000,
+          execute: executeBenchCell,
+        }),
+      )
+      return json(run)
     },
   ],
   [

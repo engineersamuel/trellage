@@ -12,7 +12,7 @@ host through `trx run HARNESS [PROFILE...] [-- AGENT_ARGS]`.
   `trx run codex` uses Full Access by default: no command approval prompts and no Codex OS sandbox, for both interactive
   and non-interactive launches. See `docs/native-sandbox-research.md`.
 - The `trx` router presents canonical Native harnesses: `agency`, `codex`, `claude`, `copilot`, `empryo`, `jcode`,
-  `omp`, `pi`, `prime`, `grok`, and `uji`. Six private backends provide launch-time admission, setup, or executable
+  `omp`, `pi`, `grok`, and `uji`. Five private backends provide launch-time admission, setup, or executable
   resolution outside `PATH`.
 - `trx run HARNESS clean` launches `claude`, `codex`, `copilot`, or `pi` with no skills, MCP servers, instructions,
   hooks, or plugins from trx, the repository, or the host, and installs nothing. Other harnesses refuse a clean run.
@@ -64,7 +64,7 @@ host through `trx run HARNESS [PROFILE...] [-- AGENT_ARGS]`.
 - Live profile probes require explicit `PROFILE_MATRIX_ARGS=--live` opt-in because they may consume paid quota.
 - Smoke-test locally: `mise run trx -- run <harness> <profile> -- -p "Reply exactly OK"`.
 - After merging router or Native backend changes, run `mise run rebuild-profiles`
-  from the repository root. It reinstalls the six launch-required private
+  from the repository root. It reinstalls the five launch-required private
   backends and `trx` from this worktree. Application code runs from source;
   comparison-image rebuilding is a separate comparison-harness operation.
 - Installed `post-merge` and `post-rewrite` hooks run

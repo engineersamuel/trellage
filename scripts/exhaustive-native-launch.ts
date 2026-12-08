@@ -23,13 +23,12 @@ assert.ok(
     harness === "fx" ||
     harness === "headlong" ||
     harness === "omp" ||
-    harness === "prime" ||
     harness === "grok" ||
     harness === "uji" ||
     harness === "pi" ||
     harness === "claude" ||
     harness === "copilot",
-  "expected codex, agency, jcode, fx, headlong, omp, prime, grok, uji, pi, claude, or copilot",
+  "expected codex, agency, jcode, fx, headlong, omp, grok, uji, pi, claude, or copilot",
 )
 assert.equal(process.argv.length, 3, "unexpected runner arguments")
 const resumeSupported = ["codex", "grok", "uji", "pi", "claude", "copilot"].includes(harness)
@@ -40,7 +39,6 @@ const homeVariable = {
   fx: "",
   headlong: "",
   omp: "",
-  prime: "PRIME_AGENT_CODING_AGENT_DIR",
   grok: "GROK_HOME",
   uji: "UJI_CONFIG_DIR",
   pi: "PI_CODING_AGENT_DIR",
@@ -94,28 +92,28 @@ const activeLeaseGenerations = async (state: string) => {
 const matchingGenerations = async (
   data: string,
   generation: string,
-  harness: string,
-  profiles: string[],
+  targetHarness: string,
+  targetProfiles: string[],
 ): Promise<string[]> => {
   const candidates: string[] = []
   for (const owner of await readdir(path.join(data, "compositions"))) {
     const candidate = path.join(data, "compositions", owner, "generations", generation)
     if (!(await pathExists(candidate))) continue
     const manifest = JSON.parse(await readFile(path.join(candidate, "manifest.json"), "utf8"))
-    if (manifest.harness === harness && JSON.stringify(manifest.profiles) === JSON.stringify(profiles))
+    if (manifest.harness === targetHarness && JSON.stringify(manifest.profiles) === JSON.stringify(targetProfiles))
       candidates.push(candidate)
   }
   return candidates
 }
 const findLaunchedGeneration = async (
   paths: { state: string; data: string },
-  harness: string,
-  profiles: string[],
+  targetHarness: string,
+  targetProfiles: string[],
   id: string,
 ) => {
   const active = await activeLeaseGenerations(paths.state)
   assert.equal(active.length, 1, id)
-  const candidates = await matchingGenerations(paths.data, active[0]!, harness, profiles)
+  const candidates = await matchingGenerations(paths.data, active[0]!, targetHarness, targetProfiles)
   assert.equal(candidates.length, 1, id)
   return candidates[0]!
 }
@@ -274,13 +272,11 @@ try {
         assert.equal(cwd, firstmate ? firstmateFixture.directory : world.work, id)
         assert.equal(
           launch.command,
-          harness === "prime"
-            ? runtimeFixture.cli
-            : harness === "omp"
-              ? runtimeFixture.executable
-              : harness === "jcode"
-                ? fixture.executable
-                : environment[`TRELLAGE_${harness.toUpperCase()}_BIN`],
+          harness === "omp"
+            ? runtimeFixture.executable
+            : harness === "jcode"
+              ? fixture.executable
+              : environment[`TRELLAGE_${harness.toUpperCase()}_BIN`],
           id,
         )
         assert.deepEqual(claudeAdmission ? launch.args.slice(-5, -2) : launch.args.slice(-3), forwarded.slice(-3), id)
@@ -330,9 +326,9 @@ try {
         }
         if (harness === "omp") {
           const content = await readFile(path.join(launchedGeneration!, "always-on.md"), "utf8").catch(
-            (error: NodeJS.ErrnoException) => {
-              if (error.code === "ENOENT") return undefined
-              throw error
+            (cause: NodeJS.ErrnoException) => {
+              if (cause.code === "ENOENT") return undefined
+              throw cause
             },
           )
           const local = resolved.includes("preset-omp-local")
@@ -349,27 +345,6 @@ try {
           assert.equal(launch.env.PI_CONFIG_FILES, runtimeFixture.overlay, id)
           assert.equal(launch.env.COPILOT_GITHUB_TOKEN, local ? undefined : "fixture-copilot-token", id)
           await assert.rejects(access(runtimeFixture.credential), { code: "ENOENT" }, id)
-        } else if (harness === "prime") {
-          assert.deepEqual(
-            launch.args,
-            [
-              "--provider",
-              "copilot-proxy-rs",
-              "--model",
-              "claude-opus-5.5",
-              "--offline",
-              "--autonomous",
-              "--daemon-socket",
-              runtimeFixture.prime.daemonSocket,
-              ...forwarded,
-            ],
-            id,
-          )
-          assert.equal(launch.env.PRIME_AGENT_KERNEL_PYTHON, runtimeFixture.prime.kernelPython, id)
-          const stamp = JSON.parse(await readFile(runtimeFixture.prime.daemonEnvStamp, "utf8"))
-          assert.equal(stamp.kernelPython, runtimeFixture.prime.kernelPython, id)
-          for (const key of ["COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"])
-            assert.equal(launch.env[key], null, id)
         }
         if (harness === "grok") {
           const resume: string[] = selected.includes("--resume")
@@ -660,12 +635,7 @@ try {
         ? []
         : harness === "omp"
           ? [{ role: "omp", args: ["_trx-admit", resolved.includes("preset-omp-local") ? "local" : "default"] }]
-          : harness === "prime"
-            ? [
-                { role: "prime", args: [runtimeCallCount === 0 ? "setup" : "repair", "default"] },
-                { role: "prime-version", args: ["--version"] },
-              ]
-            : []
+          : []
       assert.deepEqual((await runtimeFixture.calls()).slice(runtimeCallCount), runtimeCalls, id)
       assert.deepEqual(
         (await githubFixture.calls()).slice(githubCallCount),
@@ -721,7 +691,7 @@ console.log(
         "refresh callback records the call without updating",
         "lifecycle executables accept only declared metadata requests; model calls fail closed",
         "Headlong initialization creates a fixture identity only with exact paths and disabled background processes",
-        "OMP guarded metadata emits a disposable fixture credential; Prime setup/repair seeds an owned runtime with a version-only CLI and inert kernel",
+        "OMP guarded metadata emits a disposable fixture credential",
         "final spawner records launch, checks active lease, calls onSpawn without a fake PID, and returns 23",
         "clean discovery executable only supports initialize/initialized/skills/list; model calls fail closed",
       ],

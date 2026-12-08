@@ -1,4 +1,8 @@
-import { guideModelLabel, type GuideModelConfig as SelectedGuideModelConfig, type GuideModelPhase } from "./guide-model-routing.ts"
+import {
+  guideModelLabel,
+  type GuideModelConfig as SelectedGuideModelConfig,
+  type GuideModelPhase,
+} from "./guide-model-routing.ts"
 /**
  * Interactive Ink state machine for `trx guide`.
  *
@@ -13,10 +17,7 @@ import { guideModelLabel, type GuideModelConfig as SelectedGuideModelConfig, typ
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { Box, Text, useApp, useInput, usePaste, useWindowSize, type Key } from "ink"
 
-import type {
-  ProfileGuideV1,
-  ProfileGuideWorkflow,
-} from "@trellage/guide-core"
+import type { ProfileGuideV1, ProfileGuideWorkflow } from "@trellage/guide-core"
 import {
   basketBlockPreview,
   basketVisibleRange,
@@ -34,8 +35,14 @@ import {
   type GuideAugmentContext,
 } from "./guide-augment.ts"
 import {
-  createGuideCustomerPanel, customerPromptProjection, guideCustomerPanelReducer, reviewedCustomerContext, stripCustomerContext,
-  type ApprovedGuideCustomerContext, type GuideCustomerPanelAction, type GuideCustomerPanelState,
+  createGuideCustomerPanel,
+  customerPromptProjection,
+  guideCustomerPanelReducer,
+  reviewedCustomerContext,
+  stripCustomerContext,
+  type ApprovedGuideCustomerContext,
+  type GuideCustomerPanelAction,
+  type GuideCustomerPanelState,
 } from "./guide-customer-context.ts"
 import { GuideCustomerPanel } from "./guide-customer-context-ui.tsx"
 import {
@@ -109,7 +116,11 @@ import {
 import type { GuideArtifactCache } from "./guide-match-cache.ts"
 import type { GuideGenerateCandidate, GuideOptimizeInput, GuideProvider } from "./guide-provider.ts"
 import { jevShouldSkipPromptOptimization } from "./jev-guide-gates.ts"
-import { createGuideReviewServices, type GuideReviewServices, type GuideReviewTerminalResult } from "./review-services.ts"
+import {
+  createGuideReviewServices,
+  type GuideReviewServices,
+  type GuideReviewTerminalResult,
+} from "./review-services.ts"
 import { GuideReviewFlow } from "./review-flow-ui.tsx"
 import { GuideOptimizeScreen, type GuideOptimizeLaunch } from "./guide-optimize-ui.tsx"
 import { GuideOptimizeRunner, type GuideOptimizeSdkOptions } from "./guide-optimize.ts"
@@ -150,11 +161,7 @@ import {
   type SelectedProfile,
   type WorktreeCollisionResult,
 } from "./guide-launch.ts"
-import {
-  checkSelectedProfileReadiness,
-  ProfileReadinessKind,
-  type ProfileReadinessResult,
-} from "./guide-preflight.ts"
+import { checkSelectedProfileReadiness, ProfileReadinessKind, type ProfileReadinessResult } from "./guide-preflight.ts"
 import {
   describeJobPlacement,
   emptyGuideQueue,
@@ -405,8 +412,17 @@ export interface GuideAugmentJob {
 }
 
 type GuideGoalChange =
-  | { readonly kind: "prompt"; readonly text: string; readonly returnStage: GuideUiStage.Intent | GuideUiStage.PromptReview }
-  | { readonly kind: "profile"; readonly recommendation: GuideRecommendation; readonly profile: SelectedProfile; readonly reason: string }
+  | {
+      readonly kind: "prompt"
+      readonly text: string
+      readonly returnStage: GuideUiStage.Intent | GuideUiStage.PromptReview
+    }
+  | {
+      readonly kind: "profile"
+      readonly recommendation: GuideRecommendation
+      readonly profile: SelectedProfile
+      readonly reason: string
+    }
 
 interface GuideProfileSelection {
   readonly recommendations: ReadonlyArray<GuideRecommendation> | undefined
@@ -887,7 +903,11 @@ export type GuideUiAction =
   | { readonly type: GuideUiActionType.AugmentApply }
   | { readonly type: GuideUiActionType.AugmentDiscard; readonly runId?: number }
   | { readonly type: GuideUiActionType.AugmentBack }
-  | { readonly type: GuideUiActionType.AugmentCustomerPanel; readonly runId: number; readonly action: GuideCustomerPanelAction }
+  | {
+      readonly type: GuideUiActionType.AugmentCustomerPanel
+      readonly runId: number
+      readonly action: GuideCustomerPanelAction
+    }
   | { readonly type: GuideUiActionType.AugmentCustomerApprove; readonly runId: number }
   | {
       readonly type: GuideUiActionType.AugmentGoalRequest
@@ -949,12 +969,20 @@ export type GuideUiAction =
   | { readonly type: GuideUiActionType.GoalChangeDetach }
   | { readonly type: GuideUiActionType.GoalChangeKeep }
   | { readonly type: GuideUiActionType.GenerateGuideLoaded; readonly guideDocument: SelectedGuideDocument }
-  | { readonly type: GuideUiActionType.ModelSelected; readonly phase: GuideModelPhase; readonly config: SelectedGuideModelConfig }
+  | {
+      readonly type: GuideUiActionType.ModelSelected
+      readonly phase: GuideModelPhase
+      readonly config: SelectedGuideModelConfig
+    }
   | { readonly type: GuideUiActionType.GenerateProgress; readonly phase: GuideGenerationPhase }
   | { readonly type: GuideUiActionType.GenerateRetry }
   | { readonly type: GuideUiActionType.GenerateSucceeded; readonly candidates: Triple<GuideGenerateCandidate> }
   | { readonly type: GuideUiActionType.GenerateFailed; readonly message: string }
-  | { readonly type: GuideUiActionType.GenerateTemplateFallback; readonly candidates: Triple<GuideGenerateCandidate>; readonly reason?: string }
+  | {
+      readonly type: GuideUiActionType.GenerateTemplateFallback
+      readonly candidates: Triple<GuideGenerateCandidate>
+      readonly reason?: string
+    }
   | { readonly type: GuideUiActionType.GenerateTemplateFallbackFailed; readonly message: string }
   | { readonly type: GuideUiActionType.GenerateBack }
   | { readonly type: GuideUiActionType.CandidatesMove; readonly delta: 1 | -1 }
@@ -1030,7 +1058,11 @@ export type GuideUiAction =
  * so it stays trivially simple regardless of how many action types exist.
  */
 
-const beginGuideMatching = (state: GuideUiState, intent: string, goal: PreparedGuideGoal | undefined): GuideUiState => ({
+const beginGuideMatching = (
+  state: GuideUiState,
+  intent: string,
+  goal: PreparedGuideGoal | undefined,
+): GuideUiState => ({
   ...emptyState,
   queue: state.queue,
   forks: parkActiveFork(state).forks,
@@ -1065,12 +1097,24 @@ const reduceIntent = (state: GuideUiState, action: GuideUiAction): GuideUiState 
   switch (action.type) {
     case GuideUiActionType.IntentChange:
       return state.stage === GuideUiStage.Intent
-        ? { ...state, textDraft: action.text, originalIntent: undefined, customerContext: undefined, errorMessage: undefined }
+        ? {
+            ...state,
+            textDraft: action.text,
+            originalIntent: undefined,
+            customerContext: undefined,
+            errorMessage: undefined,
+          }
         : state
 
     case GuideUiActionType.IntentBackspace:
       return state.stage === GuideUiStage.Intent
-        ? { ...state, textDraft: removeLastTextCharacter(state.textDraft), originalIntent: undefined, customerContext: undefined, errorMessage: undefined }
+        ? {
+            ...state,
+            textDraft: removeLastTextCharacter(state.textDraft),
+            originalIntent: undefined,
+            customerContext: undefined,
+            errorMessage: undefined,
+          }
         : state
 
     case GuideUiActionType.IntentSubmit: {
@@ -1094,7 +1138,13 @@ const reduceIntent = (state: GuideUiState, action: GuideUiAction): GuideUiState 
 }
 
 /** The augmenters offered on the augment screen, in display order. */
-export const augmentOptions = [GuideAugmentKind.Research, GuideAugmentKind.Codebase, GuideAugmentKind.GoalMe, GuideAugmentKind.CustomerContext, GuideAugmentKind.Firstmate] as const
+export const augmentOptions = [
+  GuideAugmentKind.Research,
+  GuideAugmentKind.Codebase,
+  GuideAugmentKind.GoalMe,
+  GuideAugmentKind.CustomerContext,
+  GuideAugmentKind.Firstmate,
+] as const
 
 const augmentLabels: Readonly<Record<GuideAugmentKind, { readonly title: string; readonly detail: string }>> = {
   [GuideAugmentKind.Research]: {
@@ -1217,7 +1267,9 @@ const startAugmentJob = (
     goalHistory: [],
     goalLastProposal: undefined,
     goalApprovedPrompt: undefined,
-    ...(kind === GuideAugmentKind.CustomerContext ? { customerPanel: createGuideCustomerPanel(state.customerContext) } : {}),
+    ...(kind === GuideAugmentKind.CustomerContext
+      ? { customerPanel: createGuideCustomerPanel(state.customerContext) }
+      : {}),
   },
   augmentViewReturnStage: interactiveAugment(kind) ? returnStage : undefined,
   errorMessage: undefined,
@@ -1244,15 +1296,18 @@ const openAugmentChooser = (
  * the main screen.
  */
 const canAutoApplyAugment = (state: GuideUiState): boolean =>
-  state.activeForkId === undefined && !state.promptReviewEditing &&
-  state.stage !== GuideUiStage.GoalChange && state.stage !== GuideUiStage.Review && state.stage !== GuideUiStage.Optimize
+  state.activeForkId === undefined &&
+  !state.promptReviewEditing &&
+  state.stage !== GuideUiStage.GoalChange &&
+  state.stage !== GuideUiStage.Review &&
+  state.stage !== GuideUiStage.Optimize
 
 const goalSourceIsCurrent = (state: GuideUiState, job: GuideAugmentJob): boolean => {
   const usesDraft =
-    state.stage === GuideUiStage.Intent || state.stage === GuideUiStage.PromptReview ||
+    state.stage === GuideUiStage.Intent ||
+    state.stage === GuideUiStage.PromptReview ||
     (state.stage === GuideUiStage.Augmenting && state.augmentViewReturnStage === GuideUiStage.Intent)
-  const current =
-    usesDraft ? state.textDraft : state.promptReviewAugmented ?? state.intent ?? ""
+  const current = usesDraft ? state.textDraft : (state.promptReviewAugmented ?? state.intent ?? "")
   return current.trim() === job.source.trim()
 }
 
@@ -1263,28 +1318,32 @@ const applyAugmentJob = (state: GuideUiState, job: GuideAugmentJob, text: string
     if (job.goalLastProposal?.prompt !== text || job.goalApprovedPrompt !== text) {
       return {
         ...state,
-        augmentJob: { ...job, status: "failed", errorMessage: "The approved goal context is missing. Review the goal again." },
+        augmentJob: {
+          ...job,
+          status: "failed",
+          errorMessage: "The approved goal context is missing. Review the goal again.",
+        },
       }
     }
     goal = prepareGuideGoal(job.goalLastProposal)
   }
   const applied: GuideUiState = {
-  // The augmented text is the main screen's prompt, not a fork's draft, so
-  // applying from inside a tab parks that tab and comes back to the main screen.
-  ...(state.activeForkId === undefined ? state : enterMainScreen(state)),
-  stage: job.returnStage,
-  textDraft: text,
-  goal,
-  goalRevision: job.kind === GuideAugmentKind.GoalMe ? state.goalRevision + 1 : state.goalRevision,
-  // On the prompt page the augmented text is the new baseline: reverting an
-  // edit returns to it, and leaving the page re-matches on it.
-  ...(job.returnStage === GuideUiStage.PromptReview
-    ? { promptReviewAugmented: text, promptReviewEditing: false }
-    : {}),
-  augmentJob: undefined,
-  augmentViewReturnStage: undefined,
-  goalChange: undefined,
-  errorMessage: undefined,
+    // The augmented text is the main screen's prompt, not a fork's draft, so
+    // applying from inside a tab parks that tab and comes back to the main screen.
+    ...(state.activeForkId === undefined ? state : enterMainScreen(state)),
+    stage: job.returnStage,
+    textDraft: text,
+    goal,
+    goalRevision: job.kind === GuideAugmentKind.GoalMe ? state.goalRevision + 1 : state.goalRevision,
+    // On the prompt page the augmented text is the new baseline: reverting an
+    // edit returns to it, and leaving the page re-matches on it.
+    ...(job.returnStage === GuideUiStage.PromptReview
+      ? { promptReviewAugmented: text, promptReviewEditing: false }
+      : {}),
+    augmentJob: undefined,
+    augmentViewReturnStage: undefined,
+    goalChange: undefined,
+    errorMessage: undefined,
   }
   return job.kind !== GuideAugmentKind.GoalMe && goal !== undefined && text.trim() !== goal.prompt.trim()
     ? changedGoalPrompt(applied, text, job.returnStage)
@@ -1321,10 +1380,18 @@ const confirmAugment = (state: GuideUiState): GuideUiState => {
   const kind = augmentOptions[state.augmentIndex]
   if (kind === undefined || state.textDraft.trim().length === 0) return state
   if (kind === GuideAugmentKind.CustomerContext && state.goal !== undefined) {
-    return { ...state, errorMessage: "An approved goal is active. Revise the goal or choose a normal prompt flow before adding customer context." }
+    return {
+      ...state,
+      errorMessage:
+        "An approved goal is active. Revise the goal or choose a normal prompt flow before adding customer context.",
+    }
   }
   if (kind === GuideAugmentKind.GoalMe && state.customerContext !== undefined) {
-    return { ...state, errorMessage: "Customer context is not an execution goal. Start a separate prompt for Goal me, or explicitly edit the main request to remove the brief." }
+    return {
+      ...state,
+      errorMessage:
+        "Customer context is not an execution goal. Start a separate prompt for Goal me, or explicitly edit the main request to remove the brief.",
+    }
   }
   const returnStage =
     state.augmentViewReturnStage === GuideUiStage.PromptReview ? GuideUiStage.PromptReview : GuideUiStage.Intent
@@ -1370,7 +1437,11 @@ const succeedAugment = (state: GuideUiState, runId: number, text: string): Guide
   if (job.kind === GuideAugmentKind.GoalMe && job.goalApprovedPrompt !== text) {
     return {
       ...state,
-      augmentJob: { ...job, status: "failed", errorMessage: "Goal me finished without an approved goal. The prompt is unchanged." },
+      augmentJob: {
+        ...job,
+        status: "failed",
+        errorMessage: "Goal me finished without an approved goal. The prompt is unchanged.",
+      },
     }
   }
   const canApplyGoal =
@@ -1435,7 +1506,8 @@ const receiveGoalTurn = (state: GuideUiState, runId: number, turn: GuideGoalTurn
     job?.kind !== GuideAugmentKind.GoalMe ||
     turn.request.runId !== runId ||
     job.goalPanel?.request.requestId !== turn.request.requestId
-  ) return state
+  )
+    return state
   const { request, response } = turn
   return {
     ...state,
@@ -1486,8 +1558,10 @@ const approveCustomerBrief = (state: GuideUiState, job: GuideAugmentJob): GuideU
   const panel = job.customerPanel
   if (panel === undefined || !panel.reviewing) return state
   try {
-    if (state.goal !== undefined) throw new Error("The approved goal is unchanged. Choose a normal prompt flow before applying customer context.")
-    if (!goalSourceIsCurrent(state, job)) throw new Error("The request changed. Discard this draft and start from the current prompt.")
+    if (state.goal !== undefined)
+      throw new Error("The approved goal is unchanged. Choose a normal prompt flow before applying customer context.")
+    if (!goalSourceIsCurrent(state, job))
+      throw new Error("The request changed. Discard this draft and start from the current prompt.")
     const customerContext = reviewedCustomerContext(panel)
     const prompt = clampAugmentedIntent(customerPromptProjection(job.source, customerContext, state.customerContext))
     return applyAugmentJob({ ...state, customerContext }, job, prompt)
@@ -1500,9 +1574,18 @@ const approveCustomerBrief = (state: GuideUiState, job: GuideAugmentJob): GuideU
 }
 
 const reduceCustomerInteraction = (state: GuideUiState, action: GuideUiAction): GuideUiState => {
-  if (action.type !== GuideUiActionType.AugmentCustomerPanel && action.type !== GuideUiActionType.AugmentCustomerApprove) return state
+  if (
+    action.type !== GuideUiActionType.AugmentCustomerPanel &&
+    action.type !== GuideUiActionType.AugmentCustomerApprove
+  )
+    return state
   const job = liveJob(state, action.runId)
-  if (state.stage !== GuideUiStage.Augmenting || job?.kind !== GuideAugmentKind.CustomerContext || job.customerPanel === undefined) return state
+  if (
+    state.stage !== GuideUiStage.Augmenting ||
+    job?.kind !== GuideAugmentKind.CustomerContext ||
+    job.customerPanel === undefined
+  )
+    return state
   return action.type === GuideUiActionType.AugmentCustomerApprove
     ? approveCustomerBrief(state, job)
     : { ...state, augmentJob: { ...job, customerPanel: guideCustomerPanelReducer(job.customerPanel, action.action) } }
@@ -1516,12 +1599,15 @@ const retryAugmentJob = (state: GuideUiState): GuideUiState => {
     ...restarted,
     stage: state.stage,
     augmentViewReturnStage: state.augmentViewReturnStage,
-    augmentJob: restarted.augmentJob === undefined ? undefined : {
-      ...restarted.augmentJob,
-      goalHistory: job.goalHistory,
-      goalAutoAcceptRecommended: job.goalAutoAcceptRecommended,
-      goalLastProposal: job.goalLastProposal,
-    },
+    augmentJob:
+      restarted.augmentJob === undefined
+        ? undefined
+        : {
+            ...restarted.augmentJob,
+            goalHistory: job.goalHistory,
+            goalAutoAcceptRecommended: job.goalAutoAcceptRecommended,
+            goalLastProposal: job.goalLastProposal,
+          },
   }
 }
 
@@ -1529,7 +1615,8 @@ const discardAugmentJob = (state: GuideUiState, runId: number | undefined): Guid
   if (state.augmentJob === undefined || (runId !== undefined && runId !== state.augmentJob.runId)) return state
   return {
     ...state,
-    stage: state.stage === GuideUiStage.Augmenting ? (state.augmentViewReturnStage ?? GuideUiStage.Intent) : state.stage,
+    stage:
+      state.stage === GuideUiStage.Augmenting ? (state.augmentViewReturnStage ?? GuideUiStage.Intent) : state.stage,
     augmentJob: undefined,
     augmentViewReturnStage: undefined,
   }
@@ -1556,7 +1643,13 @@ const reduceAugmentJob = (state: GuideUiState, action: GuideUiAction): GuideUiSt
 }
 
 const reduceAugment = (state: GuideUiState, action: GuideUiAction): GuideUiState =>
-  reduceAugmentJob(reduceCustomerInteraction(reduceGoalInteraction(reduceAugmentRun(reduceAugmentNavigation(state, action), action), action), action), action)
+  reduceAugmentJob(
+    reduceCustomerInteraction(
+      reduceGoalInteraction(reduceAugmentRun(reduceAugmentNavigation(state, action), action), action),
+      action,
+    ),
+    action,
+  )
 
 const recommendationsState = (
   state: GuideUiState,
@@ -1623,7 +1716,7 @@ const confirmedPromptReviewIntent = (state: GuideUiState): string | undefined =>
   const baseline = state.promptReviewAugmented ?? state.intent
   return state.promptReviewEditing && state.textDraft !== baseline
     ? state.textDraft
-    : state.originalIntent ?? state.intent
+    : (state.originalIntent ?? state.intent)
 }
 
 const confirmedCustomerContext = (state: GuideUiState): ApprovedGuideCustomerContext | undefined =>
@@ -1642,7 +1735,11 @@ const submitPromptReview = (state: GuideUiState): GuideUiState => {
   if (state.goal !== undefined && intent !== state.goal.prompt.trim()) {
     return changedGoalPrompt(state, intent, GuideUiStage.PromptReview)
   }
-  if (intent === state.intent && state.goal?.fingerprint === state.matchedGoalFingerprint && state.goalRevision === state.matchedGoalRevision) {
+  if (
+    intent === state.intent &&
+    state.goal?.fingerprint === state.matchedGoalFingerprint &&
+    state.goalRevision === state.matchedGoalRevision
+  ) {
     return {
       ...state,
       stage: state.promptReviewReturnStage ?? GuideUiStage.Matching,
@@ -1655,10 +1752,15 @@ const submitPromptReview = (state: GuideUiState): GuideUiState => {
       errorMessage: undefined,
     }
   }
-  return beginGuideMatching({
-    ...state, originalIntent: confirmedPromptReviewIntent(state) ?? state.textDraft,
-    customerContext: confirmedCustomerContext(state),
-  }, intent, state.goal)
+  return beginGuideMatching(
+    {
+      ...state,
+      originalIntent: confirmedPromptReviewIntent(state) ?? state.textDraft,
+      customerContext: confirmedCustomerContext(state),
+    },
+    intent,
+    state.goal,
+  )
 }
 
 const reducePromptReview = (state: GuideUiState, action: GuideUiAction): GuideUiState => {
@@ -1793,7 +1895,7 @@ const invalidateForkQueueEntry = (state: GuideUiState): GuideUiState => {
   return {
     ...state,
     queue: removeQueuedGuideJobById(state.queue, fork.jobId),
-    forks: state.forks.map((entry) => entry.id === fork.id ? { ...entry, jobId: undefined } : entry),
+    forks: state.forks.map((entry) => (entry.id === fork.id ? { ...entry, jobId: undefined } : entry)),
   }
 }
 
@@ -1802,15 +1904,24 @@ const confirmGuideRecommendation = (
   action: Extract<GuideUiAction, { readonly type: GuideUiActionType.RecommendationsConfirm }>,
 ): GuideUiState => {
   const selection = guideProfileSelection(state)
-  if (selection.recommendations === undefined ||
-    (selection.recommendations.length === 0 && action.recommendation === undefined)) return state
-  const recommendation = action.recommendation ?? recommendationAt(selection.recommendations, selection.recommendationIndex)
+  if (
+    selection.recommendations === undefined ||
+    (selection.recommendations.length === 0 && action.recommendation === undefined)
+  )
+    return state
+  const recommendation =
+    action.recommendation ?? recommendationAt(selection.recommendations, selection.recommendationIndex)
   const goal = guideProfileGoal(state)
   if (goal !== undefined && action.goalUnavailableReason !== undefined) {
     return {
       ...state,
       stage: GuideUiStage.GoalChange,
-      goalChange: { kind: "profile", recommendation, profile: action.selectedProfile, reason: action.goalUnavailableReason },
+      goalChange: {
+        kind: "profile",
+        recommendation,
+        profile: action.selectedProfile,
+        reason: action.goalUnavailableReason,
+      },
     }
   }
   return openRecommendedProfile(state, action, selection, recommendation, goal)
@@ -1866,7 +1977,8 @@ const keepPreparedGoal = (state: GuideUiState, change: GuideGoalChange): GuideUi
   ...state,
   stage: change.kind === "profile" ? GuideUiStage.Recommendations : change.returnStage,
   textDraft: guideProfileGoal(state)?.prompt ?? guideProfileIntent(state) ?? "",
-  promptReviewAugmented: change.kind === "prompt" && state.goal?.prompt !== state.intent ? state.goal?.prompt : undefined,
+  promptReviewAugmented:
+    change.kind === "prompt" && state.goal?.prompt !== state.intent ? state.goal?.prompt : undefined,
   goalChange: undefined,
   errorMessage: undefined,
 })
@@ -1876,12 +1988,15 @@ const openOrdinaryGoalReference = (
   change: Extract<GuideGoalChange, { readonly kind: "profile" }>,
 ): GuideUiState => {
   const goal = guideProfileGoal(state)
-  const intent = goal === undefined ? guideProfileIntent(state) : [
-    `Artifact: ${goal.draft.artifact}`,
-    goal.draft.task,
-    "Success criteria:",
-    ...goal.draft.criteria.map((criterion) => `- ${criterion}`),
-  ].join("\n")
+  const intent =
+    goal === undefined
+      ? guideProfileIntent(state)
+      : [
+          `Artifact: ${goal.draft.artifact}`,
+          goal.draft.task,
+          "Success criteria:",
+          ...goal.draft.criteria.map((criterion) => `- ${criterion}`),
+        ].join("\n")
   return openFork(keepPreparedGoal(state, change), {
     ...mainForkSlice,
     stage: GuideUiStage.Generating,
@@ -1904,14 +2019,22 @@ const reduceGoalChange = (state: GuideUiState, action: GuideUiAction): GuideUiSt
   }
   if (action.type === GuideUiActionType.GoalChangeRevise && change.kind === "prompt") {
     if (state.augmentJob !== undefined) {
-      return { ...state, errorMessage: "Finish or discard the active augmentation before starting another goal interview." }
+      return {
+        ...state,
+        errorMessage: "Finish or discard the active augmentation before starting another goal interview.",
+      }
     }
-    return startAugmentJob({
-      ...state,
-      goalChange: undefined,
-      textDraft: change.text,
-      promptReviewAugmented: change.returnStage === GuideUiStage.PromptReview ? change.text : undefined,
-    }, GuideAugmentKind.GoalMe, change.text, change.returnStage)
+    return startAugmentJob(
+      {
+        ...state,
+        goalChange: undefined,
+        textDraft: change.text,
+        promptReviewAugmented: change.returnStage === GuideUiStage.PromptReview ? change.text : undefined,
+      },
+      GuideAugmentKind.GoalMe,
+      change.text,
+      change.returnStage,
+    )
   }
   if (action.type !== GuideUiActionType.GoalChangeDetach) return state
   if (change.kind === "prompt") {
@@ -2034,11 +2157,19 @@ const confirmCandidate = (state: GuideUiState): GuideUiState => {
 }
 
 const placeCandidate = (state: GuideUiState): GuideUiState => {
-  if (state.stage !== GuideUiStage.Candidates || state.candidates === undefined || state.selectedProfile === undefined) {
+  if (
+    state.stage !== GuideUiStage.Candidates ||
+    state.candidates === undefined ||
+    state.selectedProfile === undefined
+  ) {
     return state
   }
   if (state.selectedProfile.interaction !== undefined) {
-    return { ...state, errorMessage: "This workflow needs your answers. Press Enter to launch it directly; it cannot use the batch queue." }
+    return {
+      ...state,
+      errorMessage:
+        "This workflow needs your answers. Press Enter to launch it directly; it cannot use the batch queue.",
+    }
   }
   return { ...state, stage: GuideUiStage.QueuePlacement, destinationIndex: 0, errorMessage: undefined }
 }
@@ -2074,16 +2205,23 @@ const candidateEditingWorkflow = (state: GuideUiState): ProfileGuideWorkflow | u
   guideUiPrompt(state)?.workflow
 
 export const guideUiTaskContext = (state: GuideUiState): GuideTaskContext =>
-  state.selectedCustomerContext === undefined ? {} : {
-    customerContext: state.selectedCustomerContext,
-    originalIntent: validateGuideOriginalIntent(state.selectedOriginalIntent ?? state.originalIntent ?? state.intent),
-  }
+  state.selectedCustomerContext === undefined
+    ? {}
+    : {
+        customerContext: state.selectedCustomerContext,
+        originalIntent: validateGuideOriginalIntent(
+          state.selectedOriginalIntent ?? state.originalIntent ?? state.intent,
+        ),
+      }
 
 const guideUiPrompt = (state: GuideUiState): PreparedGuidePrompt | undefined => {
   const recommendation = state.selectedRecommendation
   if (state.guideDocument === undefined || recommendation === undefined || state.intent === undefined) return undefined
   return prepareGuidePrompt(
-    state.guideDocument.guide, recommendation.workflowId, recommendation.ref, guideUiTaskContext(state),
+    state.guideDocument.guide,
+    recommendation.workflowId,
+    recommendation.ref,
+    guideUiTaskContext(state),
   )
 }
 
@@ -2092,7 +2230,9 @@ const candidateDirectEditDraft = (state: GuideUiState): string => {
   const current = tripleAt(state.candidates, state.candidateIndex)
   if (current.goalExecution !== undefined) return current.goalExecution.approach
   const workflow = candidateEditingWorkflow(state)
-  return workflow === undefined ? current.prompt : guideModelBodyCandidate(workflow, current, guideUiTaskContext(state)).prompt
+  return workflow === undefined
+    ? current.prompt
+    : guideModelBodyCandidate(workflow, current, guideUiTaskContext(state)).prompt
 }
 
 const reduceCandidateEditing = (state: GuideUiState, action: GuideUiAction): GuideUiState => {
@@ -2124,7 +2264,10 @@ const directlyEditedCandidate = (state: GuideUiState): GuideGenerateCandidate =>
   if (state.candidates === undefined) throw new Error("Direct editing requires prompt candidates")
   const current = tripleAt(state.candidates, state.candidateIndex)
   if (current.goalExecution !== undefined) {
-    return composeGuideGoalCandidate(current.goalExecution, { ...guideGoalCandidateBody(current), prompt: state.textDraft })
+    return composeGuideGoalCandidate(current.goalExecution, {
+      ...guideGoalCandidateBody(current),
+      prompt: state.textDraft,
+    })
   }
   const edited = { ...current, prompt: state.textDraft }
   const workflow = candidateEditingWorkflow(state)
@@ -2148,7 +2291,12 @@ const submitDirectEdit = (state: GuideUiState): GuideUiState => {
       errorMessage: undefined,
     }
   } catch (cause) {
-    if (cause instanceof GuideValidationError || cause instanceof GuideGoalError || cause instanceof GuideCandidatePromptCollisionError) return { ...state, errorMessage: cause.message }
+    if (
+      cause instanceof GuideValidationError ||
+      cause instanceof GuideGoalError ||
+      cause instanceof GuideCandidatePromptCollisionError
+    )
+      return { ...state, errorMessage: cause.message }
     throw cause
   }
 }
@@ -2331,14 +2479,18 @@ const reduceQueueEditing = (state: GuideUiState, action: GuideUiAction): GuideUi
       const job = queue.entries[queue.selectedIndex]
       return job === undefined
         ? state
-        : { ...state, stage: GuideUiStage.QueuePromptEditor, queue, textDraft: job.goalExecution?.approach ?? queuedGuideJobEditText(job) }
+        : {
+            ...state,
+            stage: GuideUiStage.QueuePromptEditor,
+            queue,
+            textDraft: job.goalExecution?.approach ?? queuedGuideJobEditText(job),
+          }
     }
     case GuideUiActionType.QueueEditSubmit:
       return submitQueueEdit(state)
     default:
       return state
   }
-
 }
 
 const submitQueueEdit = (state: GuideUiState): GuideUiState => {
@@ -2441,25 +2593,37 @@ const selectedQueuedContext = (state: GuideUiState): GuideQueuedContext | undefi
 }
 
 const validateQueuedCheckoutRoot = (
-  state: GuideUiState, placement: JobPlacement, primaryCheckoutPath: string | undefined, held: number | undefined,
+  state: GuideUiState,
+  placement: JobPlacement,
+  primaryCheckoutPath: string | undefined,
+  held: number | undefined,
 ): void => {
   if (placement.kind !== "new-worktree" || primaryCheckoutPath === undefined) return
-  const existingRoot = state.queue.entries.find((job) =>
-    job.id !== held && job.placement.kind === "new-worktree" && job.primaryCheckoutPath !== undefined,
+  const existingRoot = state.queue.entries.find(
+    (job) => job.id !== held && job.placement.kind === "new-worktree" && job.primaryCheckoutPath !== undefined,
   )?.primaryCheckoutPath
   if (existingRoot !== undefined && existingRoot !== primaryCheckoutPath) {
-    throw new Error("New worktrees in one batch require the same checked primary checkout. Run these requests in separate batches.")
+    throw new Error(
+      "New worktrees in one batch require the same checked primary checkout. Run these requests in separate batches.",
+    )
   }
 }
 
 const queuedCandidatePrompt = (
-  state: GuideUiState, candidate: GuideGenerateCandidate, guideContext: GuideQueuedContext | undefined,
+  state: GuideUiState,
+  candidate: GuideGenerateCandidate,
+  guideContext: GuideQueuedContext | undefined,
 ): string => {
   if (candidate.goalExecution !== undefined) return candidate.prompt
   if (guideContext === undefined) return validateFinalGuideCandidate(candidate).prompt
-  return completeSinglePromptArtifact(guideContext.workflow, renderWorkflowBodyCandidate(
-    guideContext.workflow, guideModelBodyCandidate(guideContext.workflow, candidate, guideUiTaskContext(state)),
-  ), guideUiTaskContext(state)).prompt
+  return completeSinglePromptArtifact(
+    guideContext.workflow,
+    renderWorkflowBodyCandidate(
+      guideContext.workflow,
+      guideModelBodyCandidate(guideContext.workflow, candidate, guideUiTaskContext(state)),
+    ),
+    guideUiTaskContext(state),
+  ).prompt
 }
 
 const enqueueFailure = (state: GuideUiState, cause: unknown): GuideUiState => {
@@ -2476,7 +2640,8 @@ const enqueueSelectedCandidate = (
 ): GuideUiState => {
   const profile = state.selectedProfile
   if (state.candidates === undefined || profile === undefined) return state
-  const checkedRoot = placement.kind === "new-worktree" || placement.kind === "existing-worktree" ? primaryCheckoutPath : undefined
+  const checkedRoot =
+    placement.kind === "new-worktree" || placement.kind === "existing-worktree" ? primaryCheckoutPath : undefined
   try {
     const guideContext = selectedQueuedContext(state)
     const candidate = tripleAt(state.candidates, state.candidateIndex)
@@ -2488,8 +2653,23 @@ const enqueueSelectedCandidate = (
       stage: GuideUiStage.Queue,
       queue:
         held === undefined
-          ? enqueueGuideJob(state.queue, profile, prompt, placement, candidate.goalExecution ?? guideContext, checkedRoot)
-          : replaceQueuedGuideJob(state.queue, held, profile, prompt, placement, candidate.goalExecution ?? guideContext, checkedRoot),
+          ? enqueueGuideJob(
+              state.queue,
+              profile,
+              prompt,
+              placement,
+              candidate.goalExecution ?? guideContext,
+              checkedRoot,
+            )
+          : replaceQueuedGuideJob(
+              state.queue,
+              held,
+              profile,
+              prompt,
+              placement,
+              candidate.goalExecution ?? guideContext,
+              checkedRoot,
+            ),
       ...(placement.kind !== "new-worktree" || checkedRoot === undefined ? {} : { primaryCheckoutPath: checkedRoot }),
       errorMessage: undefined,
     }
@@ -2506,7 +2686,11 @@ const suggestedQueueBranch = (state: GuideUiState): string => {
   const placement = state.queue.entries.find((job) => job.id === held)?.placement
   if (placement?.kind === "new-worktree") return placement.branch
   if (state.selectedProfile === undefined) throw new Error("A worktree suggestion requires a selected profile.")
-  return suggestWorktreeBranch(guideBranchIntent(state) ?? "", state.selectedProfile, reservedWorktreeBranches(state.queue, held))
+  return suggestWorktreeBranch(
+    guideBranchIntent(state) ?? "",
+    state.selectedProfile,
+    reservedWorktreeBranches(state.queue, held),
+  )
 }
 
 const queueConflictState = (state: GuideUiState, error: GuideQueueConflictError, branch: string): GuideUiState => ({
@@ -2525,7 +2709,9 @@ const reduceQueuePlacementNavigation = (state: GuideUiState, action: GuideUiActi
       return state.stage === GuideUiStage.QueuePlacement
         ? {
             ...state,
-            destinationIndex: (state.destinationIndex + action.delta + queuePlacementOptions(state).length) % queuePlacementOptions(state).length,
+            destinationIndex:
+              (state.destinationIndex + action.delta + queuePlacementOptions(state).length) %
+              queuePlacementOptions(state).length,
           }
         : state
     case GuideUiActionType.QueuePlacementBack:
@@ -2820,8 +3006,12 @@ const domainReducerByActionType: Record<GuideUiActionType, GuideUiDomainReducer>
 }
 
 export const guideUiReducer = (state: GuideUiState, action: GuideUiAction): GuideUiState => {
-  if (state.launchBatch !== undefined &&
-      action.type !== GuideUiActionType.LaunchProgress && action.type !== GuideUiActionType.LaunchFailed) return state
+  if (
+    state.launchBatch !== undefined &&
+    action.type !== GuideUiActionType.LaunchProgress &&
+    action.type !== GuideUiActionType.LaunchFailed
+  )
+    return state
   const domainReducer = (domainReducerByActionType as Partial<Record<string, GuideUiDomainReducer>>)[action.type]
   const next = domainReducer === undefined ? state : domainReducer(state, action)
   return next.nextAugmentRunId < state.nextAugmentRunId ? { ...next, nextAugmentRunId: state.nextAugmentRunId } : next
@@ -2832,8 +3022,9 @@ export const guideUiReducer = (state: GuideUiState, action: GuideUiAction): Guid
 // model matches already return fully enriched recommendations.
 // ---------------------------------------------------------------------------
 
-const isGuidedEntry = (entry: CompositionCatalogEntry): entry is CompositionCatalogEntry & { readonly guide: ProfileGuideV1 } =>
-  entry.guide !== null
+const isGuidedEntry = (
+  entry: CompositionCatalogEntry,
+): entry is CompositionCatalogEntry & { readonly guide: ProfileGuideV1 } => entry.guide !== null
 
 const findCombinedCatalogEntry = (
   catalog: CompositionCatalog,
@@ -3129,25 +3320,34 @@ export const runGuideGenerationStep = async (
   const workflow = prepared.workflow
   const complete = (candidate: GuideGenerateCandidate): GuideGenerateCandidate =>
     completeSinglePromptArtifact(
-      workflow, renderWorkflowBodyCandidate(workflow, guideModelBodyCandidate(workflow, candidate, prepared.context)), prepared.context,
+      workflow,
+      renderWorkflowBodyCandidate(workflow, guideModelBodyCandidate(workflow, candidate, prepared.context)),
+      prepared.context,
     )
   const fixedFrame = workflowOptimizeFixedFrame(workflow)
   const targetTool = guideTargetTool(catalog, recommendation.ref)
   if (goal !== undefined) {
-    const result = await runGuideGoalGeneration(provider, {
-      intent,
-      profileRef: recommendation.ref,
-      workflowId: recommendation.workflowId,
-      guide: guideDocument.guide,
-      guideBody: guideDocument.body,
-      targetTool,
-      goal,
-    }, {
-      ...(cache === undefined ? {} : { cache }),
-      onPhase: (phase) => onProgress?.(
-        phase === "optimize" ? GuideGenerationPhase.OptimizingCandidates : GuideGenerationPhase.GeneratingCandidates,
-      ),
-    })
+    const result = await runGuideGoalGeneration(
+      provider,
+      {
+        intent,
+        profileRef: recommendation.ref,
+        workflowId: recommendation.workflowId,
+        guide: guideDocument.guide,
+        guideBody: guideDocument.body,
+        targetTool,
+        goal,
+      },
+      {
+        ...(cache === undefined ? {} : { cache }),
+        onPhase: (phase) =>
+          onProgress?.(
+            phase === "optimize"
+              ? GuideGenerationPhase.OptimizingCandidates
+              : GuideGenerationPhase.GeneratingCandidates,
+          ),
+      },
+    )
     onProgress?.(GuideGenerationPhase.ApplyingWorkflow)
     return { guideDocument, candidates: result.candidates, templateFallback: undefined }
   }
@@ -3209,11 +3409,7 @@ export const runGuideGenerationStep = async (
     )
     return {
       candidates: requireDistinctGuideCandidatePrompts(
-        [
-          complete(renderedCandidates[0]),
-          complete(renderedCandidates[1]),
-          complete(renderedCandidates[2]),
-        ],
+        [complete(renderedCandidates[0]), complete(renderedCandidates[1]), complete(renderedCandidates[2])],
         GuideCandidatePromptStage.FinalRendering,
       ),
     }
@@ -3283,19 +3479,23 @@ export const runGuideRefinementStep = async (
   const targetTool = guideTargetTool(catalog, recommendation.ref)
   const preparedGoal = goal ?? candidate.goalExecution?.goal
   if (preparedGoal !== undefined) {
-    const result = await runGuideGoalRefinement(provider, {
-      intent,
-      profileRef: recommendation.ref,
-      workflowId: recommendation.workflowId,
-      guide: guideDocument.guide,
-      guideBody: guideDocument.body,
-      targetTool,
-      goal: preparedGoal,
-      candidate,
-      candidates,
-      candidateIndex,
-      feedback,
-    }, cache === undefined ? {} : { cache })
+    const result = await runGuideGoalRefinement(
+      provider,
+      {
+        intent,
+        profileRef: recommendation.ref,
+        workflowId: recommendation.workflowId,
+        guide: guideDocument.guide,
+        guideBody: guideDocument.body,
+        targetTool,
+        goal: preparedGoal,
+        candidate,
+        candidates,
+        candidateIndex,
+        feedback,
+      },
+      cache === undefined ? {} : { cache },
+    )
     requireDistinctGuideCandidatePrompts(
       replaceCandidateAt(candidates, candidateIndex, result.candidate),
       GuideCandidatePromptStage.FinalRendering,
@@ -3629,10 +3829,7 @@ export const captureSourcePresentation = (
   const session = capture.sessionId === undefined ? "" : ` · session ${capture.sessionId.slice(0, 12)}`
   const profile = capture.profile === undefined ? "" : ` · profile ${capture.profile}`
   return {
-    label:
-      capture.source === "conversation-transcript"
-        ? "Exact conversation transcript"
-        : "Exact agent result",
+    label: capture.source === "conversation-transcript" ? "Exact conversation transcript" : "Exact agent result",
     detail: `${agent}${session}${profile}`,
     color: "green",
   }
@@ -3934,9 +4131,10 @@ export const matchExecutionLabel = (
   execution: GuideMatchExecution | undefined,
   model: string,
   effort: GuideEffort,
-): string => execution?.backend === "jev"
-  ? `Jev model: ${execution.model}`
-  : `Copilot model: ${execution?.model ?? model} · Effort: ${execution?.effort ?? effort}`
+): string =>
+  execution?.backend === "jev"
+    ? `Jev model: ${execution.model}`
+    : `Copilot model: ${execution?.model ?? model} · Effort: ${execution?.effort ?? effort}`
 
 const jevFallbackReasons: Readonly<Record<GuideMatcherFallbackReason, string>> = {
   [GuideMatcherFallbackReason.MissingCredentials]: "TYPESAFE_API_KEY is not set",
@@ -3953,9 +4151,10 @@ export const matchFallbackNotice = (
     ? undefined
     : {
         summary: `Jev not in use: ${jevFallbackReasons[fallback.reason]}. Copilot matched instead (slower).`,
-        hint: fallback.reason === GuideMatcherFallbackReason.MissingCredentials
-          ? "For faster matching, add TYPESAFE_API_KEY to ~/.config/trellage/.env.local (mode 600)."
-          : undefined,
+        hint:
+          fallback.reason === GuideMatcherFallbackReason.MissingCredentials
+            ? "For faster matching, add TYPESAFE_API_KEY to ~/.config/trellage/.env.local (mode 600)."
+            : undefined,
       }
 
 const MatchFallbackNotice = ({ fallback }: { readonly fallback: GuideMatcherFallback | undefined }) => {
@@ -3963,8 +4162,14 @@ const MatchFallbackNotice = ({ fallback }: { readonly fallback: GuideMatcherFall
   if (notice === undefined) return null
   return (
     <Box flexDirection="column">
-      <Text color="yellow" wrap="wrap">{notice.summary}</Text>
-      {notice.hint === undefined ? null : <Text dimColor wrap="wrap">{notice.hint}</Text>}
+      <Text color="yellow" wrap="wrap">
+        {notice.summary}
+      </Text>
+      {notice.hint === undefined ? null : (
+        <Text dimColor wrap="wrap">
+          {notice.hint}
+        </Text>
+      )}
     </Box>
   )
 }
@@ -4347,41 +4552,96 @@ const optimizeTerminalBlockReason = (state: GuideUiState): string | undefined =>
   return undefined
 }
 
-const ReviewStage = ({ props, state, dispatch }: {
+const ReviewStage = ({
+  props,
+  state,
+  dispatch,
+}: {
   readonly props: GuideUiProps
   readonly state: GuideUiState
   readonly dispatch: React.Dispatch<GuideUiAction>
 }) => {
   const { rows, columns } = useGuideWindowSize()
   const { exit } = useApp()
-  const services = useMemo(() => props.reviewServices ?? createGuideReviewServices({
-    runner: props.runner, cwd: props.cwd, catalog: props.catalog,
-    routing: props.routing,
-    ...(props.reviewModelOverrides ? { modelOverrides: props.reviewModelOverrides } : {}),
-    context: props.herdrAvailabilityProbe ? getHerdrContext(props.herdrEnv) : null,
-  }), [props.reviewServices, props.runner, props.cwd, props.catalog, props.routing, props.reviewModelOverrides, props.herdrAvailabilityProbe, props.herdrEnv, state.reviewReturnStage])
-  return <GuideReviewFlow
-    services={services} rows={rows} columns={columns} originalIntent={state.originalIntent ?? state.intent} intent={state.intent}
-    blockedReason={state.augmentJob === undefined ? undefined : "Finish or discard the pending augmentation first. Press Esc, then a."}
-    terminalBlockedReason={optimizeTerminalBlockReason(state)}
-    onBack={() => dispatch({ type: GuideUiActionType.ReviewBack })}
-    onTerminal={(result) => exit(result)}
-  />
+  const services = useMemo(
+    () =>
+      props.reviewServices ??
+      createGuideReviewServices({
+        runner: props.runner,
+        cwd: props.cwd,
+        catalog: props.catalog,
+        routing: props.routing,
+        ...(props.reviewModelOverrides ? { modelOverrides: props.reviewModelOverrides } : {}),
+        context: props.herdrAvailabilityProbe ? getHerdrContext(props.herdrEnv) : null,
+      }),
+    [
+      props.reviewServices,
+      props.runner,
+      props.cwd,
+      props.catalog,
+      props.routing,
+      props.reviewModelOverrides,
+      props.herdrAvailabilityProbe,
+      props.herdrEnv,
+      state.reviewReturnStage,
+    ],
+  )
+  return (
+    <GuideReviewFlow
+      services={services}
+      rows={rows}
+      columns={columns}
+      originalIntent={state.originalIntent ?? state.intent}
+      intent={state.intent}
+      blockedReason={
+        state.augmentJob === undefined
+          ? undefined
+          : "Finish or discard the pending augmentation first. Press Esc, then a."
+      }
+      terminalBlockedReason={optimizeTerminalBlockReason(state)}
+      onBack={() => dispatch({ type: GuideUiActionType.ReviewBack })}
+      onTerminal={(result) => exit(result)}
+    />
+  )
 }
 
 /** Optimize launches carry their own composed `trx run --skill` command; the prompt is already in it. */
-const optimizeLaunchResult = (launch: GuideOptimizeLaunch, cwd: string, herdrContext: HerdrContext | null): GuideUiResult => {
+const optimizeLaunchResult = (
+  launch: GuideOptimizeLaunch,
+  cwd: string,
+  herdrContext: HerdrContext | null,
+): GuideUiResult => {
   const { profile, command, prompt } = launch
   if (launch.runner === GuideOptimizeRunner.CurrentTerminal)
     return { action: "current-terminal", profile, command, promptHandling: "argv", prompt, cwd }
   if (herdrContext === null) throw new Error("This placement requires Herdr.")
   return launch.runner === GuideOptimizeRunner.NewHerdrTab
-    ? { action: "new-herdr-tab", profile, command, prompt, promptDelivery: "command", cwd, workspaceId: herdrContext.workspaceId }
-    : { action: "herdr-worktree-create", profile, command, prompt, promptDelivery: "command",
-        primaryCheckoutPath: launch.primaryCheckoutPath, branch: launch.branch, baseRef: launch.baseRef }
+    ? {
+        action: "new-herdr-tab",
+        profile,
+        command,
+        prompt,
+        promptDelivery: "command",
+        cwd,
+        workspaceId: herdrContext.workspaceId,
+      }
+    : {
+        action: "herdr-worktree-create",
+        profile,
+        command,
+        prompt,
+        promptDelivery: "command",
+        primaryCheckoutPath: launch.primaryCheckoutPath,
+        branch: launch.branch,
+        baseRef: launch.baseRef,
+      }
 }
 
-const OptimizeStage = ({ props, state, dispatch }: {
+const OptimizeStage = ({
+  props,
+  state,
+  dispatch,
+}: {
   readonly props: GuideUiProps
   readonly state: GuideUiState
   readonly dispatch: React.Dispatch<GuideUiAction>
@@ -4389,21 +4649,29 @@ const OptimizeStage = ({ props, state, dispatch }: {
   const { rows, columns } = useGuideWindowSize()
   const { exit } = useApp()
   const herdrContext = props.herdrAvailabilityProbe ? getHerdrContext(props.herdrEnv) : null
-  return <GuideOptimizeScreen
-    catalog={props.catalog} cwd={props.cwd} runner={props.runner} herdrContext={herdrContext}
-    model={props.routing.optimize} rows={rows} columns={columns} terminalBlockedReason={optimizeTerminalBlockReason(state)}
-    {...(props.runOptimizeSdk === undefined ? {} : { runSdk: props.runOptimizeSdk })}
-    {...(props.ensureOptimizeSkills === undefined ? {} : { ensureSkills: props.ensureOptimizeSkills })}
-    onBack={() => dispatch({ type: GuideUiActionType.OptimizeBack })}
-    onLaunch={(launch) => {
-      try {
-        exit(optimizeLaunchResult(launch, props.cwd, herdrContext))
-      } catch (error) {
-        dispatch({ type: GuideUiActionType.OptimizeBack })
-        dispatch({ type: GuideUiActionType.InputRejected, message: describeGuideUiError(error) })
-      }
-    }}
-  />
+  return (
+    <GuideOptimizeScreen
+      catalog={props.catalog}
+      cwd={props.cwd}
+      runner={props.runner}
+      herdrContext={herdrContext}
+      model={props.routing.optimize}
+      rows={rows}
+      columns={columns}
+      terminalBlockedReason={optimizeTerminalBlockReason(state)}
+      {...(props.runOptimizeSdk === undefined ? {} : { runSdk: props.runOptimizeSdk })}
+      {...(props.ensureOptimizeSkills === undefined ? {} : { ensureSkills: props.ensureOptimizeSkills })}
+      onBack={() => dispatch({ type: GuideUiActionType.OptimizeBack })}
+      onLaunch={(launch) => {
+        try {
+          exit(optimizeLaunchResult(launch, props.cwd, herdrContext))
+        } catch (error) {
+          dispatch({ type: GuideUiActionType.OptimizeBack })
+          dispatch({ type: GuideUiActionType.InputRejected, message: describeGuideUiError(error) })
+        }
+      }}
+    />
+  )
 }
 
 const ErrorPanel = ({
@@ -4465,9 +4733,13 @@ const GoalAugmentResult = ({ job }: { readonly job: GuideAugmentJob }) => {
   }
   return (
     <Box flexDirection="column" paddingX={1}>
-      <Text bold color={failed ? "red" : "green"}>{failed ? "Goal me failed" : "Goal me is ready"}</Text>
+      <Text bold color={failed ? "red" : "green"}>
+        {failed ? "Goal me failed" : "Goal me is ready"}
+      </Text>
       <Text wrap="wrap">
-        {failed ? job.errorMessage : "The prompt changed or another operation is active. Enter replaces the current prompt with this approved goal."}
+        {failed
+          ? job.errorMessage
+          : "The prompt changed or another operation is active. Enter replaces the current prompt with this approved goal."}
       </Text>
       {failed ? <Text dimColor>Saved interview context. Retry uses it in a new session.</Text> : null}
       {failed ? (
@@ -4475,9 +4747,14 @@ const GoalAugmentResult = ({ job }: { readonly job: GuideAugmentJob }) => {
       ) : (
         <MarkdownTextViewport value={job.text ?? ""} {...viewportProps} />
       )}
-      {copyNotice === undefined ? null : <Text color="green" wrap="truncate-end">{copyNotice}</Text>}
+      {copyNotice === undefined ? null : (
+        <Text color="green" wrap="truncate-end">
+          {copyNotice}
+        </Text>
+      )}
       <Text dimColor>
-        {failed ? "r retry" : "Enter replace current prompt · c copy to clipboard"} · x discard interview · PgUp/PgDn scroll · Esc back
+        {failed ? "r retry" : "Enter replace current prompt · c copy to clipboard"} · x discard interview · PgUp/PgDn
+        scroll · Esc back
       </Text>
     </Box>
   )
@@ -4555,9 +4832,7 @@ const augmentStatusRows = 1
  * itself there.
  */
 const showsAugmentStatusBar = (state: GuideUiState): boolean =>
-  state.augmentJob !== undefined &&
-  state.stage !== GuideUiStage.PromptReview &&
-  state.stage !== GuideUiStage.Augmenting
+  state.augmentJob !== undefined && state.stage !== GuideUiStage.PromptReview && state.stage !== GuideUiStage.Augmenting
 
 /**
  * The one line that makes a background job visible from every screen. Without
@@ -4575,7 +4850,8 @@ const AugmentStatusBar = ({ job }: { readonly job: GuideAugmentJob }) => {
     return (
       <Box paddingX={1}>
         <Text color="yellow" wrap="truncate-end">
-          {job.goalPanel.request.kind === "review" ? "Goal me needs review" : "Goal me needs an answer"} · p then a to continue
+          {job.goalPanel.request.kind === "review" ? "Goal me needs review" : "Goal me needs an answer"} · p then a to
+          continue
         </Text>
       </Box>
     )
@@ -4672,7 +4948,6 @@ const launcherHarnessLabels: Readonly<Record<string, string>> = {
   jcode: "Junie",
   omp: "OpenCode",
   pi: "Pi",
-  prime: "Prime",
 }
 
 const titleCaseIdentifier = (value: string): string =>
@@ -4731,7 +5006,10 @@ const RecommendationRail = ({
   </Box>
 )
 
-const RecommendationDetail = ({ recommendation, controllerLabel }: {
+const RecommendationDetail = ({
+  recommendation,
+  controllerLabel,
+}: {
   readonly recommendation: GuideRecommendation
   readonly controllerLabel?: string
 }) => {
@@ -4760,8 +5038,8 @@ const RecommendationDetail = ({ recommendation, controllerLabel }: {
         <Text wrap="wrap">{recommendation.tradeoff}</Text>
       </Box>
       <Text dimColor>
-        Skill: {recommendation.workflow.skill ?? "none"} | Headless prompt: {recommendation.headless.prompt ? "yes" : "no"} | Herdr:{" "}
-        {recommendation.herdrCompatibility.status}
+        Skill: {recommendation.workflow.skill ?? "none"} | Headless prompt:{" "}
+        {recommendation.headless.prompt ? "yes" : "no"} | Herdr: {recommendation.herdrCompatibility.status}
       </Text>
       <Text dimColor wrap="wrap">
         Prerequisites:{" "}
@@ -4786,7 +5064,8 @@ const PinnedLenses = ({ lenses }: { readonly lenses: ReadonlyArray<GuidePinnedLe
       <Text>
         {entries.map(({ id, text }, index) => (
           <Text key={id} bold color="magenta">
-            {index === 0 ? "" : " · "}{text}
+            {index === 0 ? "" : " · "}
+            {text}
           </Text>
         ))}
       </Text>
@@ -4796,10 +5075,15 @@ const PinnedLenses = ({ lenses }: { readonly lenses: ReadonlyArray<GuidePinnedLe
 
 const DecideChooser = ({ lenses }: { readonly lenses: ReadonlyArray<GuidePinnedLens> }) => (
   <Box flexDirection="column" marginTop={1} borderStyle="round" borderColor="magenta" paddingX={1}>
-    <Text bold color="magenta">DECIDE — how should this decision be made?</Text>
+    <Text bold color="magenta">
+      DECIDE — how should this decision be made?
+    </Text>
     {lenses.map((lens) => (
       <Text key={lens.kind}>
-        <Text bold color="magenta">{lens.key}</Text> {lens.emoji} <Text bold>{lens.label}</Text>
+        <Text bold color="magenta">
+          {lens.key}
+        </Text>{" "}
+        {lens.emoji} <Text bold>{lens.label}</Text>
         <Text dimColor> — {lens.description}</Text>
       </Text>
     ))}
@@ -4846,20 +5130,27 @@ const RecommendationsView = ({
       <Text dimColor>
         {goal === undefined
           ? `Prompt: ${metrics.characters.toLocaleString("en")} chars · ${metrics.words.toLocaleString("en")} words`
-          : `Goal: ${goal.draft.criteria.length} approved criteria`} ·{" "}
-        {usedLiteralFallback ? "Literal matching" : matchExecutionLabel(execution, model, effort)}
+          : `Goal: ${goal.draft.criteria.length} approved criteria`}{" "}
+        · {usedLiteralFallback ? "Literal matching" : matchExecutionLabel(execution, model, effort)}
       </Text>
-      {usedLiteralFallback ? <Text color="yellow">Deterministic literal match (no model call).</Text> : <MatchFallbackNotice fallback={fallback} />}
+      {usedLiteralFallback ? (
+        <Text color="yellow">Deterministic literal match (no model call).</Text>
+      ) : (
+        <MatchFallbackNotice fallback={fallback} />
+      )}
       <PinnedLenses lenses={pinnedLenses} />
       {decideChooserOpen ? <DecideChooser lenses={pinnedLenses.filter(({ decision }) => decision)} /> : null}
       <Box marginTop={1}>
         <RecommendationRail recommendations={recommendations} index={index} compact={compact} />
-        <RecommendationDetail recommendation={recommendation} {...(controllerLabel === undefined ? {} : { controllerLabel })} />
+        <RecommendationDetail
+          recommendation={recommendation}
+          {...(controllerLabel === undefined ? {} : { controllerLabel })}
+        />
       </Box>
       <Text dimColor>
         {compact
           ? "↑/↓ or j/k select · ↵ generate · p view prompt · q cancel"
-          : `↑/↓ or j/k select · ↵ generate · p view prompt${pinnedLenses.length === 0 ? "" : ` · ${[...new Set(pinnedLenses.map((lens) => lens.decision ? guideDecideKey : lens.key))].join("/")} lenses`} · o Optimize · q cancel`}
+          : `↑/↓ or j/k select · ↵ generate · p view prompt${pinnedLenses.length === 0 ? "" : ` · ${[...new Set(pinnedLenses.map((lens) => (lens.decision ? guideDecideKey : lens.key)))].join("/")} lenses`} · o Optimize · q cancel`}
       </Text>
     </Box>
   )
@@ -4983,7 +5274,10 @@ const CandidateDetail = ({
       </Text>
       <Box marginTop={1} marginBottom={1}>
         <Text bold color="cyan">
-          Prompt{candidate.goalExecution === undefined ? "" : ` · ${guideGoalControllerLabel(candidate.goalExecution.controller)}`}
+          Prompt
+          {candidate.goalExecution === undefined
+            ? ""
+            : ` · ${guideGoalControllerLabel(candidate.goalExecution.controller)}`}
         </Text>
       </Box>
       <MarkdownTextViewport
@@ -5008,13 +5302,17 @@ const CandidatesView = ({
   readonly command: PublicGuideCommand
 }) => {
   const { rows, columns: terminalColumns } = useGuideWindowSize()
-  const fallbackNotice = templateFallback === undefined ? undefined : [
-    templateFallback.kind === "validation"
-      ? "Using template candidates: generated output failed workflow validation."
-      : "Using template candidates you selected after generation failed.",
-    ...(templateFallback.reason === undefined ? [] : [templateFallback.reason]),
-  ].join("\n")
-  const fallbackRows = fallbackNotice === undefined ? 0 : wrapGuideText(fallbackNotice, Math.max(1, terminalColumns - 2)).length
+  const fallbackNotice =
+    templateFallback === undefined
+      ? undefined
+      : [
+          templateFallback.kind === "validation"
+            ? "Using template candidates: generated output failed workflow validation."
+            : "Using template candidates you selected after generation failed.",
+          ...(templateFallback.reason === undefined ? [] : [templateFallback.reason]),
+        ].join("\n")
+  const fallbackRows =
+    fallbackNotice === undefined ? 0 : wrapGuideText(fallbackNotice, Math.max(1, terminalColumns - 2)).length
   const paneHeight = Math.max(1, candidatePaneHeight(rows) - fallbackRows)
   const railWidth = candidateRailWidth(terminalColumns)
   const candidate = tripleAt(candidates, index)
@@ -5035,7 +5333,9 @@ const CandidatesView = ({
       <Text dimColor wrap="truncate-end">
         Command: {compactCommandPreview(command.preview)}
         {command.promptHandling === "manual-paste"
-          ? candidate.goalExecution === undefined ? " (manual paste required)" : " (native goal input required)"
+          ? candidate.goalExecution === undefined
+            ? " (manual paste required)"
+            : " (native goal input required)"
           : ""}
       </Text>
       <Text dimColor wrap="truncate-end">
@@ -5063,7 +5363,8 @@ const TextEditor = ({
   return (
     <Box flexDirection="column" height={Math.max(3, rows - 3)} overflowY="hidden" paddingX={1}>
       <Text bold color="cyan">
-        {title}{maximum === undefined ? "" : ` (${textCharacterLength(textDraft)}/${maximum})`}
+        {title}
+        {maximum === undefined ? "" : ` (${textCharacterLength(textDraft)}/${maximum})`}
       </Text>
       {errorMessage === undefined ? null : <Text color="red">{errorMessage}</Text>}
       <ScrollableTextViewport
@@ -5086,7 +5387,8 @@ const goalChangeCopy = (change: GuideGoalChange | undefined): { readonly title: 
       }
     : {
         title: "Review goal changes",
-        message: "This text is not the approved goal. Revise and approve the goal, use the text as a normal prompt, or keep the approved goal.",
+        message:
+          "This text is not the approved goal. Revise and approve the goal, use the text as a normal prompt, or keep the approved goal.",
       }
 
 const GoalChangeView = ({ state }: { readonly state: GuideUiState }) => {
@@ -5094,14 +5396,17 @@ const GoalChangeView = ({ state }: { readonly state: GuideUiState }) => {
   const change = state.goalChange
   const { title, message } = goalChangeCopy(change)
   const messageRows = wrapGuideText(message, Math.max(1, columns - 2)).length
-  const errorRows = state.errorMessage === undefined ? 0 : wrapGuideText(state.errorMessage, Math.max(1, columns - 2)).length
+  const errorRows =
+    state.errorMessage === undefined ? 0 : wrapGuideText(state.errorMessage, Math.max(1, columns - 2)).length
   return (
     <Box flexDirection="column" paddingX={1}>
-      <Text bold color="yellow">{title}</Text>
+      <Text bold color="yellow">
+        {title}
+      </Text>
       <Text>{message}</Text>
       {state.errorMessage === undefined ? null : <Text color="red">{state.errorMessage}</Text>}
       <MarkdownTextViewport
-        value={change?.kind === "prompt" ? change.text : guideProfileGoal(state)?.prompt ?? ""}
+        value={change?.kind === "prompt" ? change.text : (guideProfileGoal(state)?.prompt ?? "")}
         width={Math.max(1, columns - 2)}
         height={Math.max(1, rows - messageRows - errorRows - 5)}
         resetKey={change?.kind ?? "goal-change"}
@@ -5133,31 +5438,35 @@ const DestinationView = ({
 }) => {
   const { rows, columns } = useGuideWindowSize()
   return (
-  <Box flexDirection="column" paddingX={1}>
-    <Text bold color="cyan">
-      Choose a destination
-    </Text>
-    {options.map((option, itemIndex) => (
-      <Text key={option} bold={itemIndex === index} {...(itemIndex === index ? { color: "green" as const } : {})}>
-        {itemIndex === index ? "❯ " : "  "}
-        {destinationLabels[option]}
+    <Box flexDirection="column" paddingX={1}>
+      <Text bold color="cyan">
+        Choose a destination
       </Text>
-    ))}
-    {customerPrompt ? <MarkdownTextViewport
-      value={`Command: ${commandPreview}`}
-      width={Math.max(1, columns - 2)}
-      height={Math.max(1, rows - options.length - 6)}
-      resetKey={commandPreview}
-    /> : <Text dimColor wrap={goalPrompt ? "truncate-end" : "wrap"}>
-      Command: {goalPrompt ? compactCommandPreview(commandPreview) : commandPreview}
-    </Text>}
-    {manualGoal ? <Text color="yellow">Native goal input is required after the session starts.</Text> : null}
-    <Text dimColor>
-      {interactiveWorkflow
-        ? "↑/↓ select · Enter launch directly · PgUp/PgDn command · c print prompt · b back"
-        : "↑/↓ or j/k select · ↵ queue it · L launch all · c print prompt · b back"}
-    </Text>
-  </Box>
+      {options.map((option, itemIndex) => (
+        <Text key={option} bold={itemIndex === index} {...(itemIndex === index ? { color: "green" as const } : {})}>
+          {itemIndex === index ? "❯ " : "  "}
+          {destinationLabels[option]}
+        </Text>
+      ))}
+      {customerPrompt ? (
+        <MarkdownTextViewport
+          value={`Command: ${commandPreview}`}
+          width={Math.max(1, columns - 2)}
+          height={Math.max(1, rows - options.length - 6)}
+          resetKey={commandPreview}
+        />
+      ) : (
+        <Text dimColor wrap={goalPrompt ? "truncate-end" : "wrap"}>
+          Command: {goalPrompt ? compactCommandPreview(commandPreview) : commandPreview}
+        </Text>
+      )}
+      {manualGoal ? <Text color="yellow">Native goal input is required after the session starts.</Text> : null}
+      <Text dimColor>
+        {interactiveWorkflow
+          ? "↑/↓ select · Enter launch directly · PgUp/PgDn command · c print prompt · b back"
+          : "↑/↓ or j/k select · ↵ queue it · L launch all · c print prompt · b back"}
+      </Text>
+    </Box>
   )
 }
 
@@ -5178,10 +5487,13 @@ const QueuedJobBlock = ({
     <Text wrap="truncate-end">
       <Text inverse={selected}> {job.id} </Text>
       <Text color="cyan"> {describeJobRunner(job.profile)}</Text>
-      {job.goalExecution === undefined ? null : <Text color="yellow">
-        {" · "}{guideGoalControllerLabel(job.goalExecution.controller)}
-        {job.promptDelivery === "manual" ? " (needs input)" : ""}
-      </Text>}
+      {job.goalExecution === undefined ? null : (
+        <Text color="yellow">
+          {" · "}
+          {guideGoalControllerLabel(job.goalExecution.controller)}
+          {job.promptDelivery === "manual" ? " (needs input)" : ""}
+        </Text>
+      )}
       <Text dimColor>
         {" "}
         · {job.prompt.length}c · {countLabel(countTextLines(job.prompt), "line")}
@@ -5270,12 +5582,18 @@ const QueueEntryView = ({ queue }: { readonly queue: GuideQueueState }) => {
   )
 }
 
-const queuePlacementOptions = (_state: GuideUiState): ReadonlyArray<{
+const queuePlacementOptions = (
+  _state: GuideUiState,
+): ReadonlyArray<{
   readonly label: string
   readonly action: GuideUiAction
   readonly requiresHerdr: boolean
 }> => [
-  { label: "Pane in this Herdr workspace", action: { type: GuideUiActionType.QueuePlacementHere }, requiresHerdr: true },
+  {
+    label: "Pane in this Herdr workspace",
+    action: { type: GuideUiActionType.QueuePlacementHere },
+    requiresHerdr: true,
+  },
   { label: "Herdr worktree", action: { type: GuideUiActionType.QueuePlacementStartWorktree }, requiresHerdr: true },
 ]
 
@@ -5287,7 +5605,11 @@ const QueuePlacementView = ({ state }: { readonly state: GuideUiState }) => {
         Where does this queued job run?
       </Text>
       {options.map(({ label }, itemIndex) => (
-        <Text key={label} bold={itemIndex === state.destinationIndex} {...(itemIndex === state.destinationIndex ? { color: "green" as const } : {})}>
+        <Text
+          key={label}
+          bold={itemIndex === state.destinationIndex}
+          {...(itemIndex === state.destinationIndex ? { color: "green" as const } : {})}
+        >
           {itemIndex === state.destinationIndex ? "❯ " : "  "}
           {label}
         </Text>
@@ -5353,10 +5675,7 @@ const WorktreeCollisionView = ({ inspection }: { readonly inspection: WorktreeCo
 
 type GuideUiDispatch = React.Dispatch<GuideUiAction>
 
-const refreshCatalogAfterMatchFailure = async (
-  props: GuideUiProps,
-  signal: AbortSignal,
-): Promise<boolean> => {
+const refreshCatalogAfterMatchFailure = async (props: GuideUiProps, signal: AbortSignal): Promise<boolean> => {
   if (props.resolveCatalog === undefined) return true
   try {
     await props.resolveCatalog(signal)
@@ -5421,11 +5740,7 @@ const useGuideMatchEffect = (props: GuideUiProps, state: GuideUiState, dispatch:
 const useGuideGenerationEffect = (props: GuideUiProps, state: GuideUiState, dispatch: GuideUiDispatch): void => {
   const intent = state.selectedIntent ?? state.intent
   useEffect(() => {
-    if (
-      state.stage !== GuideUiStage.Generating ||
-      state.selectedRecommendation === undefined ||
-      intent === undefined
-    ) {
+    if (state.stage !== GuideUiStage.Generating || state.selectedRecommendation === undefined || intent === undefined) {
       return undefined
     }
     let cancelled = false
@@ -5452,9 +5767,7 @@ const useGuideGenerationEffect = (props: GuideUiProps, state: GuideUiState, disp
         )
         if (!cancelled) {
           dispatch({
-            type: templateFallback
-              ? GuideUiActionType.GenerateTemplateFallback
-              : GuideUiActionType.GenerateSucceeded,
+            type: templateFallback ? GuideUiActionType.GenerateTemplateFallback : GuideUiActionType.GenerateSucceeded,
             candidates,
             ...(templateFallback?.reason === undefined ? {} : { reason: templateFallback.reason }),
           })
@@ -5466,7 +5779,14 @@ const useGuideGenerationEffect = (props: GuideUiProps, state: GuideUiState, disp
     return () => {
       cancelled = true
     }
-  }, [state.stage, intent, state.selectedGoal?.fingerprint, state.selectedRecommendation, state.intent, state.selectedOriginalIntent])
+  }, [
+    state.stage,
+    intent,
+    state.selectedGoal?.fingerprint,
+    state.selectedRecommendation,
+    state.intent,
+    state.selectedOriginalIntent,
+  ])
 }
 
 const useGuideRefinementEffect = (props: GuideUiProps, state: GuideUiState, dispatch: GuideUiDispatch): void => {
@@ -5512,7 +5832,14 @@ const useGuideRefinementEffect = (props: GuideUiProps, state: GuideUiState, disp
     return () => {
       cancelled = true
     }
-  }, [state.stage, intent, state.selectedGoal?.fingerprint, state.selectedRecommendation, state.intent, state.selectedOriginalIntent])
+  }, [
+    state.stage,
+    intent,
+    state.selectedGoal?.fingerprint,
+    state.selectedRecommendation,
+    state.intent,
+    state.selectedOriginalIntent,
+  ])
 }
 
 const useGuideReadinessEffect = (props: GuideUiProps, state: GuideUiState, dispatch: GuideUiDispatch): void => {
@@ -5524,7 +5851,12 @@ const useGuideReadinessEffect = (props: GuideUiProps, state: GuideUiState, dispa
     void (async () => {
       try {
         const result = await checkSelectedProfileReadiness(
-          props.runner, selectedProfile, props.cwd, abort.signal, state.selectedCandidate?.goalExecution, props.goalReadinessServices,
+          props.runner,
+          selectedProfile,
+          props.cwd,
+          abort.signal,
+          state.selectedCandidate?.goalExecution,
+          props.goalReadinessServices,
         )
         if (cancelled) return
         dispatch(
@@ -5600,7 +5932,11 @@ const runAugmentJob = async (
  * navigating away never abandons the child process; only discarding the job or
  * leaving the app aborts it.
  */
-const useGuideAugmentEffect = (props: GuideUiProps, state: GuideUiState, dispatch: GuideUiDispatch): GuideGoalSubmit => {
+const useGuideAugmentEffect = (
+  props: GuideUiProps,
+  state: GuideUiState,
+  dispatch: GuideUiDispatch,
+): GuideGoalSubmit => {
   const controllerRef = useRef<GuideGoalInteractionController | undefined>(undefined)
   const job = state.augmentJob
   const runId = job?.runId
@@ -5610,16 +5946,19 @@ const useGuideAugmentEffect = (props: GuideUiProps, state: GuideUiState, dispatc
     if (job === undefined || runId === undefined || !running) return undefined
     let cancelled = false
     const abort = new AbortController()
-    const controller = job.kind === GuideAugmentKind.GoalMe ? new GuideGoalInteractionController({
-      runId,
-      signal: abort.signal,
-      onRequest: (request) => {
-        if (!cancelled) dispatch({ type: GuideUiActionType.AugmentGoalRequest, runId, request })
-      },
-      onTurn: (turn) => {
-        if (!cancelled) dispatch({ type: GuideUiActionType.AugmentGoalTurn, runId, turn })
-      },
-    }) : undefined
+    const controller =
+      job.kind === GuideAugmentKind.GoalMe
+        ? new GuideGoalInteractionController({
+            runId,
+            signal: abort.signal,
+            onRequest: (request) => {
+              if (!cancelled) dispatch({ type: GuideUiActionType.AugmentGoalRequest, runId, request })
+            },
+            onTurn: (turn) => {
+              if (!cancelled) dispatch({ type: GuideUiActionType.AugmentGoalTurn, runId, turn })
+            },
+          })
+        : undefined
     controllerRef.current = controller
     void (async () => {
       const context: GuideAugmentContext = {
@@ -5637,8 +5976,7 @@ const useGuideAugmentEffect = (props: GuideUiProps, state: GuideUiState, dispatc
         const text = await runAugmentJob(props, job, context, controller)
         if (!cancelled) dispatch({ type: GuideUiActionType.AugmentSucceeded, runId, text })
       } catch (error) {
-        if (!cancelled)
-          dispatch({ type: GuideUiActionType.AugmentFailed, runId, message: describeGuideUiError(error) })
+        if (!cancelled) dispatch({ type: GuideUiActionType.AugmentFailed, runId, message: describeGuideUiError(error) })
       } finally {
         controller?.close()
         if (controllerRef.current === controller) controllerRef.current = undefined
@@ -5711,18 +6049,20 @@ const useGuideLaunchEffect = (
     const batch = state.launchBatch
     void (async () => {
       try {
-      const executed = await executeGuideBatch(batch, {
-        runner: props.runner,
-        write: () => {},
-        ...(props.goalReadinessServices === undefined ? {} : {
-          checkReadiness: (runner, profile, cwd, signal, goal) =>
-            checkSelectedProfileReadiness(runner, profile, cwd, signal, goal, props.goalReadinessServices),
-        }),
-        onProgress: (event) => {
-          if (!cancelled) dispatch({ type: GuideUiActionType.LaunchProgress, event })
-        },
-      })
-      if (!cancelled) complete({ action: "batch", result: executed.result })
+        const executed = await executeGuideBatch(batch, {
+          runner: props.runner,
+          write: () => {},
+          ...(props.goalReadinessServices === undefined
+            ? {}
+            : {
+                checkReadiness: (runner, profile, cwd, signal, goal) =>
+                  checkSelectedProfileReadiness(runner, profile, cwd, signal, goal, props.goalReadinessServices),
+              }),
+          onProgress: (event) => {
+            if (!cancelled) dispatch({ type: GuideUiActionType.LaunchProgress, event })
+          },
+        })
+        if (!cancelled) complete({ action: "batch", result: executed.result })
       } catch (cause) {
         if (!cancelled) dispatch({ type: GuideUiActionType.LaunchFailed, message: describeGuideUiError(cause) })
       }
@@ -5788,9 +6128,11 @@ const appendEditorInput = (
   maximum: number,
   type: GuideUiActionType.IntentChange | GuideUiActionType.PromptReviewChange | GuideUiActionType.EditorChange,
 ): void => {
-  dispatch(isWithinTextBound(state.textDraft, input, maximum)
-    ? { type, text: state.textDraft + input }
-    : { type: GuideUiActionType.InputRejected, message: `Text exceeds ${maximum} characters. Nothing was added.` })
+  dispatch(
+    isWithinTextBound(state.textDraft, input, maximum)
+      ? { type, text: state.textDraft + input }
+      : { type: GuideUiActionType.InputRejected, message: `Text exceeds ${maximum} characters. Nothing was added.` },
+  )
 }
 
 const handleIntentInput: GuideInputHandler = ({ state, dispatch }, input, key) => {
@@ -5822,11 +6164,13 @@ const handleAugmentInput: GuideInputHandler = ({ dispatch, cancel }, input, key)
 const goalAutomaticAnswerCommand = (state: GuideUiState, input: string, key: Key): GuideUiAction | undefined => {
   if (input !== "a" || key.ctrl || key.meta || key.super || key.hyper || key.eventType === "release") return undefined
   const job = state.augmentJob
-  return job?.kind === GuideAugmentKind.GoalMe && job.status === "running" ? {
-    type: GuideUiActionType.AugmentGoalAutoAccept,
-    runId: job.runId,
-    enabled: !job.goalAutoAcceptRecommended,
-  } : undefined
+  return job?.kind === GuideAugmentKind.GoalMe && job.status === "running"
+    ? {
+        type: GuideUiActionType.AugmentGoalAutoAccept,
+        runId: job.runId,
+        enabled: !job.goalAutoAcceptRecommended,
+      }
+    : undefined
 }
 
 const handleAugmentingInput: GuideInputHandler = ({ state, dispatch, cancel }, input, key) => {
@@ -5879,7 +6223,11 @@ const handleMatchFailedInput: GuideInputHandler = ({ props, state, dispatch, can
 }
 
 const confirmPinnedGuideLens = ({ props, state, dispatch }: GuideInputContext, pinnedLens: GuidePinnedLens): void => {
-  const goalUnavailableReason = goalRecommendationReason(props.catalog, guideProfileGoal(state), pinnedLens.recommendation)
+  const goalUnavailableReason = goalRecommendationReason(
+    props.catalog,
+    guideProfileGoal(state),
+    pinnedLens.recommendation,
+  )
   dispatch({
     type: GuideUiActionType.RecommendationsConfirm,
     selectedProfile: selectedProfileForPinnedLens(props.catalog, pinnedLens),
@@ -5902,11 +6250,7 @@ const confirmCurrentRecommendation = ({ props, state, dispatch }: GuideInputCont
   const goalUnavailableReason = goalRecommendationReason(props.catalog, guideProfileGoal(state), recommendation)
   dispatch({
     type: GuideUiActionType.RecommendationsConfirm,
-    selectedProfile: selectedProfileFromCatalogRef(
-      props.catalog,
-      recommendation.ref,
-      recommendation.workflowId,
-    ),
+    selectedProfile: selectedProfileFromCatalogRef(props.catalog, recommendation.ref, recommendation.workflowId),
     ...(goalUnavailableReason === undefined ? {} : { goalUnavailableReason }),
   })
 }
@@ -6029,7 +6373,10 @@ export const buildGuideUiBatch = (
 
 const launchQueue: GuideInputHandler = ({ state, dispatch, herdrContext, herdrEnabled, props }) => {
   try {
-    dispatch({ type: GuideUiActionType.LaunchStart, batch: buildGuideUiBatch(state, props.cwd, herdrContext, herdrEnabled) })
+    dispatch({
+      type: GuideUiActionType.LaunchStart,
+      batch: buildGuideUiBatch(state, props.cwd, herdrContext, herdrEnabled),
+    })
   } catch (cause) {
     dispatch({ type: GuideUiActionType.InputRejected, message: describeGuideUiError(cause) })
   }
@@ -6070,7 +6417,8 @@ const handleCandidatesInput: GuideInputHandler = (context, input, key) => {
   }
   if (input === "c" && state.candidates !== undefined) {
     const candidate = tripleAt(state.candidates, state.candidateIndex)
-    if (candidate.goalExecution !== undefined) context.complete(buildPrintResult(candidate.prompt, candidate.goalExecution))
+    if (candidate.goalExecution !== undefined)
+      context.complete(buildPrintResult(candidate.prompt, candidate.goalExecution))
     else completePrintedCandidate(context, candidate.prompt)
   } else if (input === "q") cancel()
 }
@@ -6102,9 +6450,12 @@ const handleRefineEditorInput: GuideInputHandler = (context, input, key) =>
   )
 
 const goalEditorMaximum = (state: GuideUiState): number => {
-  const execution = state.stage === GuideUiStage.QueuePromptEditor
-    ? state.queue.entries.find(({ id }) => id === state.queue.editingId)?.goalExecution
-    : state.candidates === undefined ? undefined : tripleAt(state.candidates, state.candidateIndex).goalExecution
+  const execution =
+    state.stage === GuideUiStage.QueuePromptEditor
+      ? state.queue.entries.find(({ id }) => id === state.queue.editingId)?.goalExecution
+      : state.candidates === undefined
+        ? undefined
+        : tripleAt(state.candidates, state.candidateIndex).goalExecution
   return execution === undefined ? promptMaxLength : guideGoalApproachBudget(execution)
 }
 
@@ -6152,12 +6503,19 @@ const completeCustomerDestination = (context: GuideInputContext, option: GuideUi
   const { state, props, herdrContext, dispatch, complete } = context
   const profile = state.selectedProfile
   const candidate = state.selectedCandidate
-  if (profile?.interaction === undefined || candidate === undefined || herdrContext === null ||
-      option === GuideUiDestination.NewHerdrWorktree) return false
+  if (
+    profile?.interaction === undefined ||
+    candidate === undefined ||
+    herdrContext === null ||
+    option === GuideUiDestination.NewHerdrWorktree
+  )
+    return false
   try {
-    complete(option === GuideUiDestination.CurrentHerdrWorkspace
-      ? buildCurrentHerdrWorkspaceResult(profile, candidate.prompt, props.cwd, herdrContext)
-      : buildNewHerdrTabResult(profile, candidate.prompt, props.cwd, herdrContext))
+    complete(
+      option === GuideUiDestination.CurrentHerdrWorkspace
+        ? buildCurrentHerdrWorkspaceResult(profile, candidate.prompt, props.cwd, herdrContext)
+        : buildNewHerdrTabResult(profile, candidate.prompt, props.cwd, herdrContext),
+    )
   } catch (error) {
     dispatch({ type: GuideUiActionType.InputRejected, message: describeGuideUiError(error) })
   }
@@ -6172,9 +6530,7 @@ const completeDestination = (context: GuideInputContext, option: GuideUiDestinat
   if (profile === undefined || candidate === undefined) return
   if (option === GuideUiDestination.CurrentTerminal) {
     try {
-      complete(buildCurrentTerminalResult(
-        profile, candidate.prompt, props.cwd, candidate.goalExecution,
-      ))
+      complete(buildCurrentTerminalResult(profile, candidate.prompt, props.cwd, candidate.goalExecution))
     } catch (error) {
       dispatch({ type: GuideUiActionType.InputRejected, message: describeGuideUiError(error) })
     }
@@ -6207,9 +6563,9 @@ const handleDestinationInput: GuideInputHandler = (context, input, key) => {
     dispatch({ type: GuideUiActionType.DestinationMove, delta: 1, optionCount: options.length })
   else if (input === "c" && state.selectedCandidate !== undefined)
     if (state.selectedCandidate.goalExecution !== undefined) {
-    context.complete(buildPrintResult(state.selectedCandidate.prompt, state.selectedCandidate.goalExecution))
+      context.complete(buildPrintResult(state.selectedCandidate.prompt, state.selectedCandidate.goalExecution))
     } else {
-    completePrintedCandidate(context, state.selectedCandidate.prompt)
+      completePrintedCandidate(context, state.selectedCandidate.prompt)
     }
   else if (key.return) {
     const option = options[state.destinationIndex]
@@ -6242,10 +6598,24 @@ const completeCustomerWorktree = (
   const profile = state.selectedProfile
   if (profile?.interaction === undefined) return false
   try {
-    if (state.selectedCandidate === undefined) throw new Error("The customer prompt is missing; return to the candidate.")
-    complete(placement.kind === "new-worktree"
-      ? buildNewHerdrWorktreeResult(profile, state.selectedCandidate.prompt, primaryCheckoutPath, placement.branch, placement.baseRef)
-      : buildExistingHerdrWorktreeResult(profile, state.selectedCandidate.prompt, primaryCheckoutPath, placement.path))
+    if (state.selectedCandidate === undefined)
+      throw new Error("The customer prompt is missing; return to the candidate.")
+    complete(
+      placement.kind === "new-worktree"
+        ? buildNewHerdrWorktreeResult(
+            profile,
+            state.selectedCandidate.prompt,
+            primaryCheckoutPath,
+            placement.branch,
+            placement.baseRef,
+          )
+        : buildExistingHerdrWorktreeResult(
+            profile,
+            state.selectedCandidate.prompt,
+            primaryCheckoutPath,
+            placement.path,
+          ),
+    )
   } catch (error) {
     dispatch({ type: GuideUiActionType.InputRejected, message: describeGuideUiError(error) })
   }
@@ -6285,7 +6655,12 @@ const handleWorktreeCollisionInput: GuideInputHandler = (context, input, key) =>
 /** The fresh worktree after the dirty-checkout gate is cleared. */
 const confirmedQueueWorktree = (
   state: GuideUiState,
-): { readonly placement: Extract<JobPlacement, { readonly kind: "new-worktree" }>; readonly primaryCheckoutPath: string } | undefined => {
+):
+  | {
+      readonly placement: Extract<JobPlacement, { readonly kind: "new-worktree" }>
+      readonly primaryCheckoutPath: string
+    }
+  | undefined => {
   const inspection = state.worktreeInspection
   if (
     inspection === undefined ||
@@ -6425,7 +6800,8 @@ const pastedEditorMaximum = (state: GuideUiState): number | undefined => {
   if (state.stage === GuideUiStage.Intent) return guideIntentMaximumLength
   if (state.stage === GuideUiStage.PromptReview && state.promptReviewEditing) return guideIntentMaximumLength
   if (state.stage === GuideUiStage.RefineEditor) return feedbackMaxLength
-  if (state.stage === GuideUiStage.DirectEditor || state.stage === GuideUiStage.QueuePromptEditor) return goalEditorMaximum(state)
+  if (state.stage === GuideUiStage.DirectEditor || state.stage === GuideUiStage.QueuePromptEditor)
+    return goalEditorMaximum(state)
   return undefined
 }
 
@@ -6434,7 +6810,10 @@ export const handleGuidePaste = (state: GuideUiState, dispatch: GuideUiDispatch,
   if (maximum === undefined) return
   const normalized = pasted.replace(/\r\n?/gu, "\n").replace(pastedControlCharacters, "")
   if (!isWithinTextBound(state.textDraft, normalized, maximum)) {
-    dispatch({ type: GuideUiActionType.InputRejected, message: `Pasted text exceeds ${maximum} characters. Nothing was truncated or added.` })
+    dispatch({
+      type: GuideUiActionType.InputRejected,
+      message: `Pasted text exceeds ${maximum} characters. Nothing was truncated or added.`,
+    })
     return
   }
   const addition = boundedPastedText(state.textDraft, pasted, maximum)
@@ -6477,20 +6856,24 @@ const GoalInteractionStage = ({
     <GuideGoalPanel
       state={panel}
       autoAcceptRecommended={autoAcceptRecommended}
-      onSetAutoAcceptRecommended={(enabled) => dispatch({
-        type: GuideUiActionType.AugmentGoalAutoAccept,
-        runId: panel.request.runId,
-        requestId: panel.request.requestId,
-        enabled,
-      })}
+      onSetAutoAcceptRecommended={(enabled) =>
+        dispatch({
+          type: GuideUiActionType.AugmentGoalAutoAccept,
+          runId: panel.request.runId,
+          requestId: panel.request.requestId,
+          enabled,
+        })
+      }
       rows={rows}
       columns={columns}
-      onAction={(action) => dispatch({
-        type: GuideUiActionType.AugmentGoalPanel,
-        runId: panel.request.runId,
-        requestId: panel.request.requestId,
-        action,
-      })}
+      onAction={(action) =>
+        dispatch({
+          type: GuideUiActionType.AugmentGoalPanel,
+          runId: panel.request.runId,
+          requestId: panel.request.requestId,
+          action,
+        })
+      }
       onSubmit={(response) => submitGoal(panel.request, response)}
       onPark={() => dispatch({ type: GuideUiActionType.AugmentBack })}
       onDiscard={() => dispatch({ type: GuideUiActionType.AugmentDiscard, runId: panel.request.runId })}
@@ -6504,26 +6887,40 @@ const renderAugmentWatch: GuideStageRenderer = ({ state, dispatch, submitGoal })
     return <CustomerInteractionStage job={job} panel={job.customerPanel} dispatch={dispatch} />
   }
   const panel = job?.goalPanel
-  return job?.status === "running" && panel !== undefined
-    ? <GoalInteractionStage panel={panel} autoAcceptRecommended={job.goalAutoAcceptRecommended} dispatch={dispatch} submitGoal={submitGoal} />
-    : <AugmentWatch job={job} />
+  return job?.status === "running" && panel !== undefined ? (
+    <GoalInteractionStage
+      panel={panel}
+      autoAcceptRecommended={job.goalAutoAcceptRecommended}
+      dispatch={dispatch}
+      submitGoal={submitGoal}
+    />
+  ) : (
+    <AugmentWatch job={job} />
+  )
 }
 
 const CustomerInteractionStage = ({
-  job, panel, dispatch,
+  job,
+  panel,
+  dispatch,
 }: {
   readonly job: GuideAugmentJob
   readonly panel: GuideCustomerPanelState
   readonly dispatch: GuideUiDispatch
 }) => {
   const { rows, columns } = useGuideWindowSize()
-  return <GuideCustomerPanel
-    state={panel} source={job.source} rows={rows} columns={columns}
-    onAction={(action) => dispatch({ type: GuideUiActionType.AugmentCustomerPanel, runId: job.runId, action })}
-    onApprove={() => dispatch({ type: GuideUiActionType.AugmentCustomerApprove, runId: job.runId })}
-    onDiscard={() => dispatch({ type: GuideUiActionType.AugmentDiscard, runId: job.runId })}
-    onPark={() => dispatch({ type: GuideUiActionType.AugmentBack })}
-  />
+  return (
+    <GuideCustomerPanel
+      state={panel}
+      source={job.source}
+      rows={rows}
+      columns={columns}
+      onAction={(action) => dispatch({ type: GuideUiActionType.AugmentCustomerPanel, runId: job.runId, action })}
+      onApprove={() => dispatch({ type: GuideUiActionType.AugmentCustomerApprove, runId: job.runId })}
+      onDiscard={() => dispatch({ type: GuideUiActionType.AugmentDiscard, runId: job.runId })}
+      onPark={() => dispatch({ type: GuideUiActionType.AugmentBack })}
+    />
+  )
 }
 
 const matchingProgress = ({ props, state }: GuideRenderContext): React.ReactElement => (
@@ -6540,14 +6937,25 @@ const matchingProgress = ({ props, state }: GuideRenderContext): React.ReactElem
 )
 
 const renderRecommendations: GuideStageRenderer = (context) => {
-  const { recommendations, recommendationIndex, usedLiteralFallback, execution, fallback } = guideProfileSelection(context.state)
+  const { recommendations, recommendationIndex, usedLiteralFallback, execution, fallback } = guideProfileSelection(
+    context.state,
+  )
   const goal = guideProfileGoal(context.state)
   if (recommendations === undefined) return matchingProgress(context)
   if (recommendations.length === 0) {
-    return <ErrorPanel title="No compatible profiles" message="Edit the goal or choose a normal prompt flow." keys="o Optimize · p view prompt · q cancel" />
+    return (
+      <ErrorPanel
+        title="No compatible profiles"
+        message="Edit the goal or choose a normal prompt flow."
+        keys="o Optimize · p view prompt · q cancel"
+      />
+    )
   }
   const selected = recommendationAt(recommendations, recommendationIndex)
-  const controller = goal === undefined ? undefined : findCombinedCatalogEntry(context.props.catalog, selected.ref)?.entry.guide.goalExecution?.controller
+  const controller =
+    goal === undefined
+      ? undefined
+      : findCombinedCatalogEntry(context.props.catalog, selected.ref)?.entry.guide.goalExecution?.controller
   return (
     <RecommendationsView
       pinnedLenses={pinnedGuideLenses(context.props.catalog)}
@@ -6583,13 +6991,21 @@ const renderCandidateStage: GuideStageRenderer = ({ props, state }) => {
   if (state.stage === GuideUiStage.RefineFailed)
     return <ErrorPanel title="Refinement failed" message={state.errorMessage} keys="r retry · b back" />
   if (state.stage === GuideUiStage.DirectEditor)
-    return <TextEditor
-      title={tripleAt(state.candidates, state.candidateIndex).goalExecution === undefined ? "Edit prompt" : "Edit approach (goal fixed)"}
-      textDraft={state.textDraft}
-      {...(tripleAt(state.candidates, state.candidateIndex).goalExecution === undefined ? {} : { maximum: goalEditorMaximum(state) })}
-      {...(state.errorMessage === undefined ? {} : { errorMessage: state.errorMessage })}
-      keys="↵ submit · Esc back"
-    />
+    return (
+      <TextEditor
+        title={
+          tripleAt(state.candidates, state.candidateIndex).goalExecution === undefined
+            ? "Edit prompt"
+            : "Edit approach (goal fixed)"
+        }
+        textDraft={state.textDraft}
+        {...(tripleAt(state.candidates, state.candidateIndex).goalExecution === undefined
+          ? {}
+          : { maximum: goalEditorMaximum(state) })}
+        {...(state.errorMessage === undefined ? {} : { errorMessage: state.errorMessage })}
+        keys="↵ submit · Esc back"
+      />
+    )
   return (
     <CandidatesView
       candidates={state.candidates}
@@ -6621,7 +7037,9 @@ const destinationLaunchPreview = (state: GuideUiState, option: GuideUiDestinatio
 const renderDestination: GuideStageRenderer = ({ state, herdrEnabled, herdrContext }) => {
   const options = destinationOptions(herdrEnabled, herdrContext?.surface)
   const built = destinationLaunchPreview(state, options[state.destinationIndex])
-  const manualGoal = state.selectedCandidate?.goalExecution !== undefined && built !== undefined &&
+  const manualGoal =
+    state.selectedCandidate?.goalExecution !== undefined &&
+    built !== undefined &&
     ("promptHandling" in built ? built.promptHandling === "manual-paste" : built.promptDelivery === "manual")
   return (
     <DestinationView
@@ -6683,8 +7101,8 @@ const LaunchProgress = ({ state }: { readonly state: GuideUiState }) => {
     return () => clearInterval(timer)
   }, [])
   const jobs = state.launchBatch?.jobs ?? []
-  const finished = state.launchProgress.filter((event) =>
-    event.phase === "done" || event.phase === "failed" || event.phase === "needs-input",
+  const finished = state.launchProgress.filter(
+    (event) => event.phase === "done" || event.phase === "failed" || event.phase === "needs-input",
   ).length
   return (
     <Box flexDirection="column" paddingX={1}>
@@ -6695,16 +7113,15 @@ const LaunchProgress = ({ state }: { readonly state: GuideUiState }) => {
         const event = state.launchProgress.find((entry) => entry.jobId === job.id)
         return (
           <Text key={job.id} wrap="wrap">
-            <Text color={launchRowColor(event)}>{launchRowMarker(event, tick)}</Text> {job.id}. {job.profile.profiles.join("+")}
+            <Text color={launchRowColor(event)}>{launchRowMarker(event, tick)}</Text> {job.id}.{" "}
+            {job.profile.profiles.join("+")}
             {" · "}
             {describeJobPlacement(job.placement)} — {launchRowDetail(event)}
           </Text>
         )
       })}
       <Text dimColor>Every job runs in its own pane. The summary prints when all of them finish.</Text>
-      {state.errorMessage === undefined ? null : (
-        <Text color="yellow">Execution stopped: {state.errorMessage}</Text>
-      )}
+      {state.errorMessage === undefined ? null : <Text color="yellow">Execution stopped: {state.errorMessage}</Text>}
     </Box>
   )
 }
@@ -6722,8 +7139,12 @@ const stageRenderer: Record<GuideUiStage, GuideStageRenderer> = {
     />
   ),
   [GuideUiStage.Recommendations]: renderRecommendations,
-  [GuideUiStage.Review]: ({ props, state, dispatch }) => <ReviewStage props={props} state={state} dispatch={dispatch} />,
-  [GuideUiStage.Optimize]: ({ props, state, dispatch }) => <OptimizeStage props={props} state={state} dispatch={dispatch} />,
+  [GuideUiStage.Review]: ({ props, state, dispatch }) => (
+    <ReviewStage props={props} state={state} dispatch={dispatch} />
+  ),
+  [GuideUiStage.Optimize]: ({ props, state, dispatch }) => (
+    <OptimizeStage props={props} state={state} dispatch={dispatch} />
+  ),
   [GuideUiStage.PromptReview]: ({ props, state }) => (
     <PromptReviewStage
       textDraft={state.textDraft}
@@ -6777,11 +7198,7 @@ const stageRenderer: Record<GuideUiStage, GuideStageRenderer> = {
   ),
   [GuideUiStage.Destination]: renderDestination,
   [GuideUiStage.WorktreeBranchEditor]: ({ state }) => (
-    <TextEditor
-      title="Worktree branch"
-      textDraft={state.textDraft}
-      keys="↵ submit · Esc back"
-    />
+    <TextEditor title="Worktree branch" textDraft={state.textDraft} keys="↵ submit · Esc back" />
   ),
   [GuideUiStage.InspectingWorktree]: () => (
     <Spinner
@@ -6800,9 +7217,15 @@ const stageRenderer: Record<GuideUiStage, GuideStageRenderer> = {
   [GuideUiStage.QueueEntry]: ({ state }) => <QueueEntryView queue={state.queue} />,
   [GuideUiStage.QueuePromptEditor]: ({ state }) => (
     <TextEditor
-      title={state.queue.entries.find(({ id }) => id === state.queue.editingId)?.goalExecution === undefined ? "Edit queued prompt" : "Edit queued approach (goal fixed)"}
+      title={
+        state.queue.entries.find(({ id }) => id === state.queue.editingId)?.goalExecution === undefined
+          ? "Edit queued prompt"
+          : "Edit queued approach (goal fixed)"
+      }
       textDraft={state.textDraft}
-      {...(state.queue.entries.find(({ id }) => id === state.queue.editingId)?.goalExecution === undefined ? {} : { maximum: goalEditorMaximum(state) })}
+      {...(state.queue.entries.find(({ id }) => id === state.queue.editingId)?.goalExecution === undefined
+        ? {}
+        : { maximum: goalEditorMaximum(state) })}
       {...(state.errorMessage === undefined ? {} : { errorMessage: state.errorMessage })}
       keys="↵ save · Esc back"
     />
@@ -6849,7 +7272,11 @@ const GuideAppView = ({
   const activeWizardStep = wizardStepForStage(state.stage)
   return (
     <Box flexDirection="column">
-      {herdrContext?.capture === undefined || state.stage === GuideUiStage.Review || state.stage === GuideUiStage.Optimize ? null : <CaptureSourceBanner capture={herdrContext.capture} />}
+      {herdrContext?.capture === undefined ||
+      state.stage === GuideUiStage.Review ||
+      state.stage === GuideUiStage.Optimize ? null : (
+        <CaptureSourceBanner capture={herdrContext.capture} />
+      )}
       {state.forks.map((fork) => {
         const slice = forkState(state, fork.id)
         return slice === undefined ? null : (
@@ -6861,10 +7288,18 @@ const GuideAppView = ({
       ) : null}
       {state.forks.length === 0 ? null : <ForkTabBar state={state} />}
       <ChromeRowsContext.Provider
-        value={(state.forks.length === 0 ? 0 : forkTabBarRows) + (showsAugmentStatusBar(state) ? augmentStatusRows : 0) + inlineErrorRows}
+        value={
+          (state.forks.length === 0 ? 0 : forkTabBarRows) +
+          (showsAugmentStatusBar(state) ? augmentStatusRows : 0) +
+          inlineErrorRows
+        }
       >
         {activeWizardStep === undefined ? null : <WizardBreadcrumbs activeStep={activeWizardStep} />}
-        {inlineError === undefined ? null : <Box paddingX={1}><Text color="yellow">Error: {inlineError}</Text></Box>}
+        {inlineError === undefined ? null : (
+          <Box paddingX={1}>
+            <Text color="yellow">Error: {inlineError}</Text>
+          </Box>
+        )}
         {stageRenderer[state.stage]({ props, state, herdrEnabled, herdrContext, dispatch, submitGoal })}
       </ChromeRowsContext.Provider>
     </Box>
@@ -6895,12 +7330,15 @@ export const GuideApp = (props: GuideUiProps): React.ReactElement => {
     }),
     [catalog, props, props.resolveCatalog, resolveCatalog],
   )
-  const [state, dispatch] = useReducer(guideUiReducer, props.initialIntent, (intent) => createInitialGuideUiState(intent, props.openOptimize))
+  const [state, dispatch] = useReducer(guideUiReducer, props.initialIntent, (intent) =>
+    createInitialGuideUiState(intent, props.openOptimize),
+  )
   const herdrContext = getHerdrContext(effectiveProps.herdrEnv)
   const herdrEnabled = herdrContext !== null && effectiveProps.herdrAvailabilityProbe
   const { columns } = useWindowSize()
   const inlineError = inlineErrorStages.has(state.stage) ? state.errorMessage : undefined
-  const inlineErrorRows = inlineError === undefined ? 0 : wrapGuideText(`Error: ${inlineError}`, Math.max(1, columns - 2)).length
+  const inlineErrorRows =
+    inlineError === undefined ? 0 : wrapGuideText(`Error: ${inlineError}`, Math.max(1, columns - 2)).length
   const complete = (result: GuideUiResult): void => exit(result)
   const cancel = (): void => complete(buildCancelResult())
 

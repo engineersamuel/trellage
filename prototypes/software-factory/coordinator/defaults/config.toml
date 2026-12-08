@@ -38,6 +38,15 @@ implement_small_model = ""
 # An implement task that Jev rates UI work (prompts/jev/ui-task.md, p >= 0.5) gets the UI step's worker setup
 # (prompts/steps/ui.md: Owl-Listener designer-skills + Impeccable on claude-opus-5.5); it stays an implement worker.
 ui_step = true
+# Per-slice low-complexity thresholds (Feature 1): narrower thresholds per task slice override small_threshold.
+# Higher threshold sends more work to frontier models; 1.0 disables small_model for that slice.
+[routing.slices]
+docs = 0.45
+tests = 0.55
+refactor = 0.65
+backend = 0.7
+frontend = 0.9
+security = 1.0
 
 # Model profiles. A goal ("profile" in its spec), a conversation (start_conversation profile=...) or models.profile
 # selects one. It replaces [models] sub_coordinator and the worker routing for that work only. Reviewers, the
@@ -228,6 +237,12 @@ renew_context_share = 0.6
 # A repo sub-coordinator starts again from a short handoff when its context passes this many tokens and its
 # conversation is idle (it re-reads the whole context on every model call).
 sub_renew_tokens = 200000
+# R31 holistic self-improvement: minimum failures in window before proposing a holistic redraft.
+r31_min_failures = 3
+# R31 redraft line budget: maximum allowed relative line growth (0.0 = net-neutral or shorter).
+r31_budget_growth_max = 0.0
+# R31 snapshot regression: pass-rate drop between consecutive snapshots that flags a revert.
+r31_regression_drop = 0.15
 
 [cos.rules]
 # R1: answer a decision with Jev's pick (never ship, merge, delete, cost, goal or config decisions).
@@ -366,3 +381,44 @@ max_local_workers = 0
 lease_ttl_seconds = 120
 # Registered remote worker node URLs (e.g. ["http://100.64.0.10:7790"]). Empty = local only.
 remote_nodes = []
+
+# Non-static waste scorers and outcome metrics (src/scorers.ts). Deterministic events.db metrics always run;
+# Jev single-axis scorers sample completed workers at sample_rate.
+[scorers]
+enabled = true
+# Fraction of completed workers scored with Jev single-axis waste scorers (0.0 = deterministic only, 1.0 = all).
+sample_rate = 0.25
+# Minimum Jev probability for a single-axis waste scorer to pass.
+pass_threshold = 0.5
+# Warn when a worker reads the same file identically this many times or more.
+duplicate_read_warn = 3
+# Warn when a worker runs the same failing shell command this many times or more.
+repeated_fail_warn = 3
+# Warn when test-to-code changed line ratio exceeds this value.
+test_to_code_warn = 4.0
+
+# 5-axis merge-risk vector (src/mergeRisk.ts): Alignment, Impact, Verification, Rollback cost, Error detection.
+[merge_risk]
+enabled = true
+# Require all 5 axes to be low before R14 grants autonomous ship approval; medium/high escalates to the human.
+gate_r14 = true
+# Require all 5 axes to be low before R3 squash-merges autonomously unless human-approved.
+gate_r3 = true
+# Trigger one targeted pre-ship de-risk loop when Alignment or Error detection is high.
+derisk_before_ship = true
+# Jev risk probability at or above which an axis is rated high.
+high_threshold = 0.7
+# Jev risk probability at or above which an axis is rated medium.
+medium_threshold = 0.35
+
+# Escape-to-eval regression loop (src/escapes.ts): records red-main incidents and git reverts as replay cases.
+[escapes]
+enabled = true
+# Maximum escape cases replayed by promptEval per prompt proposal.
+max_cases = 20
+
+# Counterfactual replay benchmarking (`sf bench`, src/bench.ts).
+[bench]
+max_parallel = 2
+timeout_minutes = 30
+default_runs = 1

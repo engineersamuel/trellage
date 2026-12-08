@@ -34,8 +34,12 @@ const guideCaptureConfidences: ReadonlyArray<GuideCaptureConfidence> = [
   "user-curated",
 ]
 
-const appendTruncatedChunk = (target: Array<Buffer>, buffer: Buffer, currentLength: number,
-  limit = commandOutputLimitBytes): number => {
+const appendTruncatedChunk = (
+  target: Array<Buffer>,
+  buffer: Buffer,
+  currentLength: number,
+  limit = commandOutputLimitBytes,
+): number => {
   target.push(buffer)
   let boundedLength = currentLength + buffer.length
   while (boundedLength > limit) {
@@ -60,12 +64,7 @@ export type HerdrPromptDeliveryMode = "command" | "agent" | "manual"
 export type HerdrAgentStatus = "idle" | "working" | "blocked" | "done" | "unknown"
 export type HerdrSplitDirection = "right" | "down"
 export type HerdrInvocationSurface = "pane" | "popup"
-export type GuideCaptureSource =
-  | "selection"
-  | "conversation-transcript"
-  | "transcript"
-  | "terminal"
-  | "capture-queue"
+export type GuideCaptureSource = "selection" | "conversation-transcript" | "transcript" | "terminal" | "capture-queue"
 export type GuideCaptureConfidence = "user-selected" | "exact" | "snapshot" | "user-curated"
 export type GuideLaunchErrorKind = "blocked" | "timeout" | "startup" | "invalid-output"
 export type WorktreeCollisionKind = "branch-exists" | "branch-active" | "path-active"
@@ -149,7 +148,9 @@ export const herdrEnvironment = (env: NodeJS.ProcessEnv = process.env): HerdrEnv
   ...(env.HERDR_ENV === undefined ? {} : { HERDR_ENV: env.HERDR_ENV }),
   ...(env.HERDR_WORKSPACE_ID === undefined ? {} : { HERDR_WORKSPACE_ID: env.HERDR_WORKSPACE_ID }),
   ...(env.HERDR_PANE_ID === undefined ? {} : { HERDR_PANE_ID: env.HERDR_PANE_ID }),
-  ...(env.TRELLAGE_GUIDE_HERDR_CONTEXT_JSON === undefined ? {} : { TRELLAGE_GUIDE_HERDR_CONTEXT_JSON: env.TRELLAGE_GUIDE_HERDR_CONTEXT_JSON }),
+  ...(env.TRELLAGE_GUIDE_HERDR_CONTEXT_JSON === undefined
+    ? {}
+    : { TRELLAGE_GUIDE_HERDR_CONTEXT_JSON: env.TRELLAGE_GUIDE_HERDR_CONTEXT_JSON }),
 })
 
 export interface HerdrContext {
@@ -565,21 +566,30 @@ export class GuideLaunchError extends Error {
 }
 
 const selectedInteraction = (
-  value: Record<string, unknown>, harness: string, agent: string | undefined,
+  value: Record<string, unknown>,
+  harness: string,
+  agent: string | undefined,
 ): ProfileGuideInteraction | undefined => {
   if (value.interaction === undefined) return undefined
   const interaction = parseProfileGuideInteraction(value.interaction)
-  if (harness !== "copilot" || !Array.isArray(value.profiles) || !value.profiles.includes("hve") || agent === undefined) {
+  if (
+    harness !== "copilot" ||
+    !Array.isArray(value.profiles) ||
+    !value.profiles.includes("hve") ||
+    agent === undefined
+  ) {
     throw new Error("Interactive workflows require native:copilot/hve and an explicit agent")
   }
   return interaction
 }
 
 const validateProfiles = (value: unknown): ReadonlyArray<string> => {
-  if (!Array.isArray(value) || value.length === 0) throw new Error("selected composition profiles must be a non-empty array")
+  if (!Array.isArray(value) || value.length === 0)
+    throw new Error("selected composition profiles must be a non-empty array")
   const profiles = value.map((profile) => validateProfileName(profile))
   if (new Set(profiles).size !== profiles.length) throw new Error("selected composition profiles must be unique")
-  if (profiles.includes("clean") && profiles.length !== 1) throw new Error("clean cannot be combined with other profiles")
+  if (profiles.includes("clean") && profiles.length !== 1)
+    throw new Error("clean cannot be combined with other profiles")
   return profiles
 }
 
@@ -609,7 +619,6 @@ export const parseSelectedProfile = (value: unknown): SelectedProfile => {
   throw new Error("selected profile surface must be native")
 }
 
-
 const nativePromptArgs = (
   selectedProfile: NativeSelectedProfile,
   baseArgs: ReadonlyArray<string>,
@@ -624,7 +633,8 @@ const nativePromptArgs = (
 export const appendNativeArguments = (
   args: ReadonlyArray<string>,
   forwarded: ReadonlyArray<string>,
-): ReadonlyArray<string> => forwarded.length === 0 ? args : [...args, ...(args.includes("--") ? [] : ["--"]), ...forwarded]
+): ReadonlyArray<string> =>
+  forwarded.length === 0 ? args : [...args, ...(args.includes("--") ? [] : ["--"]), ...forwarded]
 
 const buildGoalLaunchCommand = (
   selectedProfile: SelectedProfile,
@@ -653,11 +663,14 @@ export const buildGuideLaunchCommand = (
 ): BuiltCommandSpec => {
   selectedProfile = parseSelectedProfile(selectedProfile)
   const normalizedDelivery = normalizePromptDelivery(delivery)
-  const baseArgs = appendNativeArguments(["run", selectedProfile.harness, ...selectedProfile.profiles], [
-    ...(selectedProfile.interaction === undefined ? [] : ["--interactive"]),
-    ...(selectedProfile.agent === undefined ? [] : ["--agent", selectedProfile.agent]),
-    ...(selectedProfile.interaction?.requiredSkills.flatMap((skill) => ["--require-skill", skill]) ?? []),
-  ])
+  const baseArgs = appendNativeArguments(
+    ["run", selectedProfile.harness, ...selectedProfile.profiles],
+    [
+      ...(selectedProfile.interaction === undefined ? [] : ["--interactive"]),
+      ...(selectedProfile.agent === undefined ? [] : ["--agent", selectedProfile.agent]),
+      ...(selectedProfile.interaction?.requiredSkills.flatMap((skill) => ["--require-skill", skill]) ?? []),
+    ],
+  )
   if (goalExecution !== undefined) {
     return buildGoalLaunchCommand(selectedProfile, baseArgs, normalizedDelivery, goalExecution)
   }
@@ -666,12 +679,18 @@ export const buildGuideLaunchCommand = (
       command: {
         executable: selectedProfile.commandPath,
         // Claude opens interactively with the prompt as its first turn, so the session can continue.
-        args: selectedProfile.harness === "claude"
-          ? appendNativeArguments(baseArgs, [normalizedDelivery.prompt])
-          : nativePromptArgs(selectedProfile, baseArgs, normalizedDelivery.prompt),
+        args:
+          selectedProfile.harness === "claude"
+            ? appendNativeArguments(baseArgs, [normalizedDelivery.prompt])
+            : nativePromptArgs(selectedProfile, baseArgs, normalizedDelivery.prompt),
       },
-      promptHandling: selectedProfile.interaction !== undefined || selectedProfile.headlessPrompt ||
-        selectedProfile.harness === "codex" || selectedProfile.harness === "claude" ? "argv" : "manual-paste",
+      promptHandling:
+        selectedProfile.interaction !== undefined ||
+        selectedProfile.headlessPrompt ||
+        selectedProfile.harness === "codex" ||
+        selectedProfile.harness === "claude"
+          ? "argv"
+          : "manual-paste",
     }
   }
   return {
@@ -685,8 +704,8 @@ export const buildGuideLaunchCommand = (
 
 /**
  * What each harness must put in front of an interactive prompt after trx's `--`.
- * An empty list means the prompt must stay a bare positional: `pi` and
- * `prime-agent` have no end-of-options guard, and their parser reads `--` as an
+ * An empty list means the prompt must stay a bare positional: `pi` has
+ * no end-of-options guard, and its parser reads `--` as an
  * unknown flag that then consumes the prompt as its value and discards it. A
  * harness absent from this table takes no argv prompt at all — `jcode` has
  * neither a positional prompt nor an initial-message flag — so it keeps the
@@ -698,7 +717,6 @@ const nativeArgvPromptSeparator: Record<string, ReadonlyArray<string>> = {
   claude: [],
   omp: [],
   pi: [],
-  prime: [],
 }
 
 /**
@@ -718,13 +736,19 @@ export const buildHerdrGuideLaunch = (
     const transport = resolveGuideGoalTransport(selectedProfile, prompt, goalExecution, "herdr")
     return transport.mode === "manual"
       ? { command: buildGuideLaunchCommand(selectedProfile).command, promptDelivery: "manual" }
-      : { command: buildGuideLaunchCommand(selectedProfile, { mode: "argv", prompt }, goalExecution).command, promptDelivery: "command" }
+      : {
+          command: buildGuideLaunchCommand(selectedProfile, { mode: "argv", prompt }, goalExecution).command,
+          promptDelivery: "command",
+        }
   }
   const separator = nativeArgvPromptSeparator[selectedProfile.harness]
   const baseCommand = buildGuideLaunchCommand(selectedProfile).command
   if (separator === undefined) return { command: baseCommand, promptDelivery: "agent" }
   return {
-    command: { executable: baseCommand.executable, args: appendNativeArguments(baseCommand.args, [...separator, prompt]) },
+    command: {
+      executable: baseCommand.executable,
+      args: appendNativeArguments(baseCommand.args, [...separator, prompt]),
+    },
     promptDelivery: "command",
   }
 }
@@ -739,21 +763,21 @@ export const posixShellEscape = (value: string): string => {
     .join("\\\\")
 }
 
-export const renderCommandPreview = (
-  command: CommandSpec,
-  env: NodeJS.ProcessEnv = process.env,
-): string => {
+export const renderCommandPreview = (command: CommandSpec, env: NodeJS.ProcessEnv = process.env): string => {
   const sourceRoot = env.TRELLAGE_TRX_SOURCE_ROOT
-  const sourceSettings = sourceRoot && command.executable === path.join(sourceRoot, "bin", "trx")
-    ? ["TRELLAGE_TRX_SOURCE_ROOT", "TRELLAGE_TRX_NATIVE_SOURCE", "TRELLAGE_TRX_GUIDE_ROOT", "TRELLAGE_DEV_SOURCES"]
-      .flatMap((key) => env[key] === undefined ? [] : [`${key}=${env[key]}`])
-    : []
+  const sourceSettings =
+    sourceRoot && command.executable === path.join(sourceRoot, "bin", "trx")
+      ? [
+          "TRELLAGE_TRX_SOURCE_ROOT",
+          "TRELLAGE_TRX_NATIVE_SOURCE",
+          "TRELLAGE_TRX_GUIDE_ROOT",
+          "TRELLAGE_DEV_SOURCES",
+        ].flatMap((key) => (env[key] === undefined ? [] : [`${key}=${env[key]}`]))
+      : []
   // A new terminal does not inherit the guide process's source-runtime settings.
-  return [
-    ...(sourceSettings.length === 0 ? [] : ["env", ...sourceSettings]),
-    command.executable,
-    ...command.args,
-  ].map(posixShellEscape).join(" ")
+  return [...(sourceSettings.length === 0 ? [] : ["env", ...sourceSettings]), command.executable, ...command.args]
+    .map(posixShellEscape)
+    .join(" ")
 }
 
 export const sameGuideCommand = (left: CommandSpec, right: CommandSpec): boolean =>
@@ -766,20 +790,32 @@ const commandInputFailure = (
   args: ReadonlyArray<string>,
   options?: CommandRunOptions,
 ): CommandRunnerError | undefined => {
-  if (options?.outputLimitBytes !== undefined &&
-    (!Number.isSafeInteger(options.outputLimitBytes) || options.outputLimitBytes < 1 || options.outputLimitBytes > 32_000_000)) {
+  if (
+    options?.outputLimitBytes !== undefined &&
+    (!Number.isSafeInteger(options.outputLimitBytes) ||
+      options.outputLimitBytes < 1 ||
+      options.outputLimitBytes > 32_000_000)
+  ) {
     return new CommandRunnerError({
-      kind: "spawn-failed", executable, args, message: "Command output resource limit must be between 1 and 32000000 bytes.",
+      kind: "spawn-failed",
+      executable,
+      args,
+      message: "Command output resource limit must be between 1 and 32000000 bytes.",
     })
   }
   if (options?.signal?.aborted) {
     return new CommandRunnerError({
-      kind: "aborted", executable, args, message: `command aborted before start: ${executable}`,
+      kind: "aborted",
+      executable,
+      args,
+      message: `command aborted before start: ${executable}`,
     })
   }
   if (options?.stdin !== undefined && Buffer.byteLength(options.stdin, "utf8") > commandStdinLimitBytes) {
     return new CommandRunnerError({
-      kind: "spawn-failed", executable, args,
+      kind: "spawn-failed",
+      executable,
+      args,
       message: `Command stdin exceeds ${commandStdinLimitBytes} bytes; the command was not started.`,
     })
   }
@@ -873,8 +909,12 @@ export const createNodeCommandRunner = (): CommandRunner => ({
             requestTermination("output-limit", stream)
             return
           }
-          const boundedLength = appendTruncatedChunk(target, buffer, stream === "stdout" ? stdoutLength : stderrLength,
-            options?.outputLimitBytes ?? commandOutputLimitBytes)
+          const boundedLength = appendTruncatedChunk(
+            target,
+            buffer,
+            stream === "stdout" ? stdoutLength : stderrLength,
+            options?.outputLimitBytes ?? commandOutputLimitBytes,
+          )
           if (stream === "stdout") stdoutLength = boundedLength
           else stderrLength = boundedLength
           return
@@ -1008,8 +1048,13 @@ export const createNodeCommandRunner = (): CommandRunner => ({
           finalize({
             type: "reject",
             error: new CommandRunnerError({
-              kind: "exited", executable, args, exitCode, signal,
-              stdout: output.stdout, stderr: output.stderr,
+              kind: "exited",
+              executable,
+              args,
+              exitCode,
+              signal,
+              stdout: output.stdout,
+              stderr: output.stderr,
               message: `command stdin could not be written: ${executable}`,
               cause: stdinError,
             }),
@@ -1033,7 +1078,9 @@ export const createNodeCommandRunner = (): CommandRunner => ({
           : setTimeout(() => {
               requestTermination("timed-out")
             }, options.timeoutMs)
-      writeCommandInput(child, options?.stdin, (error) => { stdinError = error })
+      writeCommandInput(child, options?.stdin, (error) => {
+        stdinError = error
+      })
     }),
 })
 
@@ -1097,8 +1144,7 @@ export const runInteractiveTerminalCommand = async (
       timeout: 5000,
       maxBuffer: 4096,
     }).trim()
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(name))
-      throw new Error("an interactive controlling terminal is required")
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(name)) throw new Error("an interactive controlling terminal is required")
     filename = `/dev/${name}`
   }
   const terminal = openSync(filename, constants.O_RDWR)
@@ -1360,7 +1406,8 @@ const herdrTypedLineMaximum = 900
  * from a private one-time script instead.
  */
 export const herdrPaneCommand = (commandPreview: string): string => {
-  if (commandPreview.split("\n").every((line) => Buffer.byteLength(line) <= herdrTypedLineMaximum)) return commandPreview
+  if (commandPreview.split("\n").every((line) => Buffer.byteLength(line) <= herdrTypedLineMaximum))
+    return commandPreview
   const directory = mkdtempSync(path.join(os.tmpdir(), "trx-launch-"))
   const script = path.join(directory, "launch.sh")
   writeFileSync(script, `rm -rf ${posixShellEscape(directory)}\nexec ${commandPreview}\n`, { mode: 0o600 })
@@ -1381,8 +1428,12 @@ export const launchInHerdrPane = async (
   } catch (error) {
     if (options.beforeLaunch !== undefined && error instanceof CommandRunnerError) {
       throw new GuideLaunchError({
-        kind: "startup", message: error.message, paneId: options.paneId,
-        cwd: options.cwd, stderr: error.stderr, cause: error,
+        kind: "startup",
+        message: error.message,
+        paneId: options.paneId,
+        cwd: options.cwd,
+        stderr: error.stderr,
+        cause: error,
       })
     }
     throw error

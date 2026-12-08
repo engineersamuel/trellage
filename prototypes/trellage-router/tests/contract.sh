@@ -103,8 +103,6 @@ create_native_launcher() {
 
   if [[ "$launcher" == agx ]]; then
     profile_name='trellage-azure'
-  elif [[ "$launcher" == prx ]]; then
-    profile_name='default'
   fi
 
   if [[ "$launcher" == cpx ]]; then
@@ -345,18 +343,16 @@ ln -s "$runtime_parent/cpx/bin/cpx" "$fixture_bin/copilot"
 create_native_launcher cldx claude .managed-by-trellage-claude-profiles trellage-claude-profiles-v1
 create_native_launcher jcx jcode .managed-by-trellage-jcode-profiles trellage-jcode-profiles-v1
 create_native_launcher omp oh-my-pi .managed-by-trellage-omp-profiles trellage-omp-profiles-v2
-create_native_launcher prx prime .managed-by-trellage-prime-profiles trellage-prime-profiles-v1
 create_native_launcher agx agency .managed-by-trellage-agency-profiles trellage-agency-profiles-v1
 ln -s "$runtime_parent/cldx/bin/cldx" "$fixture_bin/claude"
 ln -s "$runtime_parent/jcx/bin/jcx" "$fixture_bin/jcode"
-ln -s "$runtime_parent/prx/bin/prx" "$fixture_bin/prime-agent"
 ln -s "$runtime_parent/agx/bin/agx" "$fixture_bin/agency"
 
 write_fixture_guide() {
   local launcher="$1"
   local profile="$2"
   local guide_harness="$launcher" guide_profile="$profile"
-  case "$launcher" in cpx) guide_harness=copilot ;; cldx) guide_harness=claude ;; jcx) guide_harness=jcode ;; prx) guide_harness=prime ;; agx) guide_harness=agency; guide_profile=azure ;; omp) [[ "$profile" != copilot ]] || guide_profile=default ;; esac
+  case "$launcher" in cpx) guide_harness=copilot ;; cldx) guide_harness=claude ;; jcx) guide_harness=jcode ;; agx) guide_harness=agency; guide_profile=azure ;; omp) [[ "$profile" != copilot ]] || guide_profile=default ;; esac
   local destination="$runtime_parent/trx/share/profile-guides/native/$guide_harness/$guide_profile.md"
 
   mkdir -p "$(dirname "$destination")"
@@ -493,7 +489,6 @@ for pair in \
   jcx:jcx-p \
   omp:copilot \
   omp:local \
-  prx:default \
   agx:trellage-azure \
   headlong:default; do
   write_fixture_guide "${pair%%:*}" "${pair#*:}"
@@ -507,7 +502,6 @@ for mapping in \
   cldx:trellage-claude-profiles \
   jcx:trellage-jcode-profiles \
   omp:trellage-omp-profiles \
-  prx:trellage-prime-profiles \
   agx:trellage-agency-profiles; do
   fixture_launcher="${mapping%%:*}"
   source_package="${mapping#*:}"
@@ -767,6 +761,12 @@ assert_contains 'PROFILE' "$fixture_root/list.out"
 assert_contains 'APPLIES TO' "$fixture_root/list.out"
 assert_contains 'MODE' "$fixture_root/list.out"
 
+# An existing config can still contain the retired preset. It must not restore the harness.
+cat >> "$fixture_home/.config/trellage/config.toml" <<'EOF'
+
+[native.profiles.preset-prime-default]
+harnesses = ["prime"]
+EOF
 "$fixture_bin/trx" list --json >"$fixture_root/list.json" \
   || fail 'JSON list failed'
 jq -e '
@@ -782,6 +782,8 @@ jq -e '
     and (.profiles | type == "array"))
   and ([.harnesses[].harness] | index("fx") != null)
   and ([.harnesses[].harness] | index("headlong") != null)
+  and ([.harnesses[].harness] | index("prime") == null)
+  and ([.profiles[].name] | index("preset-prime-default") == null)
   and all(.harnesses[] | select(.harness == "fx" or .harness == "headlong"); .canonical == false)
   and (.profiles | type == "array")
   and all(.profiles[];
@@ -1132,10 +1134,13 @@ TRX_UPGRADE_LOG="$upgrade_log" "$fixture_bin/trx" skills update >"$fixture_root/
 reset_upgrade_logs
 : >"$discovery_log"
 status=0
-TRX_UPGRADE_LOG="$upgrade_log" TRX_DISCOVERY_LOG="$discovery_log" \
+env -u TRELLAGE_TRX_GUIDE_ROOT TRX_UPGRADE_LOG="$upgrade_log" TRX_DISCOVERY_LOG="$discovery_log" \
   "$fixture_bin/trx" upgrade all --dry-run >"$fixture_root/upgrade-dry-run.out" 2>&1 || status=$?
 [[ "$status" == 0 ]] || fail "upgrade dry-run failed (got $status): $(<"$fixture_root/upgrade-dry-run.out")"
 assert_no_upgrade_mutation 'upgrade dry-run'
+if grep -Fq 'native:prime/' "$fixture_root/upgrade-dry-run.out"; then
+  fail 'upgrade all queued a retired Prime profile'
+fi
 [[ ! -s "$discovery_log" ]] || fail 'upgrade dry-run executed a lifecycle backend during catalog loading'
 expected_composition_count="$(jq '
   [.profiles[] | select(.always) | .name] as $always
@@ -1143,7 +1148,7 @@ expected_composition_count="$(jq '
 ' "$fixture_root/list.json")"
 assert_contains "$expected_composition_count catalog compositions" "$fixture_root/upgrade-dry-run.out"
 jq -r '
-  {agency: "agx", claude: "cldx", copilot: "cpx", jcode: "jcx", omp: "omp", prime: "prx"} as $runtimes
+  {agency: "agx", claude: "cldx", copilot: "cpx", jcode: "jcx", omp: "omp"} as $runtimes
   | .harnesses[]
   | select($runtimes[.harness] != null)
   | .harness as $harness
@@ -1153,7 +1158,7 @@ jq -r '
      else . end) as $profile
   | "\($runtimes[$harness]):skills-update \($profile)"
 ' "$fixture_root/list.json" | LC_ALL=C sort >"$fixture_root/expected-skills-updates"
-assert_contains 'Scope: 6 Native runtime updates.' "$fixture_root/upgrade-dry-run.out"
+assert_contains 'Scope: 5 Native runtime updates.' "$fixture_root/upgrade-dry-run.out"
 assert_contains 'Externally managed codex: installed and updated outside Trellage.' "$fixture_root/upgrade-dry-run.out"
 assert_contains 'Externally managed pi: installed and updated outside Trellage.' "$fixture_root/upgrade-dry-run.out"
 assert_contains 'Externally managed agency: installed and updated outside Trellage.' "$fixture_root/upgrade-dry-run.out"
@@ -1186,7 +1191,7 @@ status=0
 TRX_UPGRADE_LOG="$upgrade_log" "$fixture_bin/trx" upgrade all --yes \
   >"$fixture_root/upgrade-yes.out" 2>&1 || status=$?
 [[ "$status" == 0 ]] || fail "authorized upgrade returned unexpected status $status: $(<"$fixture_root/upgrade-yes.out")"
-[[ "$(wc -l <"$upgrade_log" | tr -d ' ')" == 6 ]] \
+[[ "$(wc -l <"$upgrade_log" | tr -d ' ')" == 5 ]] \
   || { cat "$fixture_root/upgrade-yes.out" "$upgrade_log" >&2; fail 'authorized upgrade did not run each planned update exactly once'; }
 assert_native_skills_refreshed
 assert_contains 'cldx:harness-update' "$upgrade_log"
@@ -1203,10 +1208,10 @@ status=0
 TRX_UPGRADE_LOG="$upgrade_log" TRX_UPGRADE_FAIL=cldx \
   "$fixture_bin/trx" upgrade all --yes >"$fixture_root/upgrade-mixed.out" 2>&1 || status=$?
 [[ "$status" == 1 ]] || fail 'upgrade accepted mixed command and installed-version failures'
-[[ "$(wc -l <"$upgrade_log" | tr -d ' ')" == 6 ]] || fail 'an independent failure stopped later upgrade groups'
+[[ "$(wc -l <"$upgrade_log" | tr -d ' ')" == 5 ]] || fail 'an independent failure stopped later upgrade groups'
 assert_native_skills_refreshed
 assert_contains 'fixture harness update failed: cldx' "$fixture_root/upgrade-mixed.out"
-assert_contains 'Updated harness native:prime/default' "$fixture_root/upgrade-mixed.out"
+assert_contains 'Updated harness native:omp/default' "$fixture_root/upgrade-mixed.out"
 
 reset_upgrade_logs
 status=0
@@ -1226,7 +1231,7 @@ TRX_UPGRADE_LOG="$upgrade_log" TRX_SKILLS_CACHE_FAIL=1 \
 [[ "$status" == 1 ]] || fail 'unified update accepted a failed shared skills cache'
 [[ "$(wc -l <"$skills_cache_log" | tr -d ' ')" == 1 ]] || fail 'failed shared cache refresh was restarted'
 [[ ! -s "$skills_update_log" ]] || fail 'unified update copied stale skills after a cache refresh failure'
-[[ "$(wc -l <"$upgrade_log" | tr -d ' ')" == 6 ]] || fail 'skills cache failure prevented independent harness updates'
+[[ "$(wc -l <"$upgrade_log" | tr -d ' ')" == 5 ]] || fail 'skills cache failure prevented independent harness updates'
 assert_contains 'Native skills cache failed: fixture shared skills cache failed' "$fixture_root/upgrade-skills-cache-failed.out"
 assert_contains 'Native skills not run native:agency/azure: shared cache refresh failed; no stale cache is used.' \
   "$fixture_root/upgrade-skills-cache-failed.out"
@@ -1240,7 +1245,7 @@ TRX_UPGRADE_LOG="$upgrade_log" TRX_SKILLS_UPDATE_FAIL=cpx/hve \
   "$fixture_bin/trx" upgrade all --yes >"$fixture_root/upgrade-profile-skills-failed.out" 2>&1 || status=$?
 [[ "$status" == 1 ]] || fail 'unified update accepted a failed profile skills verification'
 assert_native_skills_refreshed
-[[ "$(wc -l <"$upgrade_log" | tr -d ' ')" == 6 ]] || fail 'profile skill failure prevented independent harness updates'
+[[ "$(wc -l <"$upgrade_log" | tr -d ' ')" == 5 ]] || fail 'profile skill failure prevented independent harness updates'
 assert_contains 'Failed Native skills native:copilot/hve: fixture skill verification failed: cpx/hve' \
   "$fixture_root/upgrade-profile-skills-failed.out"
 assert_contains 'Updated Native skills native:claude/default' "$fixture_root/upgrade-profile-skills-failed.out"
@@ -1257,7 +1262,7 @@ if grep -Fq 'agx:skills-update' "$skills_update_log"; then
 fi
 assert_contains 'does not support skills-update. Refresh the installed Trellage runtime first.' \
   "$fixture_root/upgrade-old-skills-interface.out"
-assert_contains 'Updated Native skills native:prime/default' "$fixture_root/upgrade-old-skills-interface.out"
+assert_contains 'Updated Native skills native:jcode/default' "$fixture_root/upgrade-old-skills-interface.out"
 
 for cancel_keys in '\r' '\x03'; do
   reset_upgrade_logs
@@ -1275,7 +1280,7 @@ TRX_UPGRADE_LOG="$upgrade_log" \
   python3 "$prototype_root/tests/pty_driver.py" "$fixture_root/upgrade-confirm.out" \
     'yes\r' '' "$fixture_bin/trx" upgrade all || status=$?
 [[ "$status" == 0 ]] || fail "confirmed upgrade returned $status instead of 0"
-[[ "$(wc -l <"$upgrade_log" | tr -d ' ')" == 6 ]] || fail 'terminal confirmation did not start the planned updates'
+[[ "$(wc -l <"$upgrade_log" | tr -d ' ')" == 5 ]] || fail 'terminal confirmation did not start the planned updates'
 assert_native_skills_refreshed
 assert_contains 'Type yes to update' "$fixture_root/upgrade-confirm.out"
 assert_contains 'Harness summary:' "$fixture_root/upgrade-confirm.out"
@@ -1315,7 +1320,7 @@ assert_contains 'unknown command: frobnicate; run trx --help' "$fixture_root/unk
 status=0
 "$fixture_bin/trx" run bogus >"$fixture_root/unknown-harness.out" 2>&1 || status=$?
 [[ "$status" == 1 ]] || fail "unknown harness exited $status instead of 1"
-assert_contains 'unknown harness: bogus; harnesses: agency, claude, codex, copilot, empryo, grok, jcode, omp, pi, prime, uji, nodecode (also fx, headlong)' \
+assert_contains 'unknown harness: bogus; harnesses: agency, claude, codex, copilot, empryo, grok, jcode, omp, pi, uji, nodecode (also fx, headlong)' \
   "$fixture_root/unknown-harness.out"
 assert_contains 'usage: trx run HARNESS [PROFILE...]' "$fixture_root/unknown-harness.out"
 
@@ -1375,10 +1380,10 @@ jq -e '
 # Full scope only: Inventory busy readiness and invalid inventory arguments.
 if ! essential; then
 busy_inventory_output="$(TRX_INVENTORY_READINESS=busy \
-  "$fixture_bin/trx" inventory prime default --json)" \
+  "$fixture_bin/trx" inventory jcode default --json)" \
   || fail 'trx inventory rejected a busy harness/profile'
 jq -e '
-  .harness == "prime"
+  .harness == "jcode"
   and .profiles == ["default"]
   and .readiness == "busy"
 ' <<<"$busy_inventory_output" >/dev/null \
@@ -1410,7 +1415,7 @@ label = "Claude fixture"
 harnesses = ["claude"]
 EOF
 
-for launcher in cpx cldx jcx omp prx agx; do
+for launcher in cpx cldx jcx omp agx; do
   mv "$fixture_bin/$launcher" "$fixture_bin/$launcher.absent"
 done
 cp "$runtime_parent/cpx/catalog.json" "$fixture_root/copilot-isolation.catalog"
@@ -1464,7 +1469,7 @@ raise SystemExit(0 if actual[0] == b"claude" and actual[-4:] == [
 ] else 1)
 PY
 mv "$fixture_root/copilot-isolation.catalog" "$runtime_parent/cpx/catalog.json"
-for launcher in cpx cldx jcx omp prx agx; do
+for launcher in cpx cldx jcx omp agx; do
   mv "$fixture_bin/$launcher.absent" "$fixture_bin/$launcher"
 done
 
@@ -1530,7 +1535,7 @@ rm "$runtime_parent/trx/share/profile-guides/native/copilot/redirected.md"
 [[ -x "$runtime_parent/cpx/bin/cpx" && -x "$runtime_parent/agx/bin/agx" \
   && -x "$runtime_parent/cldx/bin/cldx" \
   && -x "$runtime_parent/jcx/bin/jcx" \
-  && -x "$runtime_parent/omp/bin/omp" && -x "$runtime_parent/prx/bin/prx" ]] \
+  && -x "$runtime_parent/omp/bin/omp" ]] \
   || fail 'uninstaller changed native launchers'
 assert_contains 'Uninstalled trx.' "$fixture_root/uninstall.out"
 

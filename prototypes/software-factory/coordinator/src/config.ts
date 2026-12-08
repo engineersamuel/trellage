@@ -55,6 +55,8 @@ export const FactoryConfigSchema = Schema.Struct({
     implement_model: Schema.String,
     /** Low-complexity, non-UI implement workers: empty keeps small_model. */
     implement_small_model: Schema.String,
+    /** Per-slice low-complexity thresholds overriding small_threshold. */
+    slices: Schema.Record(Schema.String, Probability),
   }),
   review: Schema.Struct({
     lens_threshold: Probability,
@@ -115,7 +117,9 @@ export const FactoryConfigSchema = Schema.Struct({
     deep_stable: Probability,
     finding_change: Probability,
   }),
-  costs: Schema.Struct({ usd_per_ai_credit: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)) }),
+  costs: Schema.Struct({
+    usd_per_ai_credit: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
   /** UI skill tournament (src/tournamentRun.ts): builders, judges, rounds and the cost limit. */
   tournament: Schema.Struct({
     builder_model: Model,
@@ -175,6 +179,9 @@ export const FactoryConfigSchema = Schema.Struct({
     max_parallel_events: Count,
     renew_context_share: Probability,
     sub_renew_tokens: Count,
+    r31_min_failures: Count,
+    r31_budget_growth_max: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
+    r31_regression_drop: Probability,
     rules: Schema.Struct({
       r1: Schema.Boolean,
       r3: Schema.Boolean,
@@ -225,6 +232,35 @@ export const FactoryConfigSchema = Schema.Struct({
     max_local_workers: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
     lease_ttl_seconds: Count,
     remote_nodes: Schema.Array(Model),
+  }),
+  /** Deterministic waste metrics and sampled single-axis scorers (src/scorers.ts). */
+  scorers: Schema.Struct({
+    enabled: Schema.Boolean,
+    sample_rate: Probability,
+    pass_threshold: Probability,
+    duplicate_read_warn: Count,
+    repeated_fail_warn: Count,
+    test_to_code_warn: Schema.Number.check(Schema.isGreaterThan(0)),
+  }),
+  /** 5-axis merge-risk assessment and autonomous merge gating (src/mergeRisk.ts). */
+  merge_risk: Schema.Struct({
+    enabled: Schema.Boolean,
+    gate_r14: Schema.Boolean,
+    gate_r3: Schema.Boolean,
+    derisk_before_ship: Schema.Boolean,
+    high_threshold: Probability,
+    medium_threshold: Probability,
+  }),
+  /** Escape-to-eval regression recording and replay (src/escapes.ts). */
+  escapes: Schema.Struct({
+    enabled: Schema.Boolean,
+    max_cases: Count,
+  }),
+  /** Counterfactual replay benchmarking (`sf bench`, src/bench.ts). */
+  bench: Schema.Struct({
+    max_parallel: Count,
+    timeout_minutes: Count,
+    default_runs: Count,
   }),
 })
 export type FactoryConfig = typeof FactoryConfigSchema.Type
@@ -426,7 +462,9 @@ export class ConfigStore {
     try {
       return decode(overlay(base, nest(overrides)))
     } catch (e) {
-      throw new Error(`runtime override: ${e instanceof Error ? e.message : String(e)}`, { cause: e })
+      throw new Error(`runtime override: ${e instanceof Error ? e.message : String(e)}`, {
+        cause: e,
+      })
     }
   }
 

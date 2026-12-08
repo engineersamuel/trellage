@@ -15,7 +15,6 @@ export function expectedRunArgumentTail(
     case "headlong":
     case "jcode":
     case "omp":
-    case "prime":
       args = []
       break
     case "pi":

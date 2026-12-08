@@ -52,21 +52,49 @@ const fixtureCatalog = (): CompositionCatalog => ({
   schemaVersion: 2,
   entries: [
     {
-      ref: "native:copilot/hve", harness: "copilot", profiles: ["hve"], kind: "preset", canonicalHarness: true,
-      description: "Copilot native launcher.", headless, herdrCompatibility: { status: "supported" }, guide,
-      commandPath: "/opt/trellage/copilot/bin/trx", lifecycle: { runtime: "cpx", profile: "hve" },
+      ref: "native:copilot/hve",
+      harness: "copilot",
+      profiles: ["hve"],
+      kind: "preset",
+      canonicalHarness: true,
+      description: "Copilot native launcher.",
+      headless,
+      herdrCompatibility: { status: "supported" },
+      guide,
+      commandPath: "/opt/trellage/copilot/bin/trx",
+      lifecycle: { runtime: "cpx", profile: "hve" },
     },
     {
-      ref: "native:codex/pstack", harness: "codex", profiles: ["pstack"], kind: "preset", canonicalHarness: true,
-      description: "Codex native launcher.", headless, herdrCompatibility: { status: "supported" }, guide,
-      commandPath: "/opt/trellage/codex/bin/trx", lifecycle: null,
+      ref: "native:codex/pstack",
+      harness: "codex",
+      profiles: ["pstack"],
+      kind: "preset",
+      canonicalHarness: true,
+      description: "Codex native launcher.",
+      headless,
+      herdrCompatibility: { status: "supported" },
+      guide,
+      commandPath: "/opt/trellage/codex/bin/trx",
+      lifecycle: null,
     },
   ],
 })
 
 describe("nativeLauncherCapabilities", () => {
   it("exposes inventory for every canonical harness and lifecycle actions only for mapped rows", () => {
-    for (const harness of ["agency", "copilot", "codex", "claude", "fx", "grok", "headlong", "jcode", "omp", "pi", "prime", "uji"]) {
+    for (const harness of [
+      "agency",
+      "copilot",
+      "codex",
+      "claude",
+      "fx",
+      "grok",
+      "headlong",
+      "jcode",
+      "omp",
+      "pi",
+      "uji",
+    ]) {
       expect(nativeLauncherCapabilities(harness).inventorySupported).toBe(true)
     }
     expect(nativeLauncherCapabilities("copilot", { runtime: "cpx", profile: "hve" }).doctorSupported).toBe(true)
@@ -96,8 +124,14 @@ describe("aggregateAdminProfiles", () => {
       { ref: "native:copilot/hve", result: { malformed: true, diagnostic: "unexpected inventory shape" } },
     ]
     const entries = aggregateAdminProfiles(fixtureCatalog(), readinessInputs)
-    expect(entries.find((entry) => entry.ref === "native:copilot/hve")).toMatchObject({ health: "malformed-output", install: "malformed-output" })
-    expect(entries.find((entry) => entry.ref === "native:codex/pstack")).toMatchObject({ health: "unknown", install: "unknown" })
+    expect(entries.find((entry) => entry.ref === "native:copilot/hve")).toMatchObject({
+      health: "malformed-output",
+      install: "malformed-output",
+    })
+    expect(entries.find((entry) => entry.ref === "native:codex/pstack")).toMatchObject({
+      health: "unknown",
+      install: "unknown",
+    })
   })
 
   it("marks externally managed Codex unknown until inventory is requested", () => {
@@ -170,7 +204,7 @@ describe("loadAdminProfileGuideBody", () => {
   it("returns an explicit unavailable result, not a thrown exception, for a missing guide file", async () => {
     const result = await loadAdminProfileGuideBody(root, { surface: "native", harness: "copilot", profile: "missing" })
     expect(result.available).toBe(false)
-    if (!result.available) expect(result.reason).toContain("guide unavailable")
+    expect(result).toMatchObject({ available: false, reason: expect.stringContaining("guide unavailable") })
   })
 })
 
@@ -198,5 +232,4 @@ describe("toProfileGuideIdentity", () => {
       }),
     ).toEqual({ surface: "native", harness: "copilot", profile: "hve" })
   })
-
 })

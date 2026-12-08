@@ -160,8 +160,8 @@ request-body logging. No host credential file is copied.
 
 The workflow verifies one exact `OK` response from each Native pair through
 `trx run`: `copilot/hve`, `codex/pstack`, `claude/default`, composed
-`grok/superpowers`, `jcode/default`, `omp/default`, `pi/default`, and
-`prime/default`. `trx run` resolves the same composition catalog as `trx list`.
+`grok/superpowers`, `jcode/default`, `omp/default`, and `pi/default`.
+`trx run` resolves the same composition catalog as `trx list`.
 
 On Linux, installing a tool with `mise use -g` is not enough for non-login SSH
 commands. The shell must also evaluate `mise activate bash` (or use the
@@ -205,7 +205,7 @@ syntax differs between harnesses.
 | Codex               | `$i-have-adhd`                                          |
 | Claude Code, Grok   | `/i-have-adhd`                                          |
 | Copilot, Agency     | `/i-have-adhd`, subject to the compatibility note below |
-| Oh My Pi, Pi, Prime | `/skill:i-have-adhd`                                    |
+| Oh My Pi, Pi | `/skill:i-have-adhd`                                    |
 
 On Copilot versions affected by
 [github/copilot-cli#4438](https://github.com/github/copilot-cli/issues/4438),
@@ -247,7 +247,6 @@ absolute path:
 
 ```bash
 mise trust
-mise run trx -- run prime default -- -p "Reply exactly OK"
 ```
 
 Prepare application dependencies explicitly with
@@ -474,7 +473,7 @@ error, not an unsupported-integration warning. `--dry-run` reports the effective
 common MCP names without starting servers or calling a model.
 
 This milestone supports stdio and HTTP MCPs in **Claude, Copilot, Codex, JCode,
-Grok, Pi, and Nodecode**. Agency, OMP, Prime, Uji, Fx, and Headlong currently warn
+Grok, Pi, and Nodecode**. Agency, OMP, Uji, Fx, and Headlong currently warn
 and omit common MCPs because an isolated native injection route has not been
 verified. Legacy SSE is supported only by Claude, Copilot, JCode, and Grok.
 Pi selectively enables its built-in MCP extension; other automatic extensions
@@ -512,7 +511,7 @@ Launch presets backed by persistent homes allow one active composed session per
 harness/preset, across all worktrees. Other presets remain independent. Setup,
 repair, skill updates, and runtime upgrades reject a busy preset so they cannot
 replace skills used by a running session. Finish the owning operation or shut
-down its session, then retry; `trx shutdown prime default` remains available.
+down its session, then retry.
 Only Pi has proven selected-only isolation; Copilot, Claude, Codex, and Grok launch by
 default even though unselected repository or host skills may load; pass
 `--require-proven-isolation` to refuse instead. Grok still uses its native
@@ -640,12 +639,11 @@ The reader does not rewrite the user's file.
 
 ## Native harness routes
 
-The built-in Claude, Headlong, Prime, and OMP routes run on the host:
+The built-in Claude, Headlong, and OMP routes run on the host:
 
 ```bash
 trx run claude default
 trx run headlong default
-trx run prime default
 trx run omp default
 ```
 
@@ -689,12 +687,9 @@ github/gh-copilot` or the standalone Copilot CLI) already authenticated,
      Homebrew, and mise are supported owners for automatic update/check;
      manually maintained executables also work for setup and launch. Trellage
      does not install or pin a private OMP copy.
-   - Prime Agent needs `mise`, Node 22+, `npm`, `curl`, `jq`, **and
-     `uv`** (`mise use -g uv` if it is not already on `PATH`) to bootstrap its
-     Python kernel venv.
 3. **Browse with `trx list`.** Listing does not require every harness to be
    installed. Launch with `trx run HARNESS [PROFILE...]`.
-4. Claude, JCode, Prime, Pi, Grok, and the default Codex provider use
+4. Claude, JCode, Pi, Grok, and the default Codex provider use
    the keyless `copilot-proxy-rs` service at `http://127.0.0.1:8080`. Start
    that proxy and make sure it has a valid GitHub Copilot device-flow login
    before using those harnesses. A `401` or `GitHub OAuth device flow is not
@@ -733,7 +728,6 @@ repository root:
 (cd prototypes/trellage-claude-profiles && ./install.sh)
 (cd prototypes/trellage-jcode-profiles && ./install.sh)
 (cd prototypes/trellage-omp-profiles && ./install.sh)
-(cd prototypes/trellage-prime-profiles && ./install.sh)
 (cd prototypes/trellage-router && ./install.sh)
 ```
 
@@ -745,14 +739,13 @@ trx setup copilot --all
 trx setup agency azure
 trx setup jcode
 trx setup omp default
-trx setup prime
 trx doctor copilot awesome
 trx run list
 ```
 
 Pi and Codex are installed and updated outside Trellage. Use
 `trx inventory pi PROFILE --json` or `trx inventory codex PROFILE --json` to
-inspect them. The six private backends repair launch-required state on demand,
+inspect them. The five private backends repair launch-required state on demand,
 so a separate setup step is optional.
 
 For harness versions and skills, use `trx admin`: it shows every launchable
@@ -817,7 +810,6 @@ Their isolated profile homes are rooted at:
 ~/.local/share/trellage/profiles/agency/<profile>/home/
 ~/.local/share/trellage/profiles/claude/default/home/
 ~/.local/share/trellage/profiles/jcode/default/home/
-~/.local/share/trellage/profiles/prime/default/home/
 ~/.omp/profiles/trellage-qwen-local/
 ```
 
@@ -1687,25 +1679,6 @@ the target agent. Prompt Master cannot read its reference templates, and Guide
 disables its interactive output, question, warning, and stop-and-ask rules.
 Guide content and the execution objective are sent to TypeSafe for Jev matching and to the
 configured Copilot model for fallback matching and subsequent LLM phases.
-
-The native `prime` backend runs Prime Agent against `copilot-proxy-rs`, pinning
-the provider and model to `copilot-proxy-rs` and `claude-opus-5` (Anthropic
-Messages API at `http://127.0.0.1:8080`). Install and manage it from
-`prototypes/trellage-prime-profiles`:
-
-```bash
-trx setup prime
-trx doctor prime
-trx run prime default -- -p "Reply exactly PRX_OK"
-trx upgrade prime --check
-trx upgrade prime
-trx repair prime
-```
-
-`PRIME_AGENT_CODING_AGENT_DIR` isolates configuration and sessions under
-`~/.local/share/trellage/profiles/prime/default/home/`. Every launch restores
-the managed `models.json` provider and selected model so persisted edits cannot
-redirect the endpoint. No host model credentials are copied.
 
 The native `agency` backend runs Microsoft Agency's managed Copilot CLI with the
 repository-local `trellage-azure` Agency profile:

@@ -123,8 +123,8 @@ class RepositoryTests(unittest.TestCase):
     def test_knip_excludes_installed_harness_code_but_checks_maintained_sources(self):
         self.write("package.json", '{"name":"knip-fixture","private":true}')
         self.write("knip.json", (checks.ROOT / "knip.json").read_text())
-        maintained = "prototypes/trellage-prime-profiles/assets/owned.ts"
-        generated = "prototypes/trellage-prime-profiles/mise/installs/tool/1.0.0/index.ts"
+        maintained = "prototypes/trellage-jcode-profiles/assets/owned.ts"
+        generated = "prototypes/trellage-jcode-profiles/mise/installs/tool/1.0.0/index.ts"
         self.write(maintained, 'import "missing-maintained-dependency";\n')
         self.write(generated, 'import "missing-generated-dependency";\n')
         result = subprocess.run(

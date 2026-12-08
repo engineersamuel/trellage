@@ -9,7 +9,6 @@ on:
       - "scripts/**"
       - "packages/**"
       - "prototypes/trellage-*-common/**"
-      - "prototypes/trellage-prime-profiles/assets/**"
       - ".github/codeql.yml"
       - ".github/workflows/codeql.yml"
   schedule:

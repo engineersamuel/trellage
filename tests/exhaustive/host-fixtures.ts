@@ -1,9 +1,5 @@
 import { mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
-import {
-  PRIME_PROFILE_MARKER,
-  primeRuntimePaths,
-} from "../../packages/trellage-runtime/src/native-run/prime-runtime.ts"
 
 export async function installHostFixtures(root: string, environment: NodeJS.ProcessEnv) {
   const bin = path.join(root, "host-bin")
@@ -77,29 +73,5 @@ else throw Error('Unexpected app-server request');state++;
     "headlong-init",
     "assert.deepEqual(args,[]);assert.ok(process.env.HEADLONG_APP_DIR);mkdirSync(process.env.HEADLONG_APP_DIR+'/.identities/ada',{recursive:true})",
   )
-  environment.TRELLAGE_PRIME_LIFECYCLE_BIN = await executable("prime", "assert.deepEqual(args,['repair','default'])")
-  const prime = primeRuntimePaths({ environment })
-  const payloadRoot = path.join(prime.rustPrefix, "share", "prime-agent")
-  await mkdir(payloadRoot, { recursive: true })
-  await put(path.join(payloadRoot, "package.json"), '{"name":"prime-agent","version":"0.10.0"}\n')
-  await put(
-    path.join(prime.rustPrefix, "bin", "prime-agent"),
-    "#!/bin/sh\n[ \"$*\" = --version ] || { echo 'Unexpected Prime execution' >&2; exit 97; }\necho 0.10.0 >&2\n",
-    0o755,
-  )
-  await put(prime.receiptFile, "0.10.0\n")
-  const identity =
-    JSON.stringify({
-      schemaVersion: 1,
-      primeVersion: "0.10.0",
-      runtimeHashAlgorithm: "sha256",
-      runtimeHash: "a".repeat(64),
-      kernelSpecVersion: 1,
-    }) + "\n"
-  await put(prime.runtimeIdentityFile, identity)
-  await mkdir(path.join(prime.profileHome, "extensions"), { recursive: true })
-  await put(prime.profileMarker, `${PRIME_PROFILE_MARKER}\n`)
-  await put(prime.kernelPython, "#!/bin/sh\necho 'Unexpected kernel execution' >&2\nexit 71\n", 0o700)
-  await put(prime.kernelIdentityStamp, identity)
   return { bin, leaf }
 }

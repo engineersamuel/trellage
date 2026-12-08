@@ -17,7 +17,6 @@ export type HarnessReleaseKey =
   | "jcode"
   | "oh-my-pi"
   | "pi-coding-agent"
-  | "prime"
   | "uji"
 
 const nativeReleaseKeys: Readonly<Partial<Record<NativeHarnessId, HarnessReleaseKey>>> = {
@@ -29,18 +28,10 @@ const nativeReleaseKeys: Readonly<Partial<Record<NativeHarnessId, HarnessRelease
   jcode: "jcode",
   omp: "oh-my-pi",
   pi: "pi-coding-agent",
-  prime: "prime",
   uji: "uji",
 }
 
-const nativeLatestLookupLaunchers: ReadonlySet<NativeHarnessId> = new Set([
-  "codex",
-  "fx",
-  "jcode",
-  "omp",
-  "pi",
-  "prime",
-])
+const nativeLatestLookupLaunchers: ReadonlySet<NativeHarnessId> = new Set(["codex", "fx", "jcode", "omp", "pi"])
 
 export const harnessVersionReleaseKeyFor = (entry: AdminProfileEntry): HarnessReleaseKey | undefined => {
   if (entry.launcher === undefined || !isKnownNativeLauncher(entry.launcher)) return undefined
@@ -133,7 +124,9 @@ export const parseHarnessVersionOutput = (stdout: string): AdminHarnessVersionRe
   try {
     payload = JSON.parse(trimmed)
   } catch {
-    return failedHarnessVersionResult(`version probe produced non-JSON output: ${trimmed.split("\n")[0]?.slice(0, 400) ?? ""}`)
+    return failedHarnessVersionResult(
+      `version probe produced non-JSON output: ${trimmed.split("\n")[0]?.slice(0, 400) ?? ""}`,
+    )
   }
   if (!isPlainObject(payload)) return failedHarnessVersionResult("version probe produced an unrecognized schema")
   if (payload.schemaVersion === 2 && isPlainObject(payload.binary)) {
@@ -149,7 +142,8 @@ export const harnessVersionColumnsFor = (
 ): AdminVersionColumns => {
   if (!supported || result === undefined) return { installed: "—", latest: "—", status: "unknown" }
   const installed = result.installed.kind === "known" ? result.installed.version : "—"
-  const latest = result.latest.kind === "known" ? result.latest.version : result.latest.kind === "unsupported" ? "N/A" : "—"
+  const latest =
+    result.latest.kind === "known" ? result.latest.version : result.latest.kind === "unsupported" ? "N/A" : "—"
   if (result.installed.kind !== "known" || result.latest.kind !== "known") {
     return { installed, latest, status: "unknown" }
   }

@@ -53,7 +53,6 @@ NATIVE = {
     "copilot": "native-copilot-profiles",
     "jcode": "native-jcode-profile",
     "omp": "native-omp-profile",
-    "prime": "native-prime-profile",
 }
 PROTOTYPES = {
     "prototypes/simd-binary-search/": "rust",

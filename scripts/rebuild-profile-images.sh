@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Post-merge / heavy-dev refresh for Trellage Native.
-# Reinstall the six launch-required lifecycle backends, then trx.
+# Reinstall the five launch-required lifecycle backends, then trx.
 set -euo pipefail
 
 fail() {
@@ -13,7 +13,7 @@ usage() {
 Usage:
   scripts/rebuild-profile-images.sh
 
-Reinstall the six launch-required Native backends and trx from this worktree,
+Reinstall the five launch-required Native backends and trx from this worktree,
 then verify the public trx router and each owned backend. On native Windows
 (Git Bash), which has no private backends, run
 scripts/rebuild-profiles-windows.ps1 instead: reinstall trx.cmd and check it.
@@ -63,7 +63,6 @@ native_packages=(
   trellage-claude-profiles
   trellage-jcode-profiles
   trellage-omp-profiles
-  trellage-prime-profiles
 )
 
 install_native_stack() {
@@ -117,7 +116,7 @@ install_native_stack() {
 
   local record cmd package version runtime marker ownership
   for record in 'cpx copilot v1' 'agx agency v1' 'cldx claude v1' \
-    'jcx jcode v1' 'omp omp v2' 'prx prime v1'; do
+    'jcx jcode v1' 'omp omp v2'; do
     read -r cmd package version <<<"$record"
     runtime="$HOME/.local/share/trellage/$cmd"
     marker="trellage-$package-profiles"

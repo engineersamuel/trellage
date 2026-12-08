@@ -3,8 +3,18 @@ import { describe, expect, it } from "vitest"
 import type { AdminProfileEntry } from "../src/admin-model.ts"
 import { AdminRunManager } from "../src/admin-run-manager.ts"
 import type { AdminVersionCacheRecord } from "../src/admin-version-cache.ts"
-import { runBatchedVersionChecks, shouldAutoRetryMalformedVersion, updateCheckRefFor, versionCheckResultForEntry } from "../src/admin-version-scheduler.ts"
-import { CommandRunnerError, type CommandRunOptions, type CommandRunner, type CommandRunResult } from "../src/guide-launch.ts"
+import {
+  runBatchedVersionChecks,
+  shouldAutoRetryMalformedVersion,
+  updateCheckRefFor,
+  versionCheckResultForEntry,
+} from "../src/admin-version-scheduler.ts"
+import {
+  CommandRunnerError,
+  type CommandRunOptions,
+  type CommandRunner,
+  type CommandRunResult,
+} from "../src/guide-launch.ts"
 
 /** A controllable fake runner: each `run()` call gets its own deferred resolve/reject, released manually by the test. */
 class DeferredRunner implements CommandRunner {
@@ -36,13 +46,13 @@ class DeferredRunner implements CommandRunner {
 }
 
 const entry = (overrides: Partial<AdminProfileEntry>): AdminProfileEntry => ({
-  ref: overrides.ref ?? "native:prime/default",
+  ref: overrides.ref ?? "native:jcode/default",
   surface: "native",
-  launcher: "prime",
-  harness: "prime",
+  launcher: "jcode",
+  harness: "jcode",
   name: "default",
   description: "Prime native launcher.",
-  commandPath: "/opt/trellage/prime/bin/trx",
+  commandPath: "/opt/trellage/jcode/bin/trx",
   doctorSupported: true,
   inventorySupported: true,
   health: "healthy",
@@ -54,10 +64,10 @@ const entry = (overrides: Partial<AdminProfileEntry>): AdminProfileEntry => ({
   version: "0.8.1",
   ...overrides,
   profiles: overrides.profiles ?? [overrides.name ?? "default"],
-  lifecycle: overrides.lifecycle ?? { runtime: "prx", profile: overrides.name ?? "default" },
+  lifecycle: overrides.lifecycle ?? { runtime: "jcx", profile: overrides.name ?? "default" },
 })
 
-const current = (): CommandRunResult => ({ stdout: "prx update: 0.8.1 is current", stderr: "", exitCode: 0 })
+const current = (): CommandRunResult => ({ stdout: "jcx update: 0.8.1 is current", stderr: "", exitCode: 0 })
 const emptyCache: AdminVersionCacheRecord = { schemaVersion: 2, entries: {} }
 
 const flush = async (): Promise<void> => {
@@ -71,7 +81,7 @@ describe("runBatchedVersionChecks", () => {
     const entries = [entry({})]
     const freshCache: AdminVersionCacheRecord = {
       schemaVersion: 2,
-      entries: { "native:prime/default": { result: { current: true }, checkedAt: Date.now() } },
+      entries: { "native:jcode/default": { result: { current: true }, checkedAt: Date.now() } },
     }
 
     await runBatchedVersionChecks(entries, manager, freshCache)
@@ -89,7 +99,9 @@ describe("runBatchedVersionChecks", () => {
     runner.resolveNext(current())
     await batch
 
-    expect(runner.calls).toEqual([{ executable: "/opt/trellage/prime/bin/trx", args: ["upgrade", "prime", "default", "--check"] }])
+    expect(runner.calls).toEqual([
+      { executable: "/opt/trellage/jcode/bin/trx", args: ["upgrade", "jcode", "default", "--check"] },
+    ])
     expect(manager.status(updateCheckRefFor(entries[0]!.ref)).state).toBe("success")
   })
 
@@ -99,7 +111,7 @@ describe("runBatchedVersionChecks", () => {
     const entries = [entry({})]
     const staleCache: AdminVersionCacheRecord = {
       schemaVersion: 2,
-      entries: { "native:prime/default": { result: { current: true }, checkedAt: Date.now() - 25 * 60 * 60 * 1000 } },
+      entries: { "native:jcode/default": { result: { current: true }, checkedAt: Date.now() - 25 * 60 * 60 * 1000 } },
     }
 
     const batch = runBatchedVersionChecks(entries, manager, staleCache)
@@ -122,7 +134,7 @@ describe("runBatchedVersionChecks", () => {
   it("isolates one profile's failure from another profile's result", async () => {
     const runner = new DeferredRunner()
     const manager = new AdminRunManager({ runner })
-    const entries = [entry({ ref: "native:prime/a", name: "a" }), entry({ ref: "native:prime/b", name: "b" })]
+    const entries = [entry({ ref: "native:jcode/a", name: "a" }), entry({ ref: "native:jcode/b", name: "b" })]
 
     const batch = runBatchedVersionChecks(entries, manager, emptyCache, { maxConcurrent: 1 })
     await flush()
@@ -131,8 +143,8 @@ describe("runBatchedVersionChecks", () => {
     runner.resolveNext(current())
     await batch
 
-    expect(manager.status(updateCheckRefFor("native:prime/a")).state).toBe("failure")
-    expect(manager.status(updateCheckRefFor("native:prime/b")).state).toBe("success")
+    expect(manager.status(updateCheckRefFor("native:jcode/a")).state).toBe("failure")
+    expect(manager.status(updateCheckRefFor("native:jcode/b")).state).toBe("success")
   })
 
   it("bypasses a fresh cache entry when forceResync is set", async () => {
@@ -141,7 +153,7 @@ describe("runBatchedVersionChecks", () => {
     const entries = [entry({})]
     const freshCache: AdminVersionCacheRecord = {
       schemaVersion: 2,
-      entries: { "native:prime/default": { result: { current: true }, checkedAt: Date.now() } },
+      entries: { "native:jcode/default": { result: { current: true }, checkedAt: Date.now() } },
     }
 
     const batch = runBatchedVersionChecks(entries, manager, freshCache, { forceResync: true })
@@ -166,7 +178,7 @@ describe("runBatchedVersionChecks", () => {
     await batch
 
     expect(results).toHaveLength(1)
-    expect(results[0]!.ref).toBe("native:prime/default")
+    expect(results[0]!.ref).toBe("native:jcode/default")
     expect(results[0]!.entry.result).toEqual({ current: true, installed: "0.8.1" })
   })
 
@@ -218,8 +230,8 @@ describe("versionCheckResultForEntry", () => {
     runner.rejectNext(
       new CommandRunnerError({
         kind: "exited",
-        executable: "/opt/trellage/prime/bin/trx",
-        args: ["upgrade", "prime", "default", "--check"],
+        executable: "/opt/trellage/jcode/bin/trx",
+        args: ["upgrade", "jcode", "default", "--check"],
         stdout: "superpowers: update available (6.2.0 -> 6.3.0)",
         stderr: "",
         exitCode: 1,
@@ -240,10 +252,10 @@ describe("versionCheckResultForEntry", () => {
     runner.rejectNext(
       new CommandRunnerError({
         kind: "exited",
-        executable: "/opt/trellage/prime/bin/trx",
-        args: ["upgrade", "prime", "default", "--check"],
+        executable: "/opt/trellage/jcode/bin/trx",
+        args: ["upgrade", "jcode", "default", "--check"],
         stdout: "",
-        stderr: "prx: failed to fetch or parse official manifest for default",
+        stderr: "jcx: failed to fetch or parse official manifest for default",
         exitCode: 2,
         message: "command exited with status 2",
       }),
@@ -252,27 +264,31 @@ describe("versionCheckResultForEntry", () => {
 
     expect(versionCheckResultForEntry(target, manager)).toEqual({
       malformed: true,
-      diagnostic: "update --check failure: prx: failed to fetch or parse official manifest for default",
+      diagnostic: "update --check failure: jcx: failed to fetch or parse official manifest for default",
     })
   })
 })
 
 describe("shouldAutoRetryMalformedVersion", () => {
   it("retries a malformed result not yet auto-retried this session", () => {
-    expect(shouldAutoRetryMalformedVersion({ malformed: true, diagnostic: "boom" }, "native:prime:default", new Set())).toBe(true)
+    expect(
+      shouldAutoRetryMalformedVersion({ malformed: true, diagnostic: "boom" }, "native:jcode:default", new Set()),
+    ).toBe(true)
   })
 
   it("never retries a non-malformed (current/mismatched) result", () => {
-    expect(shouldAutoRetryMalformedVersion({ current: true }, "native:prime:default", new Set())).toBe(false)
-    expect(shouldAutoRetryMalformedVersion({ current: false, latest: "0.9.0" }, "native:prime:default", new Set())).toBe(false)
+    expect(shouldAutoRetryMalformedVersion({ current: true }, "native:jcode:default", new Set())).toBe(false)
+    expect(
+      shouldAutoRetryMalformedVersion({ current: false, latest: "0.9.0" }, "native:jcode:default", new Set()),
+    ).toBe(false)
   })
 
   it("never retries a ref that already received its one automatic retry this session", () => {
     expect(
       shouldAutoRetryMalformedVersion(
         { malformed: true, diagnostic: "boom" },
-        "native:prime:default",
-        new Set(["native:prime:default"]),
+        "native:jcode:default",
+        new Set(["native:jcode:default"]),
       ),
     ).toBe(false)
   })

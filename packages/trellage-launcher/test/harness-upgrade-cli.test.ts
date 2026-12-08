@@ -9,11 +9,7 @@ import {
   type HarnessUpgradeCliOptions,
   type HarnessUpgradeConfirmation,
 } from "../src/harness-upgrade-cli.ts"
-import type {
-  CompositionCatalog,
-  CompositionCatalogEntry,
-  HeadlessCapabilitiesV1,
-} from "../src/composition-catalog.ts"
+import type { CompositionCatalog, CompositionCatalogEntry, HeadlessCapabilitiesV1 } from "../src/composition-catalog.ts"
 import { CommandRunnerError, type CommandRunner, type CommandRunResult } from "../src/guide-launch.ts"
 
 const headless: HeadlessCapabilitiesV1 = {
@@ -54,7 +50,9 @@ const native = (harness = "claude", _legacyHarness = harness, name = "a"): Compo
   herdrCompatibility: { status: "untested" },
   guide,
   commandPath: "/fixture/trx",
-  lifecycle: ["codex", "fx", "grok", "headlong", "pi", "uji"].includes(harness) ? null : { runtime: harness, profile: name },
+  lifecycle: ["codex", "fx", "grok", "headlong", "pi", "uji"].includes(harness)
+    ? null
+    : { runtime: harness, profile: name },
 })
 
 const catalog = (): CompositionCatalog => ({
@@ -75,7 +73,7 @@ const successfulCommand = (args: ReadonlyArray<string>): CommandRunResult => {
 const fixture = (source = catalog()) => {
   const lines: Array<string> = []
   const run = vi.fn<CommandRunner["run"]>(async (_executable, args) => successfulCommand(args))
-  const readCatalog = vi.fn(() => source)
+  const readCatalog = vi.fn<() => CompositionCatalog>(() => source)
   const invoke = (argv: ReadonlyArray<string>, overrides: Partial<HarnessUpgradeCliOptions> = {}) =>
     runHarnessUpgradeCli({
       argv,
@@ -99,7 +97,7 @@ describe("upgrade CLI arguments", () => {
 
   it.each(["--help", "-h", "help"])("serves %s without catalog discovery or commands", async (flag) => {
     const { invoke, readCatalog, run, lines } = fixture()
-    const confirm = vi.fn()
+    const confirm = vi.fn<NonNullable<HarnessUpgradeCliOptions["confirm"]>>()
     expect(await invoke([flag], { confirm })).toBe(0)
     expect(await invoke(["all", flag], { confirm })).toBe(0)
     expect(readCatalog).not.toHaveBeenCalled()
@@ -125,7 +123,7 @@ describe("upgrade CLI arguments", () => {
     ].map((argv) => ({ argv })),
   )("rejects $argv before discovery, confirmation, or commands", async ({ argv }) => {
     const { invoke, readCatalog, run } = fixture()
-    const confirm = vi.fn()
+    const confirm = vi.fn<NonNullable<HarnessUpgradeCliOptions["confirm"]>>()
     await expect(invoke(argv, { confirm })).rejects.toThrow("Use trx upgrade all")
     expect(readCatalog).not.toHaveBeenCalled()
     expect(confirm).not.toHaveBeenCalled()
@@ -138,7 +136,7 @@ describe("upgrade CLI discovery and authorization", () => {
     const source = catalog()
     const before = JSON.stringify(source)
     const { invoke, lines, run, readCatalog } = fixture(source)
-    const confirm = vi.fn()
+    const confirm = vi.fn<NonNullable<HarnessUpgradeCliOptions["confirm"]>>()
     expect(await invoke(["all", "--dry-run"], { confirm })).toBe(0)
     expect(readCatalog).toHaveBeenCalledOnce()
     expect(confirm).not.toHaveBeenCalled()
@@ -153,23 +151,31 @@ describe("upgrade CLI discovery and authorization", () => {
     expect(lines.join("\n")).toContain("/fixture/trx upgrade claude b --skills-only")
     const preview = lines.join("\n")
     expect(preview).toContain("/fixture/trx upgrade claude a --harness-only")
-    expect(preview.indexOf("/fixture/trx upgrade claude a --harness-only")).toBeLessThan(preview.indexOf("Refresh: trx skills update"))
-    expect(preview.indexOf("Refresh: trx skills update")).toBeLessThan(preview.indexOf("/fixture/trx upgrade claude a --skills-only"))
+    expect(preview.indexOf("/fixture/trx upgrade claude a --harness-only")).toBeLessThan(
+      preview.indexOf("Refresh: trx skills update"),
+    )
+    expect(preview.indexOf("Refresh: trx skills update")).toBeLessThan(
+      preview.indexOf("/fixture/trx upgrade claude a --skills-only"),
+    )
     expect(lines.at(-1)).toContain("No harness or skill updates or installed-version checks were started")
   })
-
 
   it("rejects duplicate static identities before running anything", async () => {
     const source = catalog()
     const { invoke, run } = fixture(source)
-    await expect(invoke(["all", "--yes"], {
-      readCatalog: () => ({ ...source, entries: [...source.entries, ...source.entries] }),
-    })).rejects.toThrow("Incomplete catalog")
+    await expect(
+      invoke(["all", "--yes"], {
+        readCatalog: () => ({ ...source, entries: [...source.entries, ...source.entries] }),
+      }),
+    ).rejects.toThrow("Incomplete catalog")
     expect(run).not.toHaveBeenCalled()
   })
 
   it("reports an externally managed harness once without failing dry-run", async () => {
-    const { invoke, run, lines } = fixture({ ...catalog(), entries: [native("agency", "agency"), native("agency", "agency", "hve")] })
+    const { invoke, run, lines } = fixture({
+      ...catalog(),
+      entries: [native("agency", "agency"), native("agency", "agency", "hve")],
+    })
     expect(await invoke(["all", "--dry-run"])).toBe(0)
     expect(run).not.toHaveBeenCalled()
     expect(lines.filter((line) => line.startsWith("Externally managed agency:"))).toEqual([
@@ -179,13 +185,15 @@ describe("upgrade CLI discovery and authorization", () => {
 
   it("prints the complete scope before asking for explicit approval", async () => {
     const { invoke, run, lines } = fixture()
-    const confirm = vi.fn(async (): Promise<HarnessUpgradeConfirmation> => {
-      expect(lines.join("\n")).toContain("native:claude/b")
-      expect(lines.join("\n")).toContain("Refresh: trx skills update")
-      expect(lines.join("\n")).toContain("/fixture/trx upgrade claude b --skills-only")
-      expect(run).not.toHaveBeenCalled()
-      return "confirmed"
-    })
+    const confirm = vi.fn<NonNullable<HarnessUpgradeCliOptions["confirm"]>>(
+      async (): Promise<HarnessUpgradeConfirmation> => {
+        expect(lines.join("\n")).toContain("native:claude/b")
+        expect(lines.join("\n")).toContain("Refresh: trx skills update")
+        expect(lines.join("\n")).toContain("/fixture/trx upgrade claude b --skills-only")
+        expect(run).not.toHaveBeenCalled()
+        return "confirmed"
+      },
+    )
     expect(await invoke(["all"], { confirm })).toBe(0)
     expect(confirm).toHaveBeenCalledOnce()
     expect(run).toHaveBeenCalled()
@@ -210,25 +218,27 @@ describe("upgrade CLI discovery and authorization", () => {
 
   it("does not require a terminal for explicitly authorized updates", async () => {
     const { invoke } = fixture()
-    const confirm = vi.fn()
+    const confirm = vi.fn<NonNullable<HarnessUpgradeCliOptions["confirm"]>>()
     expect(await invoke(["all", "--yes"], { confirm })).toBe(0)
     expect(confirm).not.toHaveBeenCalled()
   })
 
-  it.each([
-    { entries: [] },
-    { entries: [native(), native()] },
-  ])("rejects an incomplete or duplicate catalog before approval", async (entries) => {
-    const { invoke, run } = fixture({ ...catalog(), ...entries })
-    const confirm = vi.fn()
-    await expect(invoke(["all", "--yes"], { confirm })).rejects.toThrow("Incomplete catalog")
-    expect(run).not.toHaveBeenCalled()
-    expect(confirm).not.toHaveBeenCalled()
-  })
+  it.each([{ entries: [] }, { entries: [native(), native()] }])(
+    "rejects an incomplete or duplicate catalog before approval",
+    async (entries) => {
+      const { invoke, run } = fixture({ ...catalog(), ...entries })
+      const confirm = vi.fn<NonNullable<HarnessUpgradeCliOptions["confirm"]>>()
+      await expect(invoke(["all", "--yes"], { confirm })).rejects.toThrow("Incomplete catalog")
+      expect(run).not.toHaveBeenCalled()
+      expect(confirm).not.toHaveBeenCalled()
+    },
+  )
 
   it("does not mask catalog failures with a success summary", async () => {
     const { invoke, run, lines } = fixture()
-    await expect(invoke(["all", "--yes"], { readCatalog: () => ({ schemaVersion: 2, entries: [] }) })).rejects.toThrow("catalog")
+    await expect(invoke(["all", "--yes"], { readCatalog: () => ({ schemaVersion: 2, entries: [] }) })).rejects.toThrow(
+      "catalog",
+    )
     expect(run).not.toHaveBeenCalled()
     expect(lines).toEqual([])
   })
@@ -275,14 +285,13 @@ describe("upgrade CLI shared queue execution", () => {
   it("updates Oh My Pi while reporting Pi Coding Agent as externally managed", async () => {
     const { invoke, run, lines } = fixture({
       ...catalog(),
-      entries: [
-        native("omp", "oh-my-pi"),
-        native("pi", "pi"),
-      ],
+      entries: [native("omp", "oh-my-pi"), native("pi", "pi")],
     })
     expect(await invoke(["all", "--yes"])).toBe(0)
     expect(
-      run.mock.calls.filter(([, args]) => ["update", "upgrade"].includes(args[0]!) && !args.includes("--skills-only")).map(([executable, args]) => [executable, args]),
+      run.mock.calls
+        .filter(([, args]) => ["update", "upgrade"].includes(args[0]!) && !args.includes("--skills-only"))
+        .map(([executable, args]) => [executable, args]),
     ).toEqual([["/fixture/trx", ["upgrade", "omp", "a"]]])
     expect(lines.join("\n")).toContain("Externally managed pi: installed and updated outside Trellage.")
   })
@@ -314,7 +323,9 @@ describe("upgrade CLI shared queue execution", () => {
   it("fails closed on old wrappers instead of forwarding an unknown verb into an agent", async () => {
     const { invoke, run, lines } = fixture()
     run.mockImplementation(async (executable, args) =>
-      executable === "/fixture/trx" && args[0] === "--help" ? success("Usage: cldx PROFILE [AGENT_ARGS]") : successfulCommand(args),
+      executable === "/fixture/trx" && args[0] === "--help"
+        ? success("Usage: cldx PROFILE [AGENT_ARGS]")
+        : successfulCommand(args),
     )
     expect(await invoke(["all", "--yes"])).toBe(1)
     expect(run.mock.calls.some(([, args]) => args.includes("--harness-only"))).toBe(false)
@@ -355,14 +366,17 @@ describe("upgrade CLI shared queue execution", () => {
       return new Promise((_resolve, reject) => {
         options!.signal!.addEventListener(
           "abort",
-          () => reject(new CommandRunnerError({ kind: "aborted", executable, args, message: "fixture update cancelled" })),
+          () =>
+            reject(new CommandRunnerError({ kind: "aborted", executable, args, message: "fixture update cancelled" })),
           { once: true },
         )
         controller.abort()
       })
     })
     expect(await invoke(["all", "--yes"], { signal: controller.signal })).toBe(130)
-    expect(run.mock.calls.filter(([, args]) => args[0] !== "--help").map(([, args]) => args)).toEqual([["upgrade", "claude", "a", "--harness-only"]])
+    expect(run.mock.calls.filter(([, args]) => args[0] !== "--help").map(([, args]) => args)).toEqual([
+      ["upgrade", "claude", "a", "--harness-only"],
+    ])
     expect(lines.join("\n")).toContain("fixture update cancelled")
     expect(lines.join("\n")).toContain("not run")
     expect(lines.at(-1)).toContain("Completed updates were not rolled back")
@@ -378,7 +392,8 @@ describe("upgrade CLI shared queue execution", () => {
     const { invoke, run, lines } = fixture()
     const controller = new AbortController()
     run.mockImplementation(async (executable, args, options) => {
-      const cancelled = () => new CommandRunnerError({ kind: "aborted", executable, args, message: "version read cancelled" })
+      const cancelled = () =>
+        new CommandRunnerError({ kind: "aborted", executable, args, message: "version read cancelled" })
       if (options?.signal?.aborted === true) throw cancelled()
       if (args[0] !== "harness-version") return successfulCommand(args)
       return new Promise((_resolve, reject) => {
@@ -387,7 +402,11 @@ describe("upgrade CLI shared queue execution", () => {
       })
     })
     expect(await invoke(["all", "--yes"], { signal: controller.signal })).toBe(130)
-    expect(run.mock.calls.some(([, args]) => args[0] === "upgrade" && !args.includes("--skills-only") && !args.includes("--harness-only"))).toBe(false)
+    expect(
+      run.mock.calls.some(
+        ([, args]) => args[0] === "upgrade" && !args.includes("--skills-only") && !args.includes("--harness-only"),
+      ),
+    ).toBe(false)
     expect(lines.join("\n")).toContain("Installed-version refresh failed")
   })
 })
@@ -398,7 +417,9 @@ describe("upgrade CLI Native skills phase", () => {
     const routerCommandPath = "/fixture/current worktree/bin/trx"
     expect(await invoke(["all", "--yes"], { routerCommandPath })).toBe(0)
     expect(
-      run.mock.calls.filter(([executable]) => executable === routerCommandPath).map(([executable, args]) => [executable, args]),
+      run.mock.calls
+        .filter(([executable]) => executable === routerCommandPath)
+        .map(([executable, args]) => [executable, args]),
     ).toEqual([
       [routerCommandPath, ["--help"]],
       [routerCommandPath, ["skills", "update"]],
@@ -409,10 +430,16 @@ describe("upgrade CLI Native skills phase", () => {
 
   it("refreshes shared caches once and copies every lifecycle-backed profile", async () => {
     const launchers = [
-      ["agency", "agency"], ["copilot", "copilot"], ["claude", "claude"],
-      ["jcode", "jcode"], ["omp", "oh-my-pi"], ["prime", "prime"],
+      ["agency", "agency"],
+      ["copilot", "copilot"],
+      ["claude", "claude"],
+      ["jcode", "jcode"],
+      ["omp", "oh-my-pi"],
     ] as const
-    const { invoke, run, lines } = fixture({ ...catalog(), entries: launchers.map(([launcher, harness]) => native(launcher, harness)) })
+    const { invoke, run, lines } = fixture({
+      ...catalog(),
+      entries: launchers.map(([launcher, harness]) => native(launcher, harness)),
+    })
     expect(await invoke(["all", "--yes"])).toBe(0)
     expect(run.mock.calls.filter(([, args]) => args[0] === "skills")).toHaveLength(1)
     expect(
@@ -423,7 +450,7 @@ describe("upgrade CLI Native skills phase", () => {
     ).toEqual(launchers.map(([launcher]) => ["/fixture/trx", ["upgrade", launcher, "a", "--skills-only"]]).sort())
     expect(lines.join("\n")).toContain("Updated Native skills native:agency/a")
     expect(lines.join("\n")).toContain("Externally managed agency:")
-    expect(lines.join("\n")).toContain("Native skills summary: 6 updated, 0 failed, 0 not run")
+    expect(lines.join("\n")).toContain(`Native skills summary: ${launchers.length} updated, 0 failed, 0 not run`)
   })
 
   it("does not use stale caches after refresh failure, but still runs independent harness updates", async () => {
@@ -435,8 +462,12 @@ describe("upgrade CLI Native skills phase", () => {
     expect(await invoke(["all", "--yes"])).toBe(1)
     expect(run.mock.calls.some(([, args]) => args.includes("--skills-only"))).toBe(false)
     expect(lines.join("\n")).toContain("Native skills cache failed: fixture shared skills cache failed")
-    expect(lines.join("\n")).toContain("Native skills not run native:claude/a: shared cache refresh failed; no stale cache is used.")
-    expect(lines.join("\n")).toContain("Native skills not run native:claude/b: shared cache refresh failed; no stale cache is used.")
+    expect(lines.join("\n")).toContain(
+      "Native skills not run native:claude/a: shared cache refresh failed; no stale cache is used.",
+    )
+    expect(lines.join("\n")).toContain(
+      "Native skills not run native:claude/b: shared cache refresh failed; no stale cache is used.",
+    )
     expect(lines.join("\n")).toContain("Harness summary: 2 updated, 0 failed, 0 unsupported")
     expect(lines.join("\n")).toContain("Native skills summary: 0 updated, 0 failed, 2 not run; shared cache: failed.")
     expect(lines.at(-1)).toContain("did not complete successfully")
@@ -466,7 +497,7 @@ describe("upgrade CLI Native skills phase", () => {
       expect(await invoke(["all", "--yes"])).toBe(1)
       expect(run.mock.calls.some(([, args]) => args.includes("--skills-only"))).toBe(false)
       expect(lines.join("\n")).toContain("does not support upgrade")
-        expect(lines.join("\n")).toContain("Native skills summary: 0 updated, 2 failed, 0 not run")
+      expect(lines.join("\n")).toContain("Native skills summary: 0 updated, 2 failed, 0 not run")
     },
   )
 
@@ -487,18 +518,26 @@ describe("upgrade CLI Native skills phase", () => {
       const { invoke, run, lines } = fixture()
       const controller = new AbortController()
       run.mockImplementation(async (executable, args, options) => {
-        if (verb === "skills-update" ? !args.includes("--skills-only") : args[0] !== verb) return successfulCommand(args)
+        if (verb === "skills-update" ? !args.includes("--skills-only") : args[0] !== verb)
+          return successfulCommand(args)
         return new Promise((_resolve, reject) => {
           options!.signal!.addEventListener(
             "abort",
-            () => reject(new CommandRunnerError({ kind: "aborted", executable, args, message: "fixture skills cancelled" })),
+            () =>
+              reject(
+                new CommandRunnerError({ kind: "aborted", executable, args, message: "fixture skills cancelled" }),
+              ),
             { once: true },
           )
           controller.abort()
         })
       })
       expect(await invoke(["all", "--yes"], { signal: controller.signal })).toBe(130)
-      expect(run.mock.calls.some(([, args]) => args[0] === "upgrade" && !args.includes("--skills-only") && !args.includes("--harness-only"))).toBe(false)
+      expect(
+        run.mock.calls.some(
+          ([, args]) => args[0] === "upgrade" && !args.includes("--skills-only") && !args.includes("--harness-only"),
+        ),
+      ).toBe(false)
       expect(run.mock.calls.some(([, args]) => args.includes("--harness-only"))).toBe(true)
       expect(run.mock.calls.some(([, args]) => args.includes("--skills-only") && args[2] === "b")).toBe(false)
       expect(lines.join("\n")).toContain("Native skills not run native:claude/b: cancelled.")
@@ -513,13 +552,16 @@ const terminal = () => ({
 })
 
 describe("upgrade CLI terminal confirmation", () => {
-  it.each(["ENXIO", "ENOTTY", "ENOENT", "EACCES", "EPERM"])("normalizes expected terminal error %s and retains its cause", (code) => {
-    const cause = Object.assign(new Error("fixture terminal unavailable"), { code })
-    const error = normalizeInteractiveTerminalError(cause)
-    expect(error).toBeInstanceOf(InteractiveTerminalRequiredError)
-    expect((error as InteractiveTerminalRequiredError).cause).toBe(cause)
-    expect((error as Error).message).toBe("an interactive controlling terminal is required")
-  })
+  it.each(["ENXIO", "ENOTTY", "ENOENT", "EACCES", "EPERM"])(
+    "normalizes expected terminal error %s and retains its cause",
+    (code) => {
+      const cause = Object.assign(new Error("fixture terminal unavailable"), { code })
+      const error = normalizeInteractiveTerminalError(cause)
+      expect(error).toBeInstanceOf(InteractiveTerminalRequiredError)
+      expect((error as InteractiveTerminalRequiredError).cause).toBe(cause)
+      expect((error as Error).message).toBe("an interactive controlling terminal is required")
+    },
+  )
 
   it("preserves unexpected terminal failures instead of converting them to missing approval", () => {
     const exhausted = Object.assign(new Error("too many open files"), { code: "EMFILE" })

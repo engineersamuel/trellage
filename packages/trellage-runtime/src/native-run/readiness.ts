@@ -135,8 +135,6 @@ const usesLifecycle = (profile: ResolvedNamedProfile, environment: NodeJS.Proces
       return true
     case "jcode":
       return !path.isAbsolute(environment.TRELLAGE_JCODE_BIN ?? "")
-    case "prime":
-      return environment.TRELLAGE_PRIME_SKIP_REPAIR !== "1"
     case "claude":
       return (
         !profile.definitionKey.startsWith("preset-claude-") ||

@@ -32,12 +32,10 @@ const homeKeys: Record<string, string> = {
   grok: "GROK_HOME",
   jcode: "JCODE_HOME",
   pi: "PI_CODING_AGENT_DIR",
-  prime: "PRIME_AGENT_CODING_AGENT_DIR",
   uji: "UJI_CONFIG_DIR",
 }
 
 const expectedCommand = (harness: string, world: World) => {
-  if (harness === "prime") return world.runtime.cli
   if (harness === "omp") return world.runtime.executable
   if (harness === "jcode") return world.admission.executable
   return world.dependencies.environment[`TRELLAGE_${harness.toUpperCase()}_BIN`]
@@ -66,7 +64,6 @@ const launchDefaults = (harness: string, preset: string, plan: boolean, id: stri
     nodecode: ["gpt-6-astra", "medium"],
     omp: preset === "local" ? [undefined, "medium"] : ["gpt-5.6-sol", "medium"],
     pi: ["gpt-6-astra", "medium"],
-    prime: ["claude-opus-5.5", undefined],
     uji: ["copilot-proxy-rs/gpt-6-astra", "medium"],
   }
   assert(Object.hasOwn(defaults, harness), `${id}: missing launch-value oracle`)
@@ -152,22 +149,6 @@ const checkGrok = (c: Check) => {
   )
   assert.equal(c.launch.env.GROK_DEFAULT_MODEL, c.model, c.id)
 }
-
-const checkPrime = (c: Check) =>
-  assert.deepEqual(
-    c.args,
-    [
-      "--provider",
-      "copilot-proxy-rs",
-      "--model",
-      c.model!,
-      "--offline",
-      "--autonomous",
-      "--daemon-socket",
-      c.world.runtime.prime.daemonSocket,
-    ],
-    c.id,
-  )
 
 const readOptional = (file: string) =>
   readFile(file, "utf8").catch((error: NodeJS.ErrnoException) => {
@@ -321,7 +302,6 @@ const argumentChecks: Record<string, (c: Check) => void | Promise<void>> = {
   nodecode: checkNodecode,
   omp: checkOmp,
   pi: checkPi,
-  prime: checkPrime,
   uji: checkUji,
 }
 

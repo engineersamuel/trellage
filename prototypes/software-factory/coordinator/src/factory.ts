@@ -1,6 +1,7 @@
 // Worker lifecycle: each worker is a separate agent process with its own home. A Claude model runs in the Claude
 // Agent SDK; any other model in the Copilot SDK (a runtime over TCP). A step may name its own harness.
 import { RepoGates } from "./cos.ts"
+import { classifyTaskSlice, sliceThreshold } from "./bench.ts"
 import type { Evaluation } from "./evaluate.ts"
 import { deskShellFeedback, readOnlyViolation, subShellFeedback } from "./readonly.ts"
 import { isolatedLauncher, reapRuntimes, recordRuntime, spawnIsolated } from "./isolate.ts"
@@ -1155,14 +1156,17 @@ export class Factory {
     if (spec.model) return { model: spec.model, source: { kind: "pinned" } }
     if (profile) return this.profileModel(spec, profile)
     if (spec.role !== "worker" || !spec.task) return { model: this.defaultModel, source: { kind: "default" } }
-    const { small_model, small_threshold, implement_model, implement_small_model } = factoryConfig().routing
+    const cfg = factoryConfig()
+    const { small_model, implement_model, implement_small_model } = cfg.routing
+    const slice = classifyTaskSlice(spec.task, spec.step)
+    const threshold = sliceThreshold(slice, cfg)
     const implement = spec.step === "implement"
     const low = await this.lowComplexity(spec.task)
-    if (low && !low.ui && low.p >= small_threshold) {
+    if (low && !low.ui && low.p >= threshold) {
       const override = implement ? implement_small_model : ""
       return override
-        ? this.recordRoute(spec, override, "implement-small", low.p)
-        : this.recordRoute(spec, small_model, "jev-low-complexity", low.p)
+        ? this.recordRoute(spec, override, "implement-small", low.p, undefined, [override], slice)
+        : this.recordRoute(spec, small_model, "jev-low-complexity", low.p, undefined, [small_model], slice)
     }
     if (implement && implement_model) return this.recordRoute(spec, implement_model, "implement", low?.p ?? 0)
     const routed = await this.routeModel(spec.task)
@@ -1184,9 +1188,10 @@ export class Factory {
   private async profileModel(spec: SpawnSpec, p: Profile): Promise<{ model: string; source: ModelSource }> {
     const name = this.profileName(spec.owner ?? spec.id ?? "")
     if (!spec.task) return this.recordRoute(spec, p.workers[0]!, "profile-default", 0, name)
+    const slice = classifyTaskSlice(spec.task, spec.step)
     const low = await this.lowComplexity(spec.task)
-    if (low && !low.ui && low.p >= factoryConfig().routing.small_threshold)
-      return this.recordRoute(spec, p.small_model, "profile-small", low.p, name)
+    if (low && !low.ui && low.p >= sliceThreshold(slice, factoryConfig()))
+      return this.recordRoute(spec, p.small_model, "profile-small", low.p, name, [p.small_model], slice)
     const routed = await this.routeModel(spec.task)
     const model = profileWorker(routed?.ranked ?? [], p)
     return this.recordRoute(spec, model, "profile", routed?.confidence ?? 0, name, routed?.ranked ?? [model])
@@ -1200,6 +1205,7 @@ export class Factory {
     confidence: number,
     profile?: string,
     ranked: string[] = [model],
+    slice?: string,
   ) {
     this.publish("coordinator", "factory.model_routed", null, now(), {
       worker: spec.name,
@@ -1208,6 +1214,7 @@ export class Factory {
       routedBy: by,
       ranked,
       ...(profile ? { profile } : {}),
+      ...(slice ? { slice } : {}),
     })
     return { model, source: { kind: "routed" as const, by, confidence } }
   }

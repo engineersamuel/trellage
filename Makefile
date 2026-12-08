@@ -1,4 +1,4 @@
-.PHONY: native-harness-version test dependency-bootstrap development-resolution-contract publication-contract publication-history-audit publication-contract-self-test agent-profile-hup-contract floating-skills-contract profile-guide-core profile-guide-contract profile-guide-live-evaluation launcher conversation-source source-runtime trellage-identity trellage-session-bridge azure-fresh-install-contract agent-harness native-copilot-profiles native-agency-profile native-claude-profile native-jcode-profile native-omp-profile native-prime-profile native-profile-router manifest contract adapter awesome-adapter copilot-image runner session workspace-checks playwright-matrix evidence profile-matrix profile-matrix-test native-tui-matrix native-tui-matrix-live native-tui-matrix-test headless-matrix headless-matrix-live headless-matrix-test headless-matrix-static-test build compare compare-down clean trellage-statusline
+.PHONY: native-harness-version test dependency-bootstrap development-resolution-contract publication-contract publication-history-audit publication-contract-self-test agent-profile-hup-contract floating-skills-contract profile-guide-core profile-guide-contract profile-guide-live-evaluation launcher conversation-source source-runtime trellage-identity trellage-session-bridge azure-fresh-install-contract agent-harness native-copilot-profiles native-agency-profile native-claude-profile native-jcode-profile native-omp-profile native-profile-router manifest contract adapter awesome-adapter copilot-image runner session workspace-checks playwright-matrix evidence profile-matrix profile-matrix-test native-tui-matrix native-tui-matrix-live native-tui-matrix-test headless-matrix headless-matrix-live headless-matrix-test headless-matrix-static-test build compare compare-down clean trellage-statusline
 
 .PHONY: profile-compiler-fingerprint
 .PHONY: test-command factory-test test-suite native-skills
@@ -30,7 +30,7 @@ PARALLEL_TEST_TARGETS := test-command native-copilot-profiles launcher conversat
 TIMING_SENSITIVE_TEST_TARGETS := native-claude-profile native-tui-matrix-test
 # Not in the full run: these profiles' contracts run only when a PR changes that profile
 # (scripts/quality.py NATIVE), or by hand with make.
-PROFILE_ONLY_TEST_TARGETS := native-prime-profile native-agency-profile native-jcode-profile native-omp-profile
+PROFILE_ONLY_TEST_TARGETS := native-agency-profile native-jcode-profile native-omp-profile
 FINAL_TEST_TARGETS := native-profile-router
 PARALLEL_TEST_TARGETS += cli-matrix-contract
 PARALLEL_TEST_TARGETS += source-checks
@@ -216,7 +216,7 @@ native-copilot-profiles:
 native-agency-profile:
 	bash prototypes/trellage-agency-profiles/tests/contract.sh
 
-# Skills management for every harness (agx, cldx, cpx, jcx, omp, prx). In the full run it runs here, in parallel, so
+# Skills management for every harness (agx, cldx, cpx, jcx, omp). In the full run it runs here, in parallel, so
 # the serial Claude contract can skip it in essential scope.
 native-skills:
 	$(UNIX_ONLY) bun --no-install --no-env-file --config=packages/trellage-runtime/bunfig.toml \
@@ -233,10 +233,6 @@ native-jcode-profile:
 native-omp-profile:
 	python3 prototypes/trellage-omp-profiles/tests/test-fixture.py
 	bash prototypes/trellage-omp-profiles/tests/contract.sh
-
-
-native-prime-profile:
-	bash prototypes/trellage-prime-profiles/tests/contract.sh
 
 # The Bash router and its trx install; native Windows installs with scripts/install-windows.ps1.
 native-profile-router:

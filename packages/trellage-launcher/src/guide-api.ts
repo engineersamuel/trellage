@@ -1,4 +1,11 @@
-import { formatCompositionRef, parseCompositionRef, type CompositionCatalog, type CompositionCatalogEntry, type HeadlessCapabilitiesV1, type HerdrCompatibilityInfo } from "./composition-catalog.ts"
+import {
+  formatCompositionRef,
+  parseCompositionRef,
+  type CompositionCatalog,
+  type CompositionCatalogEntry,
+  type HeadlessCapabilitiesV1,
+  type HerdrCompatibilityInfo,
+} from "./composition-catalog.ts"
 /**
  * Provider-neutral, side-effect-free headless service for `trx guide --json`.
  *
@@ -26,7 +33,13 @@ import type {
   ProfileGuideWorkflow,
 } from "@trellage/guide-core"
 import { stripCustomerContext } from "./guide-customer-context.ts"
-import { assertGuidePromptDeliveryContext, completeSinglePromptArtifact, prepareGuidePrompt, validateGuideOriginalIntent, type GuideTaskContext } from "./guide-context.ts"
+import {
+  assertGuidePromptDeliveryContext,
+  completeSinglePromptArtifact,
+  prepareGuidePrompt,
+  validateGuideOriginalIntent,
+  type GuideTaskContext,
+} from "./guide-context.ts"
 import {
   compactProfileGuide,
   guideCatalogEntries,
@@ -270,8 +283,16 @@ const ritualCopyFlag = "--copy"
 const baseFlag = "--base"
 
 const booleanFlags = new Set([
-  helpFlag, jsonFlag, intentStdinFlag, nextStepsFlag, engagementFlag, reviewFlag, optimizeFlag,
-  ritualFlag, ritualPrintFlag, ritualCopyFlag,
+  helpFlag,
+  jsonFlag,
+  intentStdinFlag,
+  nextStepsFlag,
+  engagementFlag,
+  reviewFlag,
+  optimizeFlag,
+  ritualFlag,
+  ritualPrintFlag,
+  ritualCopyFlag,
 ])
 const valueFlags = new Set([intentFlag, profileFlag, modelFlag, effortFlag, uiVariantFlag, baseFlag])
 const knownFlags = new Set([...booleanFlags, ...valueFlags])
@@ -307,16 +328,36 @@ const setGuideValueFlag = (state: MutableGuideArgs, token: string, value: string
 }
 
 const booleanFlagSetters: Readonly<Record<string, (state: MutableGuideArgs) => void>> = {
-  [helpFlag]: (state) => { state.help = true },
-  [jsonFlag]: (state) => { state.json = true },
-  [intentStdinFlag]: (state) => { state.intentStdin = true },
-  [nextStepsFlag]: (state) => { state.nextSteps = true },
-  [engagementFlag]: (state) => { state.engagement = true },
-  [reviewFlag]: (state) => { state.review = true },
-  [optimizeFlag]: (state) => { state.optimize = true },
-  [ritualFlag]: (state) => { state.ritual = true },
-  [ritualPrintFlag]: (state) => { state.ritualPrint = true },
-  [ritualCopyFlag]: (state) => { state.ritualCopy = true },
+  [helpFlag]: (state) => {
+    state.help = true
+  },
+  [jsonFlag]: (state) => {
+    state.json = true
+  },
+  [intentStdinFlag]: (state) => {
+    state.intentStdin = true
+  },
+  [nextStepsFlag]: (state) => {
+    state.nextSteps = true
+  },
+  [engagementFlag]: (state) => {
+    state.engagement = true
+  },
+  [reviewFlag]: (state) => {
+    state.review = true
+  },
+  [optimizeFlag]: (state) => {
+    state.optimize = true
+  },
+  [ritualFlag]: (state) => {
+    state.ritual = true
+  },
+  [ritualPrintFlag]: (state) => {
+    state.ritualPrint = true
+  },
+  [ritualCopyFlag]: (state) => {
+    state.ritualCopy = true
+  },
 }
 
 const consumeGuideFlag = (argv: ReadonlyArray<string>, index: number, state: MutableGuideArgs): number => {
@@ -362,9 +403,16 @@ const resolveGuideIntent = (state: MutableGuideArgs): string | undefined => {
 }
 
 const ritualModeConflicts = (state: MutableGuideArgs): boolean =>
-  state.json || state.nextSteps || state.engagement || state.review || state.optimize ||
-  state.profile !== undefined || state.uiVariant !== undefined || state.reviewBase !== undefined ||
-  state.intentFromFlag !== undefined || state.intentStdin
+  state.json ||
+  state.nextSteps ||
+  state.engagement ||
+  state.review ||
+  state.optimize ||
+  state.profile !== undefined ||
+  state.uiVariant !== undefined ||
+  state.reviewBase !== undefined ||
+  state.intentFromFlag !== undefined ||
+  state.intentStdin
 
 const validateRitualId = (id: string | undefined): void => {
   if (id !== undefined && (id.length > 64 || !ritualIdPattern.test(id))) {
@@ -393,29 +441,51 @@ const validateRitualMode = (state: MutableGuideArgs): void => {
 }
 
 const engagementModeConflicts = (state: MutableGuideArgs): boolean =>
-  state.json || state.nextSteps || state.review || state.ritual || state.profile !== undefined || state.uiVariant !== undefined
+  state.json ||
+  state.nextSteps ||
+  state.review ||
+  state.ritual ||
+  state.profile !== undefined ||
+  state.uiVariant !== undefined
 
 const validateEngagementModeFlags = (state: MutableGuideArgs): void => {
   if (state.engagement && engagementModeConflicts(state)) {
-    throw new GuideArgsError("--engagement is interactive-only and cannot be combined with --json, --next-steps, --review, --profile, or --ui-variant")
+    throw new GuideArgsError(
+      "--engagement is interactive-only and cannot be combined with --json, --next-steps, --review, --profile, or --ui-variant",
+    )
   }
 }
 
 const hasReviewModeConflicts = (state: MutableGuideArgs): boolean =>
-  state.json || state.nextSteps || state.engagement || state.ritual || state.profile !== undefined || state.uiVariant !== undefined
+  state.json ||
+  state.nextSteps ||
+  state.engagement ||
+  state.ritual ||
+  state.profile !== undefined ||
+  state.uiVariant !== undefined
 
 const hasOptimizeModeConflicts = (state: MutableGuideArgs): boolean =>
-  state.review || state.json || state.nextSteps || state.engagement || state.ritual ||
-  state.profile !== undefined || state.intentFromFlag !== undefined ||
-  state.positionals.length > 0 || state.intentStdin
+  state.review ||
+  state.json ||
+  state.nextSteps ||
+  state.engagement ||
+  state.ritual ||
+  state.profile !== undefined ||
+  state.intentFromFlag !== undefined ||
+  state.positionals.length > 0 ||
+  state.intentStdin
 
 const validateOptimizeMode = (state: MutableGuideArgs): void => {
   if (state.reviewBase !== undefined && !state.review) throw new GuideArgsError("--base requires --review")
   if (state.review && hasReviewModeConflicts(state)) {
-    throw new GuideArgsError("--review uses a confirmed change target, read-only reviews, and an approved Native handoff, not Guide matching or other modes")
+    throw new GuideArgsError(
+      "--review uses a confirmed change target, read-only reviews, and an approved Native handoff, not Guide matching or other modes",
+    )
   }
   if (state.optimize && hasOptimizeModeConflicts(state))
-    throw new GuideArgsError("--optimize opens the Optimize screen directly and cannot be combined with an intent or other modes")
+    throw new GuideArgsError(
+      "--optimize opens the Optimize screen directly and cannot be combined with an intent or other modes",
+    )
 }
 
 const validateGuideModeFlags = (state: MutableGuideArgs): void => {
@@ -572,7 +642,8 @@ const parseGuideRequestContext = (
 ): Pick<GuideServiceRequest, "workflowId" | "originalIntent"> => {
   const workflowId = fields.workflowId === undefined ? undefined : text(fields.workflowId, "request.workflowId", 128)
   if (workflowId !== undefined && profile === undefined) fail("request.workflowId", "requires a selected profile")
-  const originalIntent = fields.originalIntent === undefined ? undefined : validateGuideOriginalIntent(fields.originalIntent)
+  const originalIntent =
+    fields.originalIntent === undefined ? undefined : validateGuideOriginalIntent(fields.originalIntent)
   return {
     ...(workflowId === undefined ? {} : { workflowId }),
     ...(originalIntent === undefined ? {} : { originalIntent }),
@@ -588,9 +659,12 @@ export const parseGuideServiceRequestJson = (source: string, profileOverride?: s
     return fail("request", "must contain valid JSON")
   }
   const fields = record(payload, "request")
-  exactKeys(fields, "request", ["schemaVersion", "intent"], [
-    "goal", "profile", "model", "effort", "workflowId", "originalIntent",
-  ])
+  exactKeys(
+    fields,
+    "request",
+    ["schemaVersion", "intent"],
+    ["goal", "profile", "model", "effort", "workflowId", "originalIntent"],
+  )
   if (fields.schemaVersion !== 2) fail("request.schemaVersion", "must equal 2")
   const intent = validateGuideIntent(fields.intent, "request.intent")
   const stdinProfile = fields.profile === undefined ? undefined : validateProfileRef(fields.profile, "request.profile")
@@ -691,8 +765,9 @@ export const resolveGuideModelConfig = (
 ): GuideModelConfig => resolveGuideModelRouting(overrides, env).match
 
 // ---------------------------------------------------------------------------
-const isGuidedEntry = (entry: CompositionCatalogEntry): entry is CompositionCatalogEntry & { readonly guide: ProfileGuideV1 } =>
-  entry.guide !== null
+const isGuidedEntry = (
+  entry: CompositionCatalogEntry,
+): entry is CompositionCatalogEntry & { readonly guide: ProfileGuideV1 } => entry.guide !== null
 // Catalog lookup helpers shared by the match/generate services.
 // ---------------------------------------------------------------------------
 
@@ -708,16 +783,23 @@ const findFullCatalogEntry = (
   }
   if (parsed.profiles.includes("clean") && parsed.profiles.length !== 1) return undefined
   const components = parsed.profiles.map((profile) =>
-    catalog.entries.find((entry) => entry.harness === parsed.harness && entry.profiles.length === 1 && entry.profiles[0] === profile))
+    catalog.entries.find(
+      (entry) => entry.harness === parsed.harness && entry.profiles.length === 1 && entry.profiles[0] === profile,
+    ),
+  )
   if (components.some((entry) => entry === undefined)) return undefined
   const base = components[0]
   if (base === undefined || !isGuidedEntry(base)) return undefined
-  if (components.slice(1).some((entry) => entry?.kind !== "config" || entry.commandPath !== base.commandPath)) return undefined
+  if (components.slice(1).some((entry) => entry?.kind !== "config" || entry.commandPath !== base.commandPath))
+    return undefined
   return {
     ...base,
     ref: formatCompositionRef(parsed.harness, parsed.profiles),
     profiles: parsed.profiles,
-    description: components.map((entry) => entry?.description).filter((description) => description !== undefined).join("; "),
+    description: components
+      .map((entry) => entry?.description)
+      .filter((description) => description !== undefined)
+      .join("; "),
   }
 }
 
@@ -731,7 +813,6 @@ const guideHarnessAgents: ReadonlyMap<string, string> = new Map([
   ["jcode", "jcode terminal coding agent"],
   ["oh-my-pi", "Oh My Pi terminal coding agent"],
   ["pi", "Pi terminal coding agent"],
-  ["prime", "Prime Agent terminal coding agent"],
 ])
 
 // The target is sent outside Prompt Master's untrusted-data envelope, so only plain model ids are included.
@@ -844,16 +925,20 @@ const compositionMatchEntries = (catalog: CompositionCatalog): ReadonlyArray<Gui
   const configs = catalog.entries.filter((entry) => entry.kind === "config")
   return [
     ...singles,
-    ...singles.flatMap((base) => configs.flatMap((config) =>
-      config.harness !== base.harness || base.profiles.includes(config.profiles[0] ?? "")
-        ? []
-        : [{
-            ...base,
-            ref: formatCompositionRef(base.harness, [...base.profiles, ...config.profiles]),
-            profiles: [...base.profiles, ...config.profiles],
-            description: `${base.description}; ${config.description}`,
-          }],
-    )),
+    ...singles.flatMap((base) =>
+      configs.flatMap((config) =>
+        config.harness !== base.harness || base.profiles.includes(config.profiles[0] ?? "")
+          ? []
+          : [
+              {
+                ...base,
+                ref: formatCompositionRef(base.harness, [...base.profiles, ...config.profiles]),
+                profiles: [...base.profiles, ...config.profiles],
+                description: `${base.description}; ${config.description}`,
+              },
+            ],
+      ),
+    ),
   ]
 }
 
@@ -871,25 +956,34 @@ const prepareMatchInputs = (catalog: CompositionCatalog, request: GuideMatchRequ
   const goalCatalog = request.goal === undefined ? undefined : goalMatchCatalog(catalog, request.intent, request.goal)
   const rankingIntent = request.goal === undefined ? request.intent : goalMatchIntent(request.goal)
   const completeEntries = goalCatalog?.entries ?? ordinaryMatchEntries(compositionMatchEntries(catalog), request.intent)
-  const legacy = (): GuideMatchInput => assertGuideMatchInput({
-    intent: request.intent,
-    entries: prefilterMatchEntries(completeEntries, rankingIntent, request.goal === undefined ? undefined : request.intent),
-    ...(request.goal === undefined ? {} : { goal: request.goal }),
-    ...(goalCatalog === undefined || goalCatalog.explicitProfileRefs.length === 0
-      ? {}
-      : { preferredProfileRefs: goalCatalog.explicitProfileRefs }),
-  })
-  const preferred = request.goal === undefined
-    ? scoreGuideMatchEntries(completeEntries, request.intent).filter(({ explicitIdentity }) => explicitIdentity).map(({ entry }) => entry.ref)
-    : goalCatalog?.explicitProfileRefs ?? []
+  const legacy = (): GuideMatchInput =>
+    assertGuideMatchInput({
+      intent: request.intent,
+      entries: prefilterMatchEntries(
+        completeEntries,
+        rankingIntent,
+        request.goal === undefined ? undefined : request.intent,
+      ),
+      ...(request.goal === undefined ? {} : { goal: request.goal }),
+      ...(goalCatalog === undefined || goalCatalog.explicitProfileRefs.length === 0
+        ? {}
+        : { preferredProfileRefs: goalCatalog.explicitProfileRefs }),
+    })
+  const preferred =
+    request.goal === undefined
+      ? scoreGuideMatchEntries(completeEntries, request.intent)
+          .filter(({ explicitIdentity }) => explicitIdentity)
+          .map(({ entry }) => entry.ref)
+      : (goalCatalog?.explicitProfileRefs ?? [])
   // Every single profile plus the compositions the intent names in full: Jev
   // rejects the whole single × config cross product as too large (max_tokens_exceeded).
   const singleRefs = new Set(guideMatchCatalogEntries(catalog).map(({ ref }) => ref))
   const namedInIntent = ({ ref, harness, profiles }: GuideMatchCatalogEntry): boolean =>
     request.intent.includes(ref) || request.intent.includes(`${harness}/${profiles.join("+")}`)
-  const matcherEntries = goalCatalog === undefined
-    ? completeEntries.filter((entry) => singleRefs.has(entry.ref) || namedInIntent(entry))
-    : completeEntries
+  const matcherEntries =
+    goalCatalog === undefined
+      ? completeEntries.filter((entry) => singleRefs.has(entry.ref) || namedInIntent(entry))
+      : completeEntries
   const matcherPreferred = preferred.filter((ref) => matcherEntries.some((entry) => entry.ref === ref))
   return {
     legacy,
@@ -903,22 +997,27 @@ const prepareMatchInputs = (catalog: CompositionCatalog, request: GuideMatchRequ
   }
 }
 
-const matchValidator = (input: GuideMatchInput, goal: PreparedGuideGoal | undefined) => (value: unknown): GuideMatchResult => {
-  const workflowIndex = new Map(input.entries.map((entry) => [entry.ref, new Set(entry.guide.workflows.map(({ id }) => id))]))
-  try {
-    return validateGuideMatchResult(value, workflowIndex, goal, input.preferredProfileRefs)
-  } catch (error) {
-    if (!(error instanceof GuideValidationError)) throw error
-    throw new GuideServiceError(error.message, { cause: error })
+const matchValidator =
+  (input: GuideMatchInput, goal: PreparedGuideGoal | undefined) =>
+  (value: unknown): GuideMatchResult => {
+    const workflowIndex = new Map(
+      input.entries.map((entry) => [entry.ref, new Set(entry.guide.workflows.map(({ id }) => id))]),
+    )
+    try {
+      return validateGuideMatchResult(value, workflowIndex, goal, input.preferredProfileRefs)
+    } catch (error) {
+      if (!(error instanceof GuideValidationError)) throw error
+      throw new GuideServiceError(error.message, { cause: error })
+    }
   }
-}
 
 const aborted = (signal: AbortSignal | undefined): void => {
   if (signal?.aborted) throw signal.reason ?? new DOMException("The operation was aborted", "AbortError")
 }
 
 const cancellationError = (error: unknown, signal: AbortSignal | undefined): boolean =>
-  signal?.aborted === true || (error instanceof Error && (error.name === "AbortError" || error.name === "CanceledError"))
+  signal?.aborted === true ||
+  (error instanceof Error && (error.name === "AbortError" || error.name === "CanceledError"))
 
 const matcherFallbackReason = (error: unknown): GuideMatcherFallbackReason => {
   if (error instanceof GuideMatcherUnavailableError) return error.reason
@@ -943,7 +1042,11 @@ const executeMatch = async (
     fallback?: GuideMatcherFallback,
   ) => {
     aborted(signal)
-    options?.onAttempt?.({ execution: { ...execution }, profileCount: input.entries.length, ...(fallback === undefined ? {} : { fallback }) })
+    options?.onAttempt?.({
+      execution: { ...execution },
+      profileCount: input.entries.length,
+      ...(fallback === undefined ? {} : { fallback }),
+    })
     const validate = matchValidator(input, request.goal)
     const produce = async () => {
       aborted(signal)
@@ -951,10 +1054,17 @@ const executeMatch = async (
       aborted(signal)
       return validate(result)
     }
-    const result = await (cache === undefined ? produce() : cache.match({
-      ...input, execution, matcherRevision: revision,
-      ...(inputs.goalFraming === undefined ? {} : { goalFraming: inputs.goalFraming }),
-    }, produce))
+    const result = await (cache === undefined
+      ? produce()
+      : cache.match(
+          {
+            ...input,
+            execution,
+            matcherRevision: revision,
+            ...(inputs.goalFraming === undefined ? {} : { goalFraming: inputs.goalFraming }),
+          },
+          produce,
+        ))
     aborted(signal)
     return { result: validate(result), execution, ...(fallback === undefined ? {} : { fallback }) }
   }
@@ -963,7 +1073,9 @@ const executeMatch = async (
   let fallback: GuideMatcherFallback | undefined
   if (matcher !== undefined) {
     try {
-      return await attempt(inputs.matcher, matcher.execution, matcher.revision, () => matcher.match(inputs.matcher, signal))
+      return await attempt(inputs.matcher, matcher.execution, matcher.revision, () =>
+        matcher.match(inputs.matcher, signal),
+      )
     } catch (error) {
       if (cancellationError(error, signal)) throw error
       fallback = { backend: "jev", reason: matcherFallbackReason(error) }
@@ -971,18 +1083,16 @@ const executeMatch = async (
   }
   const legacy = inputs.legacy()
   const execution: GuideMatchExecution = { backend: "copilot", model: request.model, effort: request.effort }
-  const observed = provider.withModelObserver?.((_phase, config) => {
-    Object.assign(execution, config)
-    options?.onAttempt?.({ execution: { ...execution }, profileCount: legacy.entries.length,
-      ...(fallback === undefined ? {} : { fallback }) })
-  }) ?? provider
-  return attempt(
-    legacy,
-    execution,
-    "copilot-v1",
-    () => observed.match(legacy),
-    fallback,
-  )
+  const observed =
+    provider.withModelObserver?.((_phase, config) => {
+      Object.assign(execution, config)
+      options?.onAttempt?.({
+        execution: { ...execution },
+        profileCount: legacy.entries.length,
+        ...(fallback === undefined ? {} : { fallback }),
+      })
+    }) ?? provider
+  return attempt(legacy, execution, "copilot-v1", () => observed.match(legacy), fallback)
 }
 
 const enrichRecommendation = (
@@ -997,9 +1107,7 @@ const enrichRecommendation = (
   }
   const workflow = compactProfileGuide(entry.guide).workflows.find(({ id }) => id === candidate.workflowId)
   if (workflow === undefined) {
-    throw new GuideServiceError(
-      `Match result references an unknown workflow of ${ref}: ${candidate.workflowId}`,
-    )
+    throw new GuideServiceError(`Match result references an unknown workflow of ${ref}: ${candidate.workflowId}`)
   }
   const execution = goal === undefined ? undefined : resolveGuideGoalExecution(goal, entry.guide, candidate.workflowId)
   return {
@@ -1036,9 +1144,8 @@ export const runGuideMatch = async (
   const executed = await executeMatch(provider, request, inputs, cache, options)
   const { result, execution: actualExecution, fallback } = executed
   aborted(options?.signal)
-  const effectiveCatalog = options?.resolveCatalog === undefined
-    ? catalog
-    : await options.resolveCatalog(options.signal)
+  const effectiveCatalog =
+    options?.resolveCatalog === undefined ? catalog : await options.resolveCatalog(options.signal)
   aborted(options?.signal)
   const recommendations = assertRecommendationSet(
     result.candidates.map((candidate) => enrichRecommendation(effectiveCatalog, candidate, request.goal)),
@@ -1173,7 +1280,10 @@ const workflowSelectionFields = (workflow: ProfileGuideWorkflow) => ({
   ...(workflow.interaction === undefined ? {} : { interaction: workflow.interaction }),
 })
 
-const nativeSelectedProfile = (entry: CompositionCatalogEntry & { readonly guide: ProfileGuideV1 }, workflow: ProfileGuideWorkflow): SelectedProfile =>
+const nativeSelectedProfile = (
+  entry: CompositionCatalogEntry & { readonly guide: ProfileGuideV1 },
+  workflow: ProfileGuideWorkflow,
+): SelectedProfile =>
   parseSelectedProfile({
     surface: "native",
     harness: entry.harness,
@@ -1316,7 +1426,9 @@ const generationProfileSummary = (
 }
 
 const completeGeneratedCandidate = (
-  workflow: ProfileGuideWorkflow, candidate: GuideGenerateCandidate, context: GuideTaskContext,
+  workflow: ProfileGuideWorkflow,
+  candidate: GuideGenerateCandidate,
+  context: GuideTaskContext,
 ): GuideGenerateCandidate =>
   candidate.goalExecution === undefined ? completeSinglePromptArtifact(workflow, candidate, context) : candidate
 
@@ -1341,9 +1453,8 @@ export const runGuideGenerate = async (
   if (compactWorkflow === undefined) {
     throw new GuideServiceError(`Selected workflow is unknown for ${request.profileRef}: ${workflowId}`)
   }
-  const execution = request.goal === undefined
-    ? undefined
-    : resolveGuideGoalExecution(request.goal, loaded.guide, workflowId)
+  const execution =
+    request.goal === undefined ? undefined : resolveGuideGoalExecution(request.goal, loaded.guide, workflowId)
 
   const prepared = prepareCatalogPrompt(entry, loaded.guide, workflowId, request)
   const subject = stripCustomerContext(request.intent, prepared.context.customerContext)
@@ -1353,15 +1464,17 @@ export const runGuideGenerate = async (
   const fixedFrame = workflowOptimizeFixedFrame(authoredWorkflow)
   const targetTool = catalogEntryPromptTarget(entry)
   const produce = async () => {
-    const generated = validateGuideGenerateResult(await provider.generate({
-      intent: subject,
-      profileRef: request.profileRef,
-      workflowId,
-      guide: prepared.guide,
-      guideBody: loaded.body,
-      ...prepared.context,
-      bodyBudget: prepared.bodyBudget,
-    }))
+    const generated = validateGuideGenerateResult(
+      await provider.generate({
+        intent: subject,
+        profileRef: request.profileRef,
+        workflowId,
+        guide: prepared.guide,
+        guideBody: loaded.body,
+        ...prepared.context,
+        bodyBudget: prepared.bodyBudget,
+      }),
+    )
     let bodyCandidates: readonly [GuideGenerateCandidate, GuideGenerateCandidate, GuideGenerateCandidate]
     try {
       bodyCandidates = requireDistinctGuideCandidatePrompts(
@@ -1427,27 +1540,31 @@ export const runGuideGenerate = async (
     }
     return {
       candidates: requireDistinctGuideCandidatePrompts(
-        assertTriple(renderedCandidates.map((candidate) =>
-          completeSinglePromptArtifact(authoredWorkflow, candidate, prepared.context)), "complete delivery candidates"),
+        assertTriple(
+          renderedCandidates.map((candidate) =>
+            completeSinglePromptArtifact(authoredWorkflow, candidate, prepared.context),
+          ),
+          "complete delivery candidates",
+        ),
         GuideCandidatePromptStage.FinalRendering,
       ),
     }
   }
   const generated = await (request.goal === undefined
     ? (cache?.generation(
-          {
-            intent: request.intent,
-            profileRef: request.profileRef,
-            workflowId,
-            guide: prepared.guide,
-            guideBody: loaded.body,
-            targetTool,
-            ...prepared.context,
-            bodyBudget: prepared.bodyBudget,
-            ...(fixedFrame === undefined ? {} : { fixedFrame }),
-          },
-          produce,
-        ) ?? produce())
+        {
+          intent: request.intent,
+          profileRef: request.profileRef,
+          workflowId,
+          guide: prepared.guide,
+          guideBody: loaded.body,
+          targetTool,
+          ...prepared.context,
+          bodyBudget: prepared.bodyBudget,
+          ...(fixedFrame === undefined ? {} : { fixedFrame }),
+        },
+        produce,
+      ) ?? produce())
     : runGuideGoalGeneration(
         provider,
         {
@@ -1464,18 +1581,26 @@ export const runGuideGenerate = async (
         },
         cache === undefined ? {} : { cache },
       ))
-  const renderedCandidates = assertTriple(generated.candidates.map((candidate) =>
-    completeGeneratedCandidate(authoredWorkflow, candidate, prepared.context)), "cached generation prompt candidates")
+  const renderedCandidates = assertTriple(
+    generated.candidates.map((candidate) => completeGeneratedCandidate(authoredWorkflow, candidate, prepared.context)),
+    "cached generation prompt candidates",
+  )
   const candidates = assertTriple(
-    renderedCandidates.map(
-      (candidate): GuidePromptCandidate => ({
-        title: candidate.title,
-        prompt: candidate.prompt,
-        notes: candidate.notes,
-        command: publicGuideLaunchCommand(catalog, request.profileRef, candidate.prompt, workflowId, candidate.goalExecution),
-        ...(candidate.goalExecution === undefined ? {} : { goalExecution: goalPolicySummary(candidate.goalExecution.controller) }),
-      }),
-    ),
+    renderedCandidates.map((candidate): GuidePromptCandidate => ({
+      title: candidate.title,
+      prompt: candidate.prompt,
+      notes: candidate.notes,
+      command: publicGuideLaunchCommand(
+        catalog,
+        request.profileRef,
+        candidate.prompt,
+        workflowId,
+        candidate.goalExecution,
+      ),
+      ...(candidate.goalExecution === undefined
+        ? {}
+        : { goalExecution: goalPolicySummary(candidate.goalExecution.controller) }),
+    })),
     "generation prompt candidates",
   )
 
@@ -1599,11 +1724,15 @@ const scoreGuideMatchEntries = (
 }
 
 const ordinaryMatchEntries = (
-  entries: ReadonlyArray<GuideMatchCatalogEntry>, intent: string,
-): ReadonlyArray<GuideMatchCatalogEntry> => taskSpecificGuideMatchEntries(
-  entries,
-  scoreGuideMatchEntries(entries, intent).filter(({ explicitIdentity }) => explicitIdentity).map(({ entry }) => entry.ref),
-)
+  entries: ReadonlyArray<GuideMatchCatalogEntry>,
+  intent: string,
+): ReadonlyArray<GuideMatchCatalogEntry> =>
+  taskSpecificGuideMatchEntries(
+    entries,
+    scoreGuideMatchEntries(entries, intent)
+      .filter(({ explicitIdentity }) => explicitIdentity)
+      .map(({ entry }) => entry.ref),
+  )
 
 const crossCuttingGuideProfileRefs: ReadonlyArray<string> = ["native:codex/pstack", "native:headlong/default"]
 const guideMatchPrefilterTarget = 12
@@ -1699,9 +1828,10 @@ const prefilterMatchEntries = (
   )
   if (explicitProfileRefs.size === 0 && (ranked[0]?.matchedTerms ?? 0) <= lowSignalMatchedTermMaximum) return entries
 
-  const crossCutting = goalIdentityIntent === undefined
-    ? crossCuttingGuideProfileRefs.filter((profileRef) => entries.some(({ ref }) => ref === profileRef))
-    : []
+  const crossCutting =
+    goalIdentityIntent === undefined
+      ? crossCuttingGuideProfileRefs.filter((profileRef) => entries.some(({ ref }) => ref === profileRef))
+      : []
   const retainedProfileRefs = new Set([...explicitProfileRefs, ...crossCutting])
   for (const item of ranked) {
     if (retainedProfileRefs.size >= guideMatchPrefilterTarget) break
@@ -1743,30 +1873,30 @@ export const literalGuideMatch = (
     throw new GuideServiceError(`Catalog must contain at least 3 profiles to rank literally: got ${entries.length}`)
   }
   if (entries.length === 0) {
-    throw new GuideServiceError("No goal-compatible execution profiles are available. Research lenses cannot execute this goal.")
+    throw new GuideServiceError(
+      "No goal-compatible execution profiles are available. Research lenses cannot execute this goal.",
+    )
   }
   const rankingIntent = goal === undefined ? intent : goalMatchIntent(goal)
   const top = scoreGuideMatchEntries(entries, rankingIntent, `${intent}\n${rankingIntent}`).slice(0, 5)
   const maxScore = Math.max(1, ...top.map((item) => item.score))
-  const candidates = top.map(
-    (item): LiteralGuideCandidate => ({
-      harness: item.entry.harness,
-      profiles: item.entry.profiles,
-      workflowId: item.workflowId,
-      confidence: item.score / maxScore,
-      reason: item.explicitIdentity
-        ? `The intent explicitly names ${item.entry.ref}; its "${item.workflowId}" workflow is the closest fit.`
-        : item.matchedTerms > 0
-          ? `Matches ${item.matchedTerms} intent term(s) across normalized profile signals and the "${item.workflowId}" workflow.`
-          : goal === undefined
-            ? `No strong term overlap with "${intent}" was found; offered as a fallback candidate.`
-            : "No strong objective term overlap was found; this workflow declares a compatible goal controller.",
-      tradeoff: item.entry.guide.avoidFor[0] ?? "No specific tradeoffs recorded for this profile.",
-      ...(goal === undefined || item.entry.goalExecution === undefined
-        ? {}
-        : { goalExecution: goalPolicySummary(item.entry.goalExecution.controller) }),
-    }),
-  )
+  const candidates = top.map((item): LiteralGuideCandidate => ({
+    harness: item.entry.harness,
+    profiles: item.entry.profiles,
+    workflowId: item.workflowId,
+    confidence: item.score / maxScore,
+    reason: item.explicitIdentity
+      ? `The intent explicitly names ${item.entry.ref}; its "${item.workflowId}" workflow is the closest fit.`
+      : item.matchedTerms > 0
+        ? `Matches ${item.matchedTerms} intent term(s) across normalized profile signals and the "${item.workflowId}" workflow.`
+        : goal === undefined
+          ? `No strong term overlap with "${intent}" was found; offered as a fallback candidate.`
+          : "No strong objective term overlap was found; this workflow declares a compatible goal controller.",
+    tradeoff: item.entry.guide.avoidFor[0] ?? "No specific tradeoffs recorded for this profile.",
+    ...(goal === undefined || item.entry.goalExecution === undefined
+      ? {}
+      : { goalExecution: goalPolicySummary(item.entry.goalExecution.controller) }),
+  }))
   return assertRecommendationSet(candidates, "literal match candidates", goal)
 }
 

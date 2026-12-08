@@ -5,7 +5,6 @@ import { spawn } from "node:child_process"
 import type { CompositionPlan } from "./compose.ts"
 import { lifecycleRuntime, lifecycleRuntimeCommand } from "./lifecycle-runtime.ts"
 import { prepareRun, type PreparedRun, type RunDependencies } from "./run.ts"
-import { primeRuntimePaths } from "./prime-runtime.ts"
 
 export type InventoryReadiness = "healthy" | "unhealthy" | "not-setup" | "busy"
 export type InventoryCheckStatus = "ok" | "failed" | "skipped"
@@ -147,7 +146,6 @@ const lifecycleAdmissionProfile = (prepared: PreparedRun): string | undefined =>
       return ["default", "office", "office-charts"].includes(profile) ? profile : undefined
     }
     case "jcode":
-    case "prime":
       return "default"
     case "omp":
       return preset ?? "default"
@@ -157,9 +155,7 @@ const lifecycleAdmissionProfile = (prepared: PreparedRun): string | undefined =>
 }
 
 const readinessValue = (value: unknown): InventoryReadiness | undefined =>
-  value === "healthy" || value === "unhealthy" || value === "not-setup" || value === "busy"
-    ? value
-    : undefined
+  value === "healthy" || value === "unhealthy" || value === "not-setup" || value === "busy" ? value : undefined
 
 interface AdmissionCheckResult {
   readonly check: DependencyCheck
@@ -243,7 +239,20 @@ const checkLegacyAdmission = async (
   }
 }
 
-const knownVersionHarnesses = new Set(["agency", "claude", "codex", "copilot", "empryo", "fx", "grok", "jcode", "omp", "pi", "prime", "uji", "nodecode"])
+const knownVersionHarnesses = new Set([
+  "agency",
+  "claude",
+  "codex",
+  "copilot",
+  "empryo",
+  "fx",
+  "grok",
+  "jcode",
+  "omp",
+  "pi",
+  "uji",
+  "nodecode",
+])
 
 const checkBinary = async (
   prepared: PreparedRun,
@@ -256,20 +265,25 @@ const checkBinary = async (
 }> => {
   const command = prepared.launch.command
   let probeCommand = command
-  if (prepared.adapter.id === "jcode" && !(environment.TRELLAGE_JCODE_BIN && path.isAbsolute(environment.TRELLAGE_JCODE_BIN))) {
+  if (
+    prepared.adapter.id === "jcode" &&
+    !(environment.TRELLAGE_JCODE_BIN && path.isAbsolute(environment.TRELLAGE_JCODE_BIN))
+  ) {
     const runtime = lifecycleRuntime("jcode")
     if (runtime) {
       try {
-        const admission = await execute(lifecycleRuntimeCommand(runtime, environment.HOME), ["_trx-executable"], environment, 15_000)
+        const admission = await execute(
+          lifecycleRuntimeCommand(runtime, environment.HOME),
+          ["_trx-executable"],
+          environment,
+          15_000,
+        )
         const candidate = admission.stdout.trim()
         if (admission.status === 0 && path.isAbsolute(candidate)) probeCommand = candidate
       } catch {
         // The admission inventory check below reports the lifecycle ownership failure.
       }
     }
-  } else if (prepared.adapter.id === "prime" && !path.isAbsolute(command)) {
-    const candidate = path.join(primeRuntimePaths({ environment }).rustPrefix, "bin", "prime-agent")
-    if ((await resolve(candidate, environment)) !== null) probeCommand = candidate
   }
   const resolved = await resolve(probeCommand, environment)
   if (resolved === null)
@@ -287,7 +301,9 @@ const checkBinary = async (
       checks: [binaryCheck, { id: "binary-version", status: "skipped", detail: "no supported version probe" }],
     }
   const result = await execute(resolved, ["--version"], environment, 3_000)
-  const version = `${result.stdout}\n${result.stderr}`.match(/(?<![\d.])\d+\.\d+\.\d+(?:\.\d+)?(?:[-+][A-Za-z0-9.-]+)?\b/)?.[0] ?? null
+  const version =
+    `${result.stdout}\n${result.stderr}`.match(/(?<![\d.])\d+\.\d+\.\d+(?:\.\d+)?(?:[-+][A-Za-z0-9.-]+)?\b/)?.[0] ??
+    null
   if (result.status !== 0 || version === null)
     return {
       binary: { command, path: resolved, version: null },
@@ -474,7 +490,13 @@ export const inventoryComposition = async (
   const nativePlugins = await pluginInventory(prepared.plan)
   const legacy = legacyResources(admission.inventory)
   const plugins = [...new Map([...nativePlugins, ...legacy.plugins].map((plugin) => [plugin.name, plugin])).values()]
-  const mcps = [...new Set([...Object.keys(prepared.plan.mcp?.servers ?? {}), ...(await pluginMcps(prepared.plan)), ...legacy.mcps])].sort()
+  const mcps = [
+    ...new Set([
+      ...Object.keys(prepared.plan.mcp?.servers ?? {}),
+      ...(await pluginMcps(prepared.plan)),
+      ...legacy.mcps,
+    ]),
+  ].sort()
   return {
     schemaVersion: 2,
     harness: options.harness,

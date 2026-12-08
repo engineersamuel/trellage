@@ -2,7 +2,6 @@ import { constants } from "node:fs"
 import { access, lstat, readFile, readdir, realpath } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
-import { primeRuntimePaths } from "./prime-runtime.ts"
 
 export const nativeBinaryNames: Readonly<Record<string, string>> = {
   agency: "agency",
@@ -14,7 +13,6 @@ export const nativeBinaryNames: Readonly<Record<string, string>> = {
   jcode: "jcode",
   omp: "omp",
   pi: "pi",
-  prime: "prime-agent",
   grok: "grok",
   uji: "uji",
   nodecode: "nodecode",
@@ -107,15 +105,6 @@ export const harnessBinaryAvailable = async (harness: string, environment: NodeJ
   const override = environment[`TRELLAGE_${harness.toUpperCase()}_BIN`]
   if (harness === "jcode" && !(override && path.isAbsolute(override)))
     return (await managedJcodeBinary(environment)) !== undefined
-  if (harness === "prime") {
-    const paths = primeRuntimePaths({ environment })
-    const cli = path.join(paths.rustPrefix, "bin", "prime-agent")
-    const info = await lstat(cli).catch((error) => {
-      if (error.code === "ENOENT") return undefined
-      throw error
-    })
-    return info?.isFile() === true
-  }
   const command =
     harness === "empryo"
       ? empryoBinary(environment)

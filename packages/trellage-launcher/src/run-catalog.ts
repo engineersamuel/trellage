@@ -36,9 +36,10 @@ export interface LoadRunCatalogOptions {
   readonly includeModels?: boolean
 }
 
-
 const isPresetContentProfile = (id: string): boolean =>
-  Object.keys(adapters).some((harness) => nativePresetProfiles(harness).some((preset) => id === `preset-${harness}-${preset}`))
+  Object.keys(adapters).some((harness) =>
+    nativePresetProfiles(harness).some((preset) => id === `preset-${harness}-${preset}`),
+  )
 
 const collectProfileHarnesses = async (
   catalog: NativeCatalog,
@@ -98,11 +99,7 @@ const collectProfileEntries = async (
   return profileEntries
 }
 
-const loadRunModels = async (
-  includeModels: boolean | undefined,
-  environment: NodeJS.ProcessEnv,
-  home: string,
-) =>
+const loadRunModels = async (includeModels: boolean | undefined, environment: NodeJS.ProcessEnv, home: string) =>
   includeModels === false
     ? { groups: [] }
     : await loadModelCatalog({
@@ -131,8 +128,12 @@ export const loadRunCatalog = async (options: LoadRunCatalogOptions = {}): Promi
   const cwd = options.cwd ?? process.cwd()
   const loaded = await readTrellageConfig({ environment, home, cwd })
   const catalog = loaded.config.native
-  const configuredProfiles = Object.entries(catalog.profiles).filter(([id]) => !isPresetContentProfile(id))
   const harnessOrder = Object.keys(adapters)
+  const configuredProfiles = Object.entries(catalog.profiles).filter(
+    ([id, profile]) =>
+      !isPresetContentProfile(id) &&
+      (!profile.harnesses?.length || profile.harnesses.some((harness) => Object.hasOwn(adapters, harness))),
+  )
   const profileHarnesses = await collectProfileHarnesses(catalog, configuredProfiles, harnessOrder)
   const profileEntries = await collectProfileEntries(catalog, configuredProfiles, profileHarnesses[CLEAN_PROFILE] ?? [])
   const modelCatalog = await loadRunModels(options.includeModels, environment, home)
@@ -149,7 +150,10 @@ export const loadRunCatalog = async (options: LoadRunCatalogOptions = {}): Promi
     profileHarnesses,
     profiles: Object.keys(profileHarnesses).sort(),
     disabledProfiles: Object.keys(profileHarnesses).filter(
-      (id) => profileHarnesses[id] !== undefined && id !== CLEAN_PROFILE && !harnessOrder.some((harness) => nativePresetProfiles(harness).includes(id)),
+      (id) =>
+        profileHarnesses[id] !== undefined &&
+        id !== CLEAN_PROFILE &&
+        !harnessOrder.some((harness) => nativePresetProfiles(harness).includes(id)),
     ),
     always: configuredProfiles
       .filter(([, profile]) => profile.always)

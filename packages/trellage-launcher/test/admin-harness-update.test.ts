@@ -10,13 +10,10 @@ import {
 } from "../src/admin-harness-update.ts"
 import type { AdminHarnessVersionCacheEntry } from "../src/admin-harness-version-cache.ts"
 import { harnessVersionRefFor } from "../src/admin-harness-version-scheduler.ts"
-import {
-  reconcileHarnessVersionResults,
-  type AdminHarnessVersionResult,
-} from "../src/admin-harness-version.ts"
+import { reconcileHarnessVersionResults, type AdminHarnessVersionResult } from "../src/admin-harness-version.ts"
 import type { AdminProfileEntry } from "../src/admin-model.ts"
 import { AdminRunManager } from "../src/admin-run-manager.ts"
-import { CommandRunnerError, type CommandRunner, type CommandRunResult } from "../src/guide-launch.ts"
+import { type CommandRunner, type CommandRunResult } from "../src/guide-launch.ts"
 
 const baseEntry = (overrides: Partial<AdminProfileEntry> = {}): AdminProfileEntry => ({
   ref: "native:claude/blog",
@@ -69,7 +66,8 @@ const requirePlan = (
 
 const success: CommandRunResult = { stdout: "updated", stderr: "", exitCode: 0 }
 const help: CommandRunResult = { stdout: "usage: trx upgrade HARNESS PROFILE", stderr: "", exitCode: 0 }
-const successfulRun = () => vi.fn<CommandRunner["run"]>(async (_executable, args) => (args[0] === "--help" ? help : success))
+const successfulRun = () =>
+  vi.fn<CommandRunner["run"]>(async (_executable, args) => (args[0] === "--help" ? help : success))
 
 describe("harnessUpdatePlanFor", () => {
   it.each([
@@ -77,7 +75,6 @@ describe("harnessUpdatePlanFor", () => {
     ["claude", "claude", "default", ["upgrade", "claude", "default", "--harness-only"]],
     ["omp", "oh-my-pi", "copilot", ["upgrade", "omp", "copilot"]],
     ["jcode", "jcode", "default", ["upgrade", "jcode", "default"]],
-    ["prime", "prime", "default", ["upgrade", "prime", "default"]],
     ["nodecode", "nodecode", "default", ["upgrade", "nodecode", "default"]],
   ] as const)("uses %s's harness command, not a plugin update", (launcher, harness, name, args) => {
     const selected = nativeEntry(launcher, harness, name)
@@ -90,7 +87,10 @@ describe("harnessUpdatePlanFor", () => {
   it.each<AdminHarnessVersionResult | undefined>([
     undefined,
     versionResult("2.1.260", "2.1.260"),
-    { installed: { kind: "unavailable", diagnostic: "receipt unavailable" }, latest: { kind: "known", version: "2.1.260" } },
+    {
+      installed: { kind: "unavailable", diagnostic: "receipt unavailable" },
+      latest: { kind: "known", version: "2.1.260" },
+    },
     { installed: { kind: "known", version: "2.1.252" }, latest: { kind: "failed", diagnostic: "offline" } },
     { installed: { kind: "known", version: "2.1.252" }, latest: { kind: "unsupported" } },
   ])("allows explicit updates regardless of cached version availability: %j", (result) => {
@@ -113,7 +113,6 @@ describe("harnessUpdatePlanFor", () => {
     const otherRuntime = { ...nativeEntry("copilot", "copilot", "awesome"), commandPath: "/different/trx" }
     expect(requirePlan(selected, [selected, otherRuntime]).targets).toEqual([selected])
   })
-
 
   it("fails closed for unsupported launchers and unknown or incomplete entries", () => {
     const unsupported = [nativeEntry("unknown", "copilot"), baseEntry({ commandPath: "" })]
@@ -162,7 +161,9 @@ describe("runHarnessUpdate", () => {
     const outcome = await runHarnessUpdate(plan, { run }, "/worktree")
 
     expect(run).toHaveBeenCalledTimes(2)
-    expect(outcome.results).toEqual(entries.map(({ ref, name }) => ({ ref, name, state: "failure", diagnostic: "download failed" })))
+    expect(outcome.results).toEqual(
+      entries.map(({ ref, name }) => ({ ref, name, state: "failure", diagnostic: "download failed" })),
+    )
   })
 
   it("does not forward an unsupported management verb to an old native launcher", async () => {
@@ -171,22 +172,26 @@ describe("runHarnessUpdate", () => {
     const outcome = await runHarnessUpdate(plan, { run }, "/worktree")
     expect(run.mock.calls.map(([, args]) => args)).toEqual([["--help"]])
     expect(outcome.results).toEqual([
-      expect.objectContaining({ state: "failure", diagnostic: expect.stringContaining("Refresh the installed Trellage launcher") }),
+      expect.objectContaining({
+        state: "failure",
+        diagnostic: expect.stringContaining("Refresh the installed Trellage launcher"),
+      }),
     ])
   })
 
-  it.each([
-    ["claude", "upgrade fallback: harness claude@latest -> 2.1.252"],
-  ])("reports %s harness fallback as failure even if the command exits successfully", async (harness, fallback) => {
-    const plan = requirePlan(nativeEntry(harness, harness))
-    const run = vi.fn<CommandRunner["run"]>(async (_executable, args) =>
-      args[0] === "--help" ? help : { ...success, stdout: `${fallback}\nupgraded: fixture` },
-    )
-    const outcome = await runHarnessUpdate(plan, { run }, "/worktree")
-    expect(outcome.results).toEqual([
-      expect.objectContaining({ state: "failure", diagnostic: expect.stringContaining("Harness was not updated") }),
-    ])
-  })
+  it.each([["claude", "upgrade fallback: harness claude@latest -> 2.1.252"]])(
+    "reports %s harness fallback as failure even if the command exits successfully",
+    async (harness, fallback) => {
+      const plan = requirePlan(nativeEntry(harness, harness))
+      const run = vi.fn<CommandRunner["run"]>(async (_executable, args) =>
+        args[0] === "--help" ? help : { ...success, stdout: `${fallback}\nupgraded: fixture` },
+      )
+      const outcome = await runHarnessUpdate(plan, { run }, "/worktree")
+      expect(outcome.results).toEqual([
+        expect.objectContaining({ state: "failure", diagnostic: expect.stringContaining("Harness was not updated") }),
+      ])
+    },
+  )
 })
 
 describe("harness update version refresh", () => {
@@ -255,9 +260,15 @@ describe("harness update version refresh", () => {
     })
     const run = vi.fn<CommandRunner["run"]>().mockReturnValueOnce(pending).mockResolvedValue(report("2.1.260"))
     const manager = new AdminRunManager({ runner: { run } })
-    const oldCheck = manager.trigger(harnessVersionRefFor("native:claude"), selected.commandPath, ["harness-version", "claude", selected.name])
+    const oldCheck = manager.trigger(harnessVersionRefFor("native:claude"), selected.commandPath, [
+      "harness-version",
+      "claude",
+      selected.name,
+    ])
     const results: AdminHarnessVersionCacheEntry[] = []
-    const refresh = refreshHarnessUpdateVersions(plan, manager, { schemaVersion: 2, entries: {} }, (_key, result) => results.push(result))
+    const refresh = refreshHarnessUpdateVersions(plan, manager, { schemaVersion: 2, entries: {} }, (_key, result) =>
+      results.push(result),
+    )
     expect(run).toHaveBeenCalledTimes(1)
     finishOldCheck(report("2.1.252"))
     await oldCheck
@@ -278,7 +289,7 @@ describe("HarnessUpdateManager", () => {
     let finishRefresh: () => void = () => {
       throw new Error("refresh has not started")
     }
-    const refresh = vi.fn(
+    const refresh = vi.fn<() => Promise<void>>(
       () =>
         new Promise<void>((resolve) => {
           finishRefresh = resolve

@@ -13,12 +13,21 @@ export interface LifecycleRuntime {
 const same = (profile: string): string => profile
 
 export const lifecycleRuntimes: ReadonlyArray<LifecycleRuntime> = [
-  { harness: "agency", runtimeName: "agx", packageDirectory: "trellage-agency-profiles", profileName: (profile) => profile === "azure" ? "trellage-azure" : profile },
+  {
+    harness: "agency",
+    runtimeName: "agx",
+    packageDirectory: "trellage-agency-profiles",
+    profileName: (profile) => (profile === "azure" ? "trellage-azure" : profile),
+  },
   { harness: "claude", runtimeName: "cldx", packageDirectory: "trellage-claude-profiles", profileName: same },
   { harness: "copilot", runtimeName: "cpx", packageDirectory: "trellage-copilot-profiles", profileName: same },
   { harness: "jcode", runtimeName: "jcx", packageDirectory: "trellage-jcode-profiles", profileName: same },
-  { harness: "omp", runtimeName: "omp", packageDirectory: "trellage-omp-profiles", profileName: (profile) => profile === "default" ? "copilot" : profile },
-  { harness: "prime", runtimeName: "prx", packageDirectory: "trellage-prime-profiles", profileName: same },
+  {
+    harness: "omp",
+    runtimeName: "omp",
+    packageDirectory: "trellage-omp-profiles",
+    profileName: (profile) => (profile === "default" ? "copilot" : profile),
+  },
 ]
 
 export const lifecycleRuntime = (harness: string): LifecycleRuntime | undefined =>
@@ -29,7 +38,13 @@ export const lifecycleRuntimeCommand = (
   home = process.env.HOME ?? "",
   workspace = fileURLToPath(new URL("../../../..", import.meta.url)),
 ): string => {
-  const installed = path.join(existsSync(home) ? realpathSync(home) : home, ".local/share/trellage", runtime.runtimeName, "bin", runtime.runtimeName)
+  const installed = path.join(
+    existsSync(home) ? realpathSync(home) : home,
+    ".local/share/trellage",
+    runtime.runtimeName,
+    "bin",
+    runtime.runtimeName,
+  )
   const source = path.join(workspace, "prototypes", runtime.packageDirectory, "bin", runtime.runtimeName)
   if (process.env.TRELLAGE_TRX_NATIVE_SOURCE || !existsSync(installed)) return source
   if (!lstatSync(installed).isFile() || realpathSync(installed) !== installed)
@@ -38,13 +53,20 @@ export const lifecycleRuntimeCommand = (
   const markerName = markerNames[runtime.runtimeName] ?? `${runtime.harness}-profiles`
   const marker = path.join(path.dirname(path.dirname(installed)), `.managed-by-trellage-${markerName}`)
   const versions = runtime.harness === "omp" ? ["v2"] : ["v1"]
-  if (!existsSync(marker) || !lstatSync(marker).isFile() ||
-      !versions.some((version) => readFileSync(marker, "utf8").trim() === `trellage-${markerName}-${version}`))
+  if (
+    !existsSync(marker) ||
+    !lstatSync(marker).isFile() ||
+    !versions.some((version) => readFileSync(marker, "utf8").trim() === `trellage-${markerName}-${version}`)
+  )
     throw new Error(`missing or invalid managed profile runtime ownership: ${installed}`)
   return installed
 }
 
-export const profileOperationArguments = (operation: string, harness: string, args: ReadonlyArray<string>): string[] => {
+export const profileOperationArguments = (
+  operation: string,
+  harness: string,
+  args: ReadonlyArray<string>,
+): string[] => {
   if (operation === "run") throw new Error("profile lifecycle cannot launch agents; use trx run")
   const runtime = lifecycleRuntime(harness)
   if (!runtime) throw new Error(`unknown managed profile harness: ${harness}`)
@@ -58,10 +80,12 @@ export const profileOperationArguments = (operation: string, harness: string, ar
       const index = translated.indexOf("--harness-only")
       if (index !== -1) translated.splice(index, 1)
       if (harness === "claude" || (index !== -1 && ["codex", "copilot"].includes(harness))) {
-        if (translated.includes("--check")) throw new Error(`trx upgrade ${harness} --check is not supported; use trx harness-version ${harness}`)
+        if (translated.includes("--check"))
+          throw new Error(`trx upgrade ${harness} --check is not supported; use trx harness-version ${harness}`)
         return ["harness-update", ...translated.filter((argument) => argument === "--dry-run")]
       }
-      if (harness === "agency") throw new Error("Agency runtime upgrades are managed externally; use trx repair agency azure")
+      if (harness === "agency")
+        throw new Error("Agency runtime upgrades are managed externally; use trx repair agency azure")
     }
   }
   if (operation === "upgrade" && translated.includes("--check")) {
