@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 from contextlib import contextmanager
 import hashlib
 import io
@@ -305,6 +306,10 @@ def staged_snapshot(root: Path, paths: list[str]):
                 destination = snapshot / name
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_bytes(content)
+        # Oxlint resolves JS plugins (e.g. @interfere/landmines) next to its config, which is the snapshot copy.
+        if (root / "node_modules").is_dir():
+            with contextlib.suppress(OSError):  # Windows symlinks need Developer Mode or administrator rights.
+                (snapshot / "node_modules").symlink_to(root / "node_modules", target_is_directory=True)
         yield snapshot
 
 

@@ -195,6 +195,12 @@ class RepositoryTests(unittest.TestCase):
         self.assertEqual((self.root / ".git/index").read_bytes(), index_before)
         self.assertEqual((self.root / "example.py").read_text(), "WORKTREE = True\n")
 
+    def test_staged_snapshot_resolves_lint_plugins_from_the_caller_node_modules(self):
+        self.write("node_modules/@interfere/landmines/package.json", "{}\n")
+        with quality.staged_snapshot(self.root, ["README.md"]) as snapshot:
+            self.assertTrue((snapshot / "node_modules/@interfere/landmines/package.json").is_file())
+        self.assertTrue((self.root / "node_modules/@interfere/landmines/package.json").is_file())
+
     def test_staged_symlinks_are_not_followed_and_unsafe_paths_fail(self):
         try:
             (self.root / "alias").symlink_to("README.md")
