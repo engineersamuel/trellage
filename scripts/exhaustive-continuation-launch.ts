@@ -63,10 +63,10 @@ export const assertContinuationLaunch = async (
           assert.equal(typeof request.id, "string", label)
           const actionId = panes.get(request.params.target)
           assert(actionId !== undefined, label)
-          const edit = draft.actions.find((edit) => edit.actionId === actionId)!
+          const edit = draft.actions.find((candidate) => candidate.actionId === actionId)!
           assert.deepEqual(request.params, { target: request.params.target, text: edit.prompt }, label)
           assert.equal(deliveries.has(actionId), false, label)
-          const persisted = (await store.load(draft.id)).actions.find((edit) => edit.actionId === actionId)!
+          const persisted = (await store.load(draft.id)).actions.find((candidate) => candidate.actionId === actionId)!
           assert.equal(persisted.status, Status.Launching, label)
           assert.equal(persisted.launch?.paneId, request.params.target, label)
           assert.equal(persisted.launch?.workspaceId, "fixture-workspace", label)
@@ -123,7 +123,9 @@ export const assertContinuationLaunch = async (
               commands.push({ executable, argv })
               const ok = (value: unknown) => ({ exitCode: 0 as const, stdout: JSON.stringify(value), stderr: "" })
               if (executable === "/fixture/bin/trx") {
-                const entry = world.catalog.native.find((entry) => entry.launcher === argv[1] && entry.name === argv[2])
+                const entry = world.catalog.native.find(
+                  (candidate) => candidate.launcher === argv[1] && candidate.name === argv[2],
+                )
                 assert(entry !== undefined, label)
                 assert.deepEqual(argv, ["inventory", entry.launcher, entry.name, "--json"], label)
                 assert.equal(options?.cwd, root, label)
@@ -153,11 +155,20 @@ export const assertContinuationLaunch = async (
               const actionId = panes.get(pane)
               assert(actionId !== undefined, label)
               if (argv[0] === "pane") {
-                const action = draft.assessment!.actions.find((action) => action.id === actionId)!
+                const action = draft.assessment!.actions.find((candidate) => candidate.id === actionId)!
                 const [launcher, profile] = action.profileRef.replace(/^native:/u, "").split("/")
+                const workflow = world.catalog.native
+                  .find((entry) => entry.launcher === launcher && entry.name === profile)
+                  ?.guide?.workflows.find((candidate) => candidate.id === action.workflowId)
+                const agent = workflow?.launchAgent === undefined ? "" : ` -- --agent ${workflow.launchAgent}`
                 assert.deepEqual(
                   argv,
-                  ["pane", "run", pane, `env TRELLAGE_AUTOMATION=1 /fixture/bin/trx run ${launcher} ${profile}`],
+                  [
+                    "pane",
+                    "run",
+                    pane,
+                    `env TRELLAGE_AUTOMATION=1 /fixture/bin/trx run ${launcher} ${profile}${agent}`,
+                  ],
                   label,
                 )
                 assert.equal(options?.cwd, root, label)

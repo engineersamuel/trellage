@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, realpathSync, readFileSync } from "node:fs"
+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { nativePresetProfiles } from "./presets.ts"
@@ -39,13 +39,24 @@ export const lifecycleRuntimeCommand = (
   const markerNames: Record<string, string> = { cpx: "profiles" }
   const markerName = markerNames[runtime.runtimeName] ?? `${runtime.harness}-profiles`
   const marker = path.join(path.dirname(path.dirname(installed)), `.managed-by-trellage-${markerName}`)
-  if (
-    !existsSync(marker) ||
-    !lstatSync(marker).isFile() ||
-    readFileSync(marker, "utf8").trim() !== `trellage-${markerName}-v1`
-  )
+  if (readMarker(marker)?.trim() !== `trellage-${markerName}-v1`)
     throw new Error(`missing or invalid managed profile runtime ownership: ${installed}`)
   return installed
+}
+
+/** Read the ownership marker through one descriptor so it cannot change between the check and the read. */
+const readMarker = (marker: string): string | undefined => {
+  let descriptor: number
+  try {
+    descriptor = openSync(marker, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
+  } catch {
+    return undefined
+  }
+  try {
+    return fstatSync(descriptor).isFile() ? readFileSync(descriptor, "utf8") : undefined
+  } finally {
+    closeSync(descriptor)
+  }
 }
 
 export const profileOperationArguments = (
