@@ -305,8 +305,15 @@ def staged_snapshot(root: Path, paths: list[str]):
                 destination.write_bytes(content)
         # Oxlint resolves JS plugins (e.g. @interfere/landmines) next to its config, which is the snapshot copy.
         if (root / "node_modules").is_dir():
-            with contextlib.suppress(OSError):  # Windows symlinks need Developer Mode or administrator rights.
+            try:
                 (snapshot / "node_modules").symlink_to(root / "node_modules", target_is_directory=True)
+            except OSError:
+                # Windows symlinks need Developer Mode or administrator rights; junctions need neither.
+                if os.name == "nt":
+                    import _winapi
+
+                    with contextlib.suppress(OSError):
+                        _winapi.CreateJunction(str(root / "node_modules"), str(snapshot / "node_modules"))
         yield snapshot
 
 
