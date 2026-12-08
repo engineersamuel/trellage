@@ -5,8 +5,10 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import {
+  checkStepSkills,
   DEBUG_ONLY,
   ensureClones,
+  FACTORY_SKILLS,
   harnessPrefix,
   selectableSteps,
   SKILL_REPOS,
@@ -102,6 +104,18 @@ test("five-whys is a selectable Claude step that loads only intercom's five-whys
   expect(s.harness).toEqual({ kind: "claude", profiles: ["default"] })
   expect(s.skillDirs).toEqual(["2x-skills/plugins/incident-tools/skills"])
   expect(s.instructions).toMatch(/do not fix/i)
+})
+
+test("move-37 is a selectable read-only step that loads only the shipped move-37 skill", () => {
+  const s = stepById("move-37")
+  expect(selectableSteps().some((x) => x.id === "move-37")).toBe(true)
+  expect(stepSetup(s, "/s", "/t")).toEqual({
+    skillDirectories: [FACTORY_SKILLS],
+    extraPath: [],
+    prefix: `Use the move-37 skill. ${s.instructions}`,
+  })
+  expect(checkStepSkills([FACTORY_SKILLS], "/no-heal", s)[0]?.problem).toBeNull()
+  expect(s.instructions).toMatch(/do not ask the user/i)
 })
 
 test("debug and five-whys point at each other, so Jev can tell them apart", () => {
