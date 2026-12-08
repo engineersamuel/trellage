@@ -11,19 +11,19 @@ import path from "node:path"
 import { Effect, Exit, Schema } from "effect"
 import { factoryConfig } from "./config.ts"
 
-export const FROZEN_FINDINGS_FILE = "frozen-findings.jsonl"
-export const ARM_EVAL_RUNS_FILE = "arm-eval-runs.jsonl"
+const FROZEN_FINDINGS_FILE = "frozen-findings.jsonl"
+const ARM_EVAL_RUNS_FILE = "arm-eval-runs.jsonl"
 
-export const FindingSourceSchema = Schema.Literals(["code-review", "security", "evaluate"])
+const FindingSourceSchema = Schema.Literals(["code-review", "security", "evaluate"])
 export type FindingSource = typeof FindingSourceSchema.Type
 
-export const FindingSeveritySchema = Schema.Literals(["critical", "high", "medium", "low", "unclassified"])
-export type FindingSeverity = typeof FindingSeveritySchema.Type
+const FindingSeveritySchema = Schema.Literals(["critical", "high", "medium", "low", "unclassified"])
+type FindingSeverity = typeof FindingSeveritySchema.Type
 
-export const ExpectedActionSchema = Schema.Literals(["fix", "decline"])
+const ExpectedActionSchema = Schema.Literals(["fix", "decline"])
 export type ExpectedAction = typeof ExpectedActionSchema.Type
 
-export const FrozenFindingSchema = Schema.Struct({
+const FrozenFindingSchema = Schema.Struct({
   id: Schema.String,
   recordedAt: Schema.String,
   repo: Schema.String,
@@ -46,7 +46,7 @@ export const FrozenFindingSchema = Schema.Struct({
 })
 export type FrozenFinding = typeof FrozenFindingSchema.Type
 
-export const EvalArmSchema = Schema.Struct({
+const EvalArmSchema = Schema.Struct({
   name: Schema.String,
   model: Schema.optionalKey(Schema.String),
   promptName: Schema.optionalKey(Schema.String),
@@ -57,7 +57,7 @@ export const EvalArmSchema = Schema.Struct({
 })
 export type EvalArm = typeof EvalArmSchema.Type
 
-export type ArmFixResult = {
+type ArmFixResult = {
   /** Did the arm decline the finding instead of editing? */
   readonly declined?: boolean
   /** Cost in USD reported by the arm's worker/model call. */
@@ -75,7 +75,7 @@ export type ArmFixExecutor = (ctx: {
   readonly worktree: string
 }) => Promise<ArmFixResult>
 
-export type ArmFixtureOutcome = {
+type ArmFixtureOutcome = {
   readonly fixtureId: string
   readonly armName: string
   readonly source: FindingSource
@@ -139,7 +139,7 @@ const gitOrNull = (cwd: string, ...args: string[]): string | null => {
 }
 
 /** Normalize severity strings from different review sources into critical|high|medium|low. */
-export const normalizeSeverity = (raw: string | undefined): FindingSeverity => {
+const normalizeSeverity = (raw: string | undefined): FindingSeverity => {
   const s = (raw ?? "medium").toLowerCase().trim()
   if (s === "unclassified") return "unclassified"
   if (s === "critical" || s === "blocker") return "critical"
@@ -148,20 +148,14 @@ export const normalizeSeverity = (raw: string | undefined): FindingSeverity => {
   return "medium"
 }
 
-export const fixtureIdFor = (
-  repo: string,
-  baseSha: string,
-  source: FindingSource,
-  findingKey: string,
-  treeSha = "",
-): string =>
+const fixtureIdFor = (repo: string, baseSha: string, source: FindingSource, findingKey: string, treeSha = ""): string =>
   createHash("sha256")
     .update(`${path.resolve(repo)}\0${baseSha}\0${treeSha}\0${source}\0${findingKey}`)
     .digest("hex")
     .slice(0, 16)
 
-export const fixturesFile = (root: string): string => path.join(root, FROZEN_FINDINGS_FILE)
-export const runsFile = (root: string): string => path.join(root, ARM_EVAL_RUNS_FILE)
+const fixturesFile = (root: string): string => path.join(root, FROZEN_FINDINGS_FILE)
+const runsFile = (root: string): string => path.join(root, ARM_EVAL_RUNS_FILE)
 
 export const loadFrozenFindings = (
   root: string,
@@ -371,7 +365,7 @@ const runTestCommand = (
 }
 
 /** Replay one (arm, fixture) pair inside a fresh detached throwaway git worktree, then always remove the worktree. */
-export const replayFixtureEffect = (
+const replayFixtureEffect = (
   arm: EvalArm,
   fixture: FrozenFinding,
   executor: ArmFixExecutor,
@@ -507,7 +501,7 @@ export const replayFixtureEffect = (
   })
 
 /** Aggregate per-arm accuracy, regression count, spend, and $/fixed-high. */
-export const summarizeArm = (armName: string, outcomes: readonly ArmFixtureOutcome[]): ArmSummary => {
+const summarizeArm = (armName: string, outcomes: readonly ArmFixtureOutcome[]): ArmSummary => {
   const mine = outcomes.filter((o) => o.armName === armName)
   const high = mine.filter((o) => o.expectedAction === "fix" && (o.severity === "high" || o.severity === "critical"))
   const medium = mine.filter((o) => o.expectedAction === "fix" && o.severity === "medium")
@@ -543,7 +537,7 @@ export const summarizeArm = (armName: string, outcomes: readonly ArmFixtureOutco
   }
 }
 
-export const saveArmEvalRun = (root: string, run: ArmEvalRun): void => {
+const saveArmEvalRun = (root: string, run: ArmEvalRun): void => {
   mkdirSync(root, { recursive: true })
   appendFileSync(runsFile(root), `${JSON.stringify(run)}\n`)
 }
@@ -564,7 +558,7 @@ export const listArmEvalRuns = (root: string, limit = 20): ArmEvalRun[] => {
 }
 
 /** Run an arm-replay evaluation across all (arm, fixture) combinations and persist the result. */
-export const runArmEvalEffect = (opts: {
+const runArmEvalEffect = (opts: {
   readonly root: string
   readonly arms: readonly EvalArm[]
   readonly fixtures: readonly FrozenFinding[]
