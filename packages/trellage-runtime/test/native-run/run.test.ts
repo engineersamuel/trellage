@@ -2250,7 +2250,10 @@ test("a stacked Pi composition publishes only the selected skills and launches P
   for (const name of PI_EXTENSION_PACKAGES) {
     const extensionRoot = path.join(extensionHome, name)
     await mkdir(extensionRoot, { recursive: true })
-    await writeFile(path.join(extensionRoot, "package.json"), JSON.stringify({ pi: { extensions: ["dist/index.ts"] } }))
+    await writeFile(
+      path.join(extensionRoot, "package.json"),
+      JSON.stringify({ pi: { extensions: [name === "pi-emphasis" ? "index.ts" : "dist/index.ts"] } }),
+    )
   }
   let launched: Parameters<Spawner>[0] | undefined
   const spawner: Spawner = async (launch, _environment, _cwd, onSpawn) => {
@@ -2264,10 +2267,14 @@ test("a stacked Pi composition publishes only the selected skills and launches P
   expect(launched!.args).toContain("--no-prompt-templates")
   expect(launched!.args).toContain("--no-approve")
   for (const name of PI_EXTENSION_PACKAGES) {
-    expect(launched!.args).toContain(path.join(extensionHome, name, "dist/index.ts"))
+    expect(launched!.args).toContain(
+      path.join(extensionHome, name, name === "pi-emphasis" ? "index.ts" : "dist/index.ts"),
+    )
   }
   expect(piExtensionEntries({ HOME: root })).toEqual(
-    PI_EXTENSION_PACKAGES.map((name) => path.join(extensionHome, name, "dist/index.ts")),
+    PI_EXTENSION_PACKAGES.map((name) =>
+      path.join(extensionHome, name, name === "pi-emphasis" ? "index.ts" : "dist/index.ts"),
+    ),
   )
   const skillArguments = launched!.args.flatMap((argument, index, all) =>
     all[index - 1] === "--skill" ? [argument] : [],

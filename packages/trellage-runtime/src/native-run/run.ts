@@ -22,6 +22,7 @@ import {
 } from "../native-environment.ts"
 import {
   PI_EXTENSION_PACKAGES,
+  PI_EXTENSION_PACKAGE_SOURCES,
   adapters,
   piExtensionEntries,
   piExtensionsHome,
@@ -369,6 +370,23 @@ export const refreshPiRelease = (environment: NodeJS.ProcessEnv, tag?: string): 
 type LatestPackageVersion = (name: string, environment: NodeJS.ProcessEnv) => Promise<string>
 
 const npmLatestPackageVersion: LatestPackageVersion = async (name, environment) => {
+  if (name === "pi-emphasis") {
+    const { stdout } = await execFilePromise(
+      "gh",
+      ["api", "repos/johnlindquist/pi-emphasis/contents/package.json", "--jq", ".content"],
+      { env: environment, encoding: "utf8", timeout: LATEST_CHECK_TIMEOUT_MS },
+    )
+    const manifest: unknown = JSON.parse(Buffer.from(stdout.trim(), "base64").toString("utf8"))
+    if (
+      manifest &&
+      typeof manifest === "object" &&
+      "version" in manifest &&
+      typeof manifest.version === "string" &&
+      manifest.version.length > 0
+    )
+      return manifest.version
+    throw new Error("GitHub returned an invalid pi-emphasis package version")
+  }
   const { stdout } = await execFilePromise("npm", ["view", name, "version", "--json"], {
     env: environment,
     encoding: "utf8",
@@ -424,7 +442,9 @@ export const refreshPiExtensions = async (
         "--no-fund",
         "--no-progress",
         "--loglevel=error",
-        ...PI_EXTENSION_PACKAGES.map((name) => `${name}@latest`),
+        ...PI_EXTENSION_PACKAGES.map((name) =>
+          PI_EXTENSION_PACKAGE_SOURCES[name] ? PI_EXTENSION_PACKAGE_SOURCES[name] : `${name}@latest`,
+        ),
       ],
       { env: environment, timeout: 120_000 },
     )
