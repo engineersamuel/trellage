@@ -43,19 +43,40 @@ const fixtureCatalog = (): CompositionCatalog => ({
   schemaVersion: 2,
   entries: [
     {
-      ref: "native:copilot/hve", harness: "copilot", profiles: ["hve"], kind: "preset", canonicalHarness: true,
-      description: "Copilot native launcher.", headless, herdrCompatibility: { status: "supported" }, guide,
-      commandPath: "/opt/trellage/copilot/bin/trx", lifecycle: { runtime: "cpx", profile: "hve" },
+      ref: "native:copilot/hve",
+      harness: "copilot",
+      profiles: ["hve"],
+      kind: "preset",
+      description: "Copilot native launcher.",
+      headless,
+      herdrCompatibility: { status: "supported" },
+      guide,
+      commandPath: "/opt/trellage/copilot/bin/trx",
+      lifecycle: { runtime: "cpx", profile: "hve" },
     },
     {
-      ref: "native:claude/broken", harness: "claude", profiles: ["broken"], kind: "preset", canonicalHarness: true,
-      description: "Claude malformed inventory.", headless, herdrCompatibility: { status: "supported" }, guide,
-      commandPath: "/opt/trellage/claude/bin/trx", lifecycle: { runtime: "cldx", profile: "broken" },
+      ref: "native:claude/broken",
+      harness: "claude",
+      profiles: ["broken"],
+      kind: "preset",
+      description: "Claude malformed inventory.",
+      headless,
+      herdrCompatibility: { status: "supported" },
+      guide,
+      commandPath: "/opt/trellage/claude/bin/trx",
+      lifecycle: { runtime: "cldx", profile: "broken" },
     },
     {
-      ref: "native:codex/pstack", harness: "codex", profiles: ["pstack"], kind: "preset", canonicalHarness: true,
-      description: "Codex native launcher.", headless, herdrCompatibility: { status: "supported" }, guide,
-      commandPath: "/opt/trellage/codex/bin/trx", lifecycle: null,
+      ref: "native:codex/pstack",
+      harness: "codex",
+      profiles: ["pstack"],
+      kind: "preset",
+      description: "Codex native launcher.",
+      headless,
+      herdrCompatibility: { status: "supported" },
+      guide,
+      commandPath: "/opt/trellage/codex/bin/trx",
+      lifecycle: null,
     },
   ],
 })
@@ -67,11 +88,19 @@ class RoutingRunner implements CommandRunner {
   async run(executable: string, args: ReadonlyArray<string>, _options?: CommandRunOptions): Promise<CommandRunResult> {
     this.calls.push({ executable, args })
     if (executable.includes("copilot")) {
-      return { stdout: '{"schemaVersion":2,"harness":"copilot","profiles":["hve"],"readiness":"healthy"}', stderr: "", exitCode: 0 }
+      return {
+        stdout: '{"schemaVersion":2,"harness":"copilot","profiles":["hve"],"readiness":"healthy"}',
+        stderr: "",
+        exitCode: 0,
+      }
     }
     if (executable.includes("claude")) return { stdout: "not json at all", stderr: "", exitCode: 0 }
     if (executable.includes("codex")) {
-      return { stdout: '{"schemaVersion":2,"harness":"codex","profiles":["pstack"],"readiness":"healthy"}', stderr: "", exitCode: 0 }
+      return {
+        stdout: '{"schemaVersion":2,"harness":"codex","profiles":["pstack"],"readiness":"healthy"}',
+        stderr: "",
+        exitCode: 0,
+      }
     }
     throw new Error(`unexpected executable: ${executable}`)
   }

@@ -37,7 +37,6 @@ test("source guard detects edits, additions, deletions and modes but ignores gen
 test("repository source identity ignores generated native contract fixtures while retaining adjacent source", async () => {
   for (const [parentPath, fixturePath] of [
     ["prototypes/trellage-copilot-profiles", ".contract-fixture.123/bin"],
-    ["prototypes/trellage-agency-profiles", ".contract-fixture.123/bin"],
     ["tests", ".evidence-contract.123/bin"],
     ["tests", ".harness-runner.123/bin"],
     ["packages/trellage-launcher/test", ".continuation-state-fixture/state"],

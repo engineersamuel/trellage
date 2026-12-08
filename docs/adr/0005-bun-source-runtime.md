@@ -8,8 +8,7 @@ Accepted.
 
 The launcher previously ran a tracked JavaScript bundle. Guide-core emitted
 JavaScript and declarations, and the profile compiler built before execution.
-The JCode configuration helper also had separate authored and bundled copies.
-Changes could leave these copies out of sync. Tests that built their own
+Changes could leave generated copies out of sync. Tests that built their own
 bundles did not prove that an installed source runtime would work.
 
 Trellage needs one source graph for development, tests, and installation.

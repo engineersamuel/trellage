@@ -40,15 +40,15 @@ in a different codebase (the `herdr` binary's `driveLoop`, agent detection,
 
 ## What is genuinely blocked (out-of-repo infrastructure, not a code fix)
 
-- **`omp/local`** and **`claude-qwen-local`**: both route to model
+- **`claude-qwen-local`**: routes to model
   `qwen3.6-35b-a3b-local` via a locally-running `copilot-proxy-rs` instance.
   That instance's `/v1/models` list has no qwen entry — no local Qwen
   inference backend was ever provisioned/registered with it. This is host/
   infrastructure provisioning, not something a Trellage code change can fix;
-  repointing either profile's model would defeat its stated purpose (private,
+  repointing the profile's model would defeat its stated purpose (private,
   offline, cost-controlled local-model routing). Follow-up: provision a local
-  Qwen model server and register it with `copilot-proxy-rs`, or accept these
-  two profiles as `not-setup` until that infrastructure exists.
+  Qwen model server and register it with `copilot-proxy-rs`, or accept this
+  profile as `not-setup` until that infrastructure exists.
 
 ## What is genuinely Herdr's responsibility (not fixed here)
 
@@ -56,8 +56,8 @@ These root causes live in Herdr's `driveLoop`/agent-detection/consent-dialog
 logic, a separate binary from this repository, so no code change here can
 address them. Recommend filing these directly against Herdr:
 
-1. **Agent-detection timeout (category A)** — `codex/superpowers`,
-   `jcode/default`, `container/claude-council`, `container/prime-agent` never
+1. **Agent-detection timeout (category A)** — `codex/superpowers` and
+   `container/claude-council` never
    had a pane detected within the 300s window. Recommend: run each launcher
    manually inside a Herdr pane and check `herdr agent explain` against that
    pane to see why detection never fires — likely a TUI-signature mismatch
@@ -91,13 +91,8 @@ address them. Recommend filing these directly against Herdr:
 5. **Scope/readiness resolution errors (category E, partial)** — the retired legacy Grok launcher with `hve`
    failed with "Agent is outside run scope" (`ScopedHerdr`/
    `createHerdrTrellageBackend` didn't recognize the spawned pane as
-   belonging to the current run) and `prx default` failed with
-   "agent_not_ready: not an active named agent" (the pane never reached a
-   ready state). Both fail fast and cleanly, but both native profiles are
-   completely undrivable today. On the Trellage side, `prx`'s readiness gate
-   is now exposed via the standardized `not_ready_inventory` contract (see
-   below), which should make it easier for Herdr to distinguish "not ready
-   yet" from "never became ready."
+   belonging to the current run). It fails fast and cleanly, but the profile
+   is completely undrivable today.
 6. **Repo-context role confusion (category F)** — delegating to
    `cpx copilot/awesome` from within this repository's own worktree caused
    the delegate to load this repo's own docs (which describe

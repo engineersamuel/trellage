@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 timeout_seconds="${TRELLAGE_HEADLESS_LIVE_TIMEOUT_SECONDS:-180}"
 
 fail() {
@@ -83,7 +82,7 @@ require_json_lines() {
   ' "$file" >/dev/null
 }
 
-for harness in copilot claude omp; do
+for harness in copilot claude; do
   trx run list --json | jq --arg harness "$harness" '{profiles: [.profiles[] | select(.readyHarnesses | index($harness)) | . + {name: .argument}]}' >"$temp_root/$harness-inventory.json"
 done
 
@@ -107,15 +106,6 @@ jq -e '
   )
 ' "$temp_root/claude-inventory.json" >/dev/null \
   || fail 'trx run claude default is not publishing the recorded Claude 2.1.233 contract'
-jq -e '
-  any(.profiles[];
-    .name == "default"
-    and .headless.testedHarnessVersion == "18.8.5"
-    and .headless.prompt == true
-    and .headless.questionToolControl == "prompt-only"
-  )
-' "$temp_root/omp-inventory.json" >/dev/null \
-  || fail 'omp copilot is not publishing the recorded OMP 18.8.5 contract'
 
 printf 'verify-headless-live-contracts: Native Copilot\n'
 cpx_output="$temp_root/cpx.jsonl"
@@ -182,14 +172,5 @@ jq -Rse --arg session "$cldx_session_id" '
   and $result.session_id == $session
   and $result.result == "TRELLAGE_CLDX_RESUME_OK"
 ' "$cldx_resume" >/dev/null || fail 'Claude resume terminal evidence differed'
-
-printf 'verify-headless-live-contracts: Native OMP\n'
-omp_output="$temp_root/omp.out"
-run_live "$omp_output" "$temp_root/omp.stderr" "$temp_root/omp.timeout" \
-  trx run omp default -- --headless-policy no-user-input \
-  -p 'Reply exactly TRELLAGE_OMP_LIVE_OK. Do not use tools.' \
-  || fail 'OMP live probe failed'
-[[ "$(<"$omp_output")" == TRELLAGE_OMP_LIVE_OK ]] \
-  || fail 'OMP live result differed'
 
 printf 'verify-headless-live-contracts: PASS\n'

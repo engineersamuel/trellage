@@ -3,7 +3,11 @@ import type { AdminRunManager } from "./admin-run-manager.ts"
 import type { AdminHarnessVersionCacheRecord } from "./admin-harness-version-cache.ts"
 import type { AdminHarnessVersionResult } from "./admin-harness-version.ts"
 import type { HarnessVersionSchedulerOptions } from "./admin-harness-version-scheduler.ts"
-import { nativeSkillsUpdatePlanFor, type NativeSkillsUpdateOutcome, type NativeSkillsUpdatePlan } from "./admin-skills-update.ts"
+import {
+  nativeSkillsUpdatePlanFor,
+  type NativeSkillsUpdateOutcome,
+  type NativeSkillsUpdatePlan,
+} from "./admin-skills-update.ts"
 import {
   harnessUpdateKeyFor,
   harnessUpdatePlanFor,
@@ -56,11 +60,7 @@ export interface HarnessUpdateAllSummary {
 }
 
 export const harnessUpdateScopeKey = (plan: HarnessUpdatePlan): string =>
-  JSON.stringify([
-    plan.key,
-    plan.steps.map((step) => step.command.executable),
-    plan.targets.map((entry) => entry.ref),
-  ])
+  JSON.stringify([plan.key, plan.steps.map((step) => step.command.executable), plan.targets.map((entry) => entry.ref)])
 
 const unsupportedReason = (entry: AdminProfileEntry): string => {
   if (entry.commandPath.length === 0) return "The launcher command is unavailable."
@@ -69,10 +69,9 @@ const unsupportedReason = (entry: AdminProfileEntry): string => {
   return `No harness update command is supported for ${identity}.`
 }
 
-const externallyManagedHarnesses = new Set(["agency", "codex", "empryo", "fx", "grok", "headlong", "pi", "uji"])
+const externallyManagedHarnesses = new Set(["codex", "grok", "pi"])
 
-const externalManagementReason = (): string =>
-  "installed and updated outside Trellage."
+const externalManagementReason = (): string => "installed and updated outside Trellage."
 
 export const harnessUpdateAllPlanFor = (
   entries: ReadonlyArray<AdminProfileEntry>,
@@ -112,18 +111,22 @@ export const harnessUpdateAllPlanFor = (
     }
     if (plan !== undefined) groups.push(plan)
   }
-  const externallyManaged = [...externalTargets.entries()].map(([harness, targets]) => ({
-    harness,
-    entries: targets.sort((left, right) => left.ref.localeCompare(right.ref)),
-    diagnostic: externalManagementReason(),
-  })).sort((left, right) => left.harness.localeCompare(right.harness))
+  const externallyManaged = [...externalTargets.entries()]
+    .map(([harness, targets]) => ({
+      harness,
+      entries: targets.sort((left, right) => left.ref.localeCompare(right.ref)),
+      diagnostic: externalManagementReason(),
+    }))
+    .sort((left, right) => left.harness.localeCompare(right.harness))
   return {
     skills,
     groups,
     externallyManaged,
     unsupported: unsupported.sort((left, right) => left.entry.ref.localeCompare(right.entry.ref)),
     profileCount: profiles.length,
-    nativeUpdateCount: groups.filter((group) => group.surface === "native").reduce((count, group) => count + group.steps.length, 0),
+    nativeUpdateCount: groups
+      .filter((group) => group.surface === "native")
+      .reduce((count, group) => count + group.steps.length, 0),
   }
 }
 
@@ -184,11 +187,13 @@ export const refreshHarnessUpdateGroupVersions = async (
   cache: AdminHarnessVersionCacheRecord,
   onResult: NonNullable<HarnessVersionSchedulerOptions["onResult"]>,
 ): Promise<void> => {
-  if (harnessUpdateRefreshTargets(plan).length === 0) throw new Error(`Installed-version refresh is not supported for ${plan.key}.`)
+  if (harnessUpdateRefreshTargets(plan).length === 0)
+    throw new Error(`Installed-version refresh is not supported for ${plan.key}.`)
   const failures: Array<string> = []
   await refreshHarnessUpdateVersions(plan, runManager, cache, (key, entry, source) => {
     onResult(key, entry, source)
-    if (entry.result.installed.kind === "unavailable") failures.push(`${source.ref}: ${entry.result.installed.diagnostic}`)
+    if (entry.result.installed.kind === "unavailable")
+      failures.push(`${source.ref}: ${entry.result.installed.diagnostic}`)
   })
   if (failures.length > 0) throw new Error(`Installed-version refresh failed: ${failures.join("; ")}`)
 }

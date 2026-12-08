@@ -29,12 +29,19 @@ const entry = (ref: string, workflows = ["one"]) => {
   }
 }
 
-const input = (entries: GuideMatchInput["entries"] = [entry("native:x/a"), entry("native:x/b"), entry("native:x/c")]): GuideMatchInput => ({
+const input = (
+  entries: GuideMatchInput["entries"] = [entry("native:x/a"), entry("native:x/b"), entry("native:x/c")],
+): GuideMatchInput => ({
   intent: "Implement this safely",
   entries,
 })
-const candidateRef = ({ harness, profiles }: { readonly harness: string; readonly profiles: ReadonlyArray<string> }): string =>
-  formatCompositionRef(harness, profiles)
+const candidateRef = ({
+  harness,
+  profiles,
+}: {
+  readonly harness: string
+  readonly profiles: ReadonlyArray<string>
+}): string => formatCompositionRef(harness, profiles)
 const client = (answers: Record<string, unknown>): JevSystemOneClient & { request?: unknown } => ({
   systemOne: async (request) => {
     clientValue.request = request
@@ -123,7 +130,7 @@ describe("JevGuideMatcher", () => {
       controller.signal,
     )
     controller.abort()
-    await expect(pending).rejects.toThrow()
+    await expect(pending).rejects.toThrow("Guide matching cancelled")
   })
 
   it("removes only cross-cutting workflows, not every workflow on a pinned profile", async () => {
@@ -268,12 +275,12 @@ describe("JevGuideMatcher", () => {
     vi.useFakeTimers()
     const sdk: JevSystemOneClient = { systemOne: async () => await new Promise(() => {}) }
     const pending = new JevGuideMatcher({ cwd: "/tmp", client: sdk }).match(input())
-    const failure = expect(pending).rejects.toMatchObject({
+    pending.catch(() => undefined)
+    await vi.advanceTimersByTimeAsync(3_001)
+    await expect(pending).rejects.toMatchObject({
       message: "Jev match unavailable",
       reason: GuideMatcherFallbackReason.Timeout,
     })
-    await vi.advanceTimersByTimeAsync(3_001)
-    await failure
   })
 
   it("cancels a hanging client without invoking fallback behavior", async () => {
@@ -295,7 +302,7 @@ describe("JevGuideMatcher", () => {
     const pending = new JevGuideMatcher({ cwd: "/tmp", client: sdk }).match(input(), controller.signal)
     await new Promise<void>((resolve) => setTimeout(resolve, 10))
     controller.abort()
-    await expect(pending).rejects.toThrow()
+    await expect(pending).rejects.toThrow("Guide matching cancelled")
     expect(aborted).toBe(true)
   })
 
@@ -324,14 +331,7 @@ describe("JevGuideMatcher", () => {
     expect(JSON.stringify(request)).not.toContain(goal.prompt)
   })
 
-  it("reserves Headlong and Poteto when their policy fit is positive even below the top five", async () => {
-    const headlong = {
-      ...entry("native:headlong/default"),
-      guide: {
-        ...entry("native:headlong/default").guide,
-        workflows: [{ id: "headlong", description: "Long running work", examples: ["research"] }],
-      },
-    }
+  it("reserves Poteto when its policy fit is positive even below the top five", async () => {
     const poteto = {
       ...entry("native:codex/pstack", ["poteto-mode-entry-point", "other"]),
       guide: {
@@ -342,14 +342,12 @@ describe("JevGuideMatcher", () => {
         ],
       },
     }
-    const fillers = Array.from({ length: 6 }, (_, index) => entry(`native:x/filler-${index}`))
-    const entries = [...fillers, headlong, poteto]
+    const fillers = Array.from({ length: 7 }, (_, index) => entry(`native:x/filler-${index}`))
+    const entries = [...fillers, poteto]
     const answers: Record<string, unknown> = Object.fromEntries(
       entries.map((_, index) => [`p${index}`, { type: "noul", noul: 0.99 - index / 100 }]),
     )
-    answers.policyHeadlong = { type: "noul", noul: 0.9 }
     answers.policyPoteto = { type: "noul", noul: 0.9 }
-    answers.w6 = { type: "choice", choice: "headlong", confidence: 1, probabilities: { headlong: 1 } }
     answers.w7 = {
       type: "choice",
       choice: "poteto-mode-entry-point",
@@ -360,9 +358,7 @@ describe("JevGuideMatcher", () => {
       intent: "substantial work",
       entries,
     })
-    expect(result.candidates.map(candidateRef)).toEqual(
-      expect.arrayContaining(["native:headlong/default", "native:codex/pstack"]),
-    )
+    expect(result.candidates.map(candidateRef)).toContain("native:codex/pstack")
   })
   it("forces Poteto for an already-ranked profile and excludes unrequested pinned workflows", async () => {
     const entries = [
@@ -389,12 +385,20 @@ describe("JevGuideMatcher", () => {
     const sdk: JevSystemOneClient = {
       systemOne: async (request) => {
         const { entries: supplied } = JSON.parse(request.state as string) as { entries: Array<{ ref: string }> }
-        return { answers: {
-          ...answers,
-          ...Object.fromEntries(supplied.map(({ ref }, index) => [
-            `p${index}`, { type: "noul", noul: ref === "native:claude/council" ? 1 : ref === "native:codex/pstack" ? 0.99 : 0.5 },
-          ])),
-        } }
+        return {
+          answers: {
+            ...answers,
+            ...Object.fromEntries(
+              supplied.map(({ ref }, index) => [
+                `p${index}`,
+                {
+                  type: "noul",
+                  noul: ref === "native:claude/council" ? 1 : ref === "native:codex/pstack" ? 0.99 : 0.5,
+                },
+              ]),
+            ),
+          },
+        }
       },
     }
     const matcher = new JevGuideMatcher({ cwd: "/tmp", client: sdk })
@@ -415,13 +419,24 @@ describe("JevGuideMatcher", () => {
       systemOne: async (request) => {
         const { entries: supplied } = JSON.parse(request.state as string) as { entries: GuideMatchInput["entries"] }
         expect(supplied[0]?.guide.workflows.map(({ id }) => id)).toEqual(["customer-discovery"])
-        return { answers: {
-          p0: { type: "noul", noul: 1 }, p1: { type: "noul", noul: 0.3 }, p2: { type: "noul", noul: 0.2 },
-        } }
+        return {
+          answers: {
+            p0: { type: "noul", noul: 1 },
+            p1: { type: "noul", noul: 0.3 },
+            p2: { type: "noul", noul: 0.2 },
+          },
+        }
       },
     }
-    const result = await new JevGuideMatcher({ cwd: "/tmp", client: sdk }).match({ intent: "Discover customer needs", entries })
-    expect(result.candidates[0]).toMatchObject({ harness: "copilot", profiles: ["hve"], workflowId: "customer-discovery" })
+    const result = await new JevGuideMatcher({ cwd: "/tmp", client: sdk }).match({
+      intent: "Discover customer needs",
+      entries,
+    })
+    expect(result.candidates[0]).toMatchObject({
+      harness: "copilot",
+      profiles: ["hve"],
+      workflowId: "customer-discovery",
+    })
   })
 
   it("clears the deadline after success and aborts promptly when transport ignores cancellation", async () => {
@@ -439,9 +454,9 @@ describe("JevGuideMatcher", () => {
       env: { TYPESAFE_API_KEY: "test" },
       client: { systemOne: async () => new Promise(() => {}) },
     }).match(input(), controller.signal)
-    const assertion = expect(pending).rejects.toMatchObject({ name: "AbortError" })
+    pending.catch(() => undefined)
     controller.abort()
-    await assertion
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" })
     expect(vi.getTimerCount()).toBe(0)
   })
 
@@ -481,12 +496,12 @@ describe("JevGuideMatcher", () => {
     tempRoots.push(cwd)
     const previous = process.env.JEV_UNRELATED_TEST_VALUE
     await writeFile(path.join(cwd, ".env"), 'TYPESAFE_API_KEY="quoted#key"\nJEV_UNRELATED_TEST_VALUE=must-not-load\n')
-    const entries = input().entries.map((entry) => ({
-      ...entry,
+    const entries = input().entries.map((catalogEntry) => ({
+      ...catalogEntry,
       guide: {
-        ...entry.guide,
+        ...catalogEntry.guide,
         avoidFor: ["x".repeat(800)],
-        workflows: entry.guide.workflows.map((workflow) => ({
+        workflows: catalogEntry.guide.workflows.map((workflow) => ({
           ...workflow,
           description: "Authored\n" + "y".repeat(800),
         })),

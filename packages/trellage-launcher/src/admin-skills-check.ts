@@ -43,9 +43,6 @@ const checkEntry = async (
   signal: AbortSignal,
   helpChecks: Map<string, Promise<boolean>>,
 ): Promise<AdminSkillsCheckResult> => {
-  if (entry.surface === "native" && entry.launcher === "headlong") {
-    return unknown("Headlong syncs its managed skills from the shared cache when it launches.")
-  }
   if ((entry.surface === "native" && !isKnownNativeLauncher(entry.launcher ?? "")) || entry.commandPath.length === 0) {
     return unknown("This launcher has no supported read-only skills check.")
   }
@@ -69,13 +66,17 @@ const checkEntry = async (
     }
     if (!(await supported)) return unknown("Refresh the installed Trellage launcher to enable read-only skills-check.")
     signal.throwIfAborted()
-    const output = await runner.run(entry.commandPath, ["skills-check", ...(entry.surface === "native" ? [entry.launcher!] : []), entry.name], {
-      cwd,
-      signal,
-      timeoutMs: 5 * 60 * 1000,
-      terminationGraceMs: 15_000,
-      env: { ...process.env, NODE_DISABLE_COMPILE_CACHE: "1" },
-    })
+    const output = await runner.run(
+      entry.commandPath,
+      ["skills-check", ...(entry.surface === "native" ? [entry.launcher!] : []), entry.name],
+      {
+        cwd,
+        signal,
+        timeoutMs: 5 * 60 * 1000,
+        terminationGraceMs: 15_000,
+        env: { ...process.env, NODE_DISABLE_COMPILE_CACHE: "1" },
+      },
+    )
     signal.throwIfAborted()
     return parseResult(output.stdout)
   } catch (error: unknown) {

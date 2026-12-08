@@ -216,9 +216,9 @@ export const previewRecommendations: ReadonlyArray<ForkOrigin> = [
   {
     key: "copilot",
     label: "Copilot",
-    profileRef: "native:omp/copilot",
-    harness: "OpenCode",
-    workflowId: "pstack-orchestrate-omp",
+    profileRef: "native:copilot/default",
+    harness: "Copilot",
+    workflowId: "plan-then-execute-branch",
     score: 88,
     reason: "Fast on well-shaped edits where the target files are already known.",
     why: "Skips the survey pass and edits directly, which suits a scoped, well-described change.",
@@ -238,21 +238,6 @@ export const previewRecommendations: ReadonlyArray<ForkOrigin> = [
     reason: "No profile bias, so the harness behaves the way its vendor shipped it.",
     why: "Adds no workflow of its own, which keeps the comparison against the other profiles honest.",
     tradeoff: "Nothing guides it, so quality tracks the prompt alone.",
-    skill: "none",
-    headlessPrompt: true,
-    herdr: "untested",
-    prerequisites: "none",
-  },
-  {
-    key: "headlong",
-    label: "Headlong",
-    profileRef: "native:codex/headlong",
-    harness: "Headlong",
-    workflowId: "start-persistent-exploration",
-    score: 76,
-    reason: "Writes first and asks later, which suits a throwaway spike.",
-    why: "Removes the planning gates entirely to reach running code as fast as possible.",
-    tradeoff: "It produces code you must review closely, because nothing reviewed it first.",
     skill: "none",
     headlessPrompt: true,
     herdr: "untested",
@@ -470,7 +455,12 @@ const cursorOnFork = (state: ForkPreviewState, id: number): number => {
   if (state.variant !== "inline") return state.mainCursor
   const rows = inlineRows(state)
   const choice = rows.findIndex((row) => row.kind === "choice" && row.fork.id === id)
-  return choice >= 0 ? choice : Math.max(0, rows.findIndex((row) => row.kind === "fork" && row.fork.id === id))
+  return choice >= 0
+    ? choice
+    : Math.max(
+        0,
+        rows.findIndex((row) => row.kind === "fork" && row.fork.id === id),
+      )
 }
 
 const openFork = (state: ForkPreviewState, origin: ForkOrigin): ForkPreviewState => {
@@ -571,26 +561,28 @@ const clampCursor = (state: ForkPreviewState): ForkPreviewState => {
   return state.mainCursor <= last ? state : { ...state, mainCursor: last }
 }
 
-const handlers: Record<ForkPreviewActionType, (state: ForkPreviewState, action: ForkPreviewAction) => ForkPreviewState> =
-  {
-    [ForkPreviewActionType.NextVariant]: (state) => cycleVariant(state, 1),
-    [ForkPreviewActionType.PreviousVariant]: (state) => cycleVariant(state, -1),
-    [ForkPreviewActionType.MainNext]: (state) => moveCursor(state, 1),
-    [ForkPreviewActionType.MainPrevious]: (state) => moveCursor(state, -1),
-    [ForkPreviewActionType.MainActivate]: (state) => activateRow(state),
-    [ForkPreviewActionType.ForkLens]: (state, action) =>
-      forkFromLens(state, action.type === ForkPreviewActionType.ForkLens ? action.index : 0),
-    [ForkPreviewActionType.GoMain]: (state) => ({ ...state, activeId: undefined }),
-    [ForkPreviewActionType.NextFork]: (state) => cycleFork(state, 1),
-    [ForkPreviewActionType.PreviousFork]: (state) => cycleFork(state, -1),
-    [ForkPreviewActionType.SelectFork]: (state, action) =>
-      action.type === ForkPreviewActionType.SelectFork ? selectForkAt(state, action.index) : state,
-    [ForkPreviewActionType.ChoiceNext]: (state) => moveChoice(state, 1),
-    [ForkPreviewActionType.ChoicePrevious]: (state) => moveChoice(state, -1),
-    [ForkPreviewActionType.Advance]: (state) => stepFork(state, 1),
-    [ForkPreviewActionType.Retreat]: (state) => stepFork(state, -1),
-    [ForkPreviewActionType.DropFork]: (state) => dropFork(state),
-  }
+const handlers: Record<
+  ForkPreviewActionType,
+  (state: ForkPreviewState, action: ForkPreviewAction) => ForkPreviewState
+> = {
+  [ForkPreviewActionType.NextVariant]: (state) => cycleVariant(state, 1),
+  [ForkPreviewActionType.PreviousVariant]: (state) => cycleVariant(state, -1),
+  [ForkPreviewActionType.MainNext]: (state) => moveCursor(state, 1),
+  [ForkPreviewActionType.MainPrevious]: (state) => moveCursor(state, -1),
+  [ForkPreviewActionType.MainActivate]: (state) => activateRow(state),
+  [ForkPreviewActionType.ForkLens]: (state, action) =>
+    forkFromLens(state, action.type === ForkPreviewActionType.ForkLens ? action.index : 0),
+  [ForkPreviewActionType.GoMain]: (state) => ({ ...state, activeId: undefined }),
+  [ForkPreviewActionType.NextFork]: (state) => cycleFork(state, 1),
+  [ForkPreviewActionType.PreviousFork]: (state) => cycleFork(state, -1),
+  [ForkPreviewActionType.SelectFork]: (state, action) =>
+    action.type === ForkPreviewActionType.SelectFork ? selectForkAt(state, action.index) : state,
+  [ForkPreviewActionType.ChoiceNext]: (state) => moveChoice(state, 1),
+  [ForkPreviewActionType.ChoicePrevious]: (state) => moveChoice(state, -1),
+  [ForkPreviewActionType.Advance]: (state) => stepFork(state, 1),
+  [ForkPreviewActionType.Retreat]: (state) => stepFork(state, -1),
+  [ForkPreviewActionType.DropFork]: (state) => dropFork(state),
+}
 
 export const forkPreviewReducer = (state: ForkPreviewState, action: ForkPreviewAction): ForkPreviewState =>
   clampCursor(handlers[action.type](state, action))
@@ -716,7 +708,10 @@ const WizardBreadcrumbs = ({ activeIndex }: { readonly activeIndex: number }) =>
     {wizardStepLabels.map((label, index) => (
       <React.Fragment key={label}>
         {index === 0 ? null : <Text dimColor> › </Text>}
-        <Text bold={index === activeIndex} color={index === activeIndex ? "cyan" : index < activeIndex ? "green" : "gray"}>
+        <Text
+          bold={index === activeIndex}
+          color={index === activeIndex ? "cyan" : index < activeIndex ? "green" : "gray"}
+        >
           {index < activeIndex ? "✓ " : ""}Step {index + 1}: {label}
         </Text>
       </React.Fragment>
@@ -768,9 +763,7 @@ const RailRow = ({ row, active }: { readonly row: PreviewRow; readonly active: b
       <Box flexDirection="column" marginTop={1}>
         <Text bold={active} {...(active ? { color: "green" as const } : {})} wrap="truncate-end">
           {active ? "❯ " : "  "}
-          <ForkBadge fork={row.fork} />
-          {" "}
-          {row.fork.origin.label}
+          <ForkBadge fork={row.fork} /> {row.fork.origin.label}
         </Text>
         <Text dimColor wrap="truncate-end">
           {"  "}
@@ -803,7 +796,13 @@ const Rail = ({
     <Text bold>{title}</Text>
     {rows.map((row, index) => (
       <RailRow
-        key={row.kind === "recommendation" ? row.origin.key : row.kind === "fork" ? `f${row.fork.id}` : `c${row.fork.id}:${row.index}`}
+        key={
+          row.kind === "recommendation"
+            ? row.origin.key
+            : row.kind === "fork"
+              ? `f${row.fork.id}`
+              : `c${row.fork.id}:${row.index}`
+        }
         row={row}
         active={index === cursor}
       />
@@ -827,7 +826,9 @@ const OriginDetail = ({ origin }: { readonly origin: ForkOrigin }) => (
         WHY THIS PROFILE OVER PLAIN {origin.harness.toUpperCase()}
       </Text>
       <Text wrap="wrap">• {origin.why}</Text>
-      <Text wrap="wrap">• Adds the {origin.workflowId} workflow, profile guidance, constraints, and prerequisites.</Text>
+      <Text wrap="wrap">
+        • Adds the {origin.workflowId} workflow, profile guidance, constraints, and prerequisites.
+      </Text>
     </Box>
     <Box flexDirection="column" marginTop={1}>
       <Text color="yellow">COST OF THIS CHOICE</Text>

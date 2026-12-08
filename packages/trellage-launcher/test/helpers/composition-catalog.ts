@@ -27,7 +27,6 @@ export interface CompositionFixtureOptions {
   readonly commandPath?: string
   readonly headless?: Partial<CompositionCatalogEntry["headless"]>
   readonly kind?: CompositionCatalogEntry["kind"]
-  readonly canonicalHarness?: boolean
   readonly lifecycle?: CompositionCatalogEntry["lifecycle"]
 }
 
@@ -36,7 +35,6 @@ export const compositionFixtureEntry = (options: CompositionFixtureOptions): Com
   harness: options.harness,
   profiles: [options.profile],
   kind: options.kind ?? "preset",
-  canonicalHarness: options.canonicalHarness ?? true,
   description: options.description ?? `${options.harness} ${options.profile}`,
   headless: { ...defaultHeadless, ...options.headless },
   herdrCompatibility: { status: "supported" },
@@ -49,5 +47,5 @@ export const compositionFixtureCatalog = (
   entries: ReadonlyArray<CompositionFixtureOptions | CompositionCatalogEntry>,
 ): CompositionCatalog => ({
   schemaVersion: 2,
-  entries: entries.map((entry) => "ref" in entry ? entry : compositionFixtureEntry(entry)),
+  entries: entries.map((entry) => ("ref" in entry ? entry : compositionFixtureEntry(entry))),
 })

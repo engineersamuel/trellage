@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test"
 import { mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
-import { agencyAdapter, codexAdapter, copilotAdapter, type NativeAdapter } from "../../src/native-run/adapters.ts"
+import { codexAdapter, copilotAdapter, type NativeAdapter } from "../../src/native-run/adapters.ts"
 import {
   aggregateInventoryReadiness,
   inventoryCodexGoalFeatures,
@@ -14,20 +14,20 @@ import { cleanupFixtures, tempRoot } from "./fixtures.ts"
 
 afterEach(cleanupFixtures)
 
-const dependency = (
-  status: InventoryCheck["status"],
-  readiness?: Exclude<InventoryReadiness, "healthy">,
-) => ({ id: "fixture", status, detail: "fixture", ...(readiness ? { readiness } : {}) })
+const dependency = (status: InventoryCheck["status"], readiness?: Exclude<InventoryReadiness, "healthy">) => ({
+  id: "fixture",
+  status,
+  detail: "fixture",
+  ...(readiness ? { readiness } : {}),
+})
 
 test("readiness aggregation preserves actionable dependency states", () => {
   expect(aggregateInventoryReadiness([dependency("ok"), dependency("skipped")])).toBe("healthy")
   expect(aggregateInventoryReadiness([dependency("failed", "unhealthy")])).toBe("unhealthy")
-  expect(
-    aggregateInventoryReadiness([dependency("failed", "unhealthy"), dependency("failed", "not-setup")]),
-  ).toBe("not-setup")
-  expect(
-    aggregateInventoryReadiness([dependency("failed", "not-setup"), dependency("failed", "busy")]),
-  ).toBe("busy")
+  expect(aggregateInventoryReadiness([dependency("failed", "unhealthy"), dependency("failed", "not-setup")])).toBe(
+    "not-setup",
+  )
+  expect(aggregateInventoryReadiness([dependency("failed", "not-setup"), dependency("failed", "busy")])).toBe("busy")
 })
 
 const preparedRun = async (adapter: NativeAdapter): Promise<PreparedRun> => {
@@ -42,7 +42,7 @@ const preparedRun = async (adapter: NativeAdapter): Promise<PreparedRun> => {
     plan: {
       compositionId: `${adapter.id}-fixture`,
       harness: adapter.id,
-      profiles: [`preset-${adapter.id}-${adapter.id === "agency" ? "azure" : "hve"}`],
+      profiles: [`preset-${adapter.id}-hve`],
       alwaysProfiles: ["base"],
       instructions: [],
       skills: [
@@ -79,7 +79,7 @@ const preparedRun = async (adapter: NativeAdapter): Promise<PreparedRun> => {
       sessionsPath: path.join(root, "sessions"),
     },
     launch: { command: adapter.id, args: [], env: {} },
-    selection: { harness: adapter.id, profiles: [adapter.id === "agency" ? "azure" : "hve"] },
+    selection: { harness: adapter.id, profiles: ["hve"] },
     defaults: { model: undefined, effort: undefined },
     isolation: adapter.isolation,
     clean: false,
@@ -146,33 +146,6 @@ test("composition inventory reads a v-prefixed binary version", async () => {
   expect(inventory.binary.version).toBe("0.90.0")
 })
 
-test("Agency admission is unhealthy without its launch authentication method", async () => {
-  const prepared = await preparedRun(agencyAdapter)
-  const inventory = await inventoryComposition(
-    { harness: "agency", profiles: ["azure"] },
-    {
-      environment: { HOME: prepared.workspace, PATH: "/fixture" },
-      prepare: async () => prepared,
-      resolveBinary: async () => "/fixture/agency",
-      runProcess: async (_command, args) =>
-        args[0] === "--version"
-          ? { status: 0, stdout: "agency 1.2.3\n", stderr: "", timedOut: false }
-          : {
-              status: 0,
-              stdout: '{"schemaVersion":1,"readiness":"healthy"}\n',
-              stderr: "",
-              timedOut: false,
-            },
-    },
-  )
-  expect(inventory.readiness).toBe("unhealthy")
-  expect(inventory.checks).toContainEqual({
-    id: "admission",
-    status: "failed",
-    detail: "Agency inventory did not report an authentication method",
-  })
-})
-
 test("Codex goal features use the composed launch command, home, and workspace", async () => {
   const prepared = await preparedRun(codexAdapter)
   const calls: Array<{
@@ -192,7 +165,7 @@ test("Codex goal features use the composed launch command, home, and workspace",
           workspace: "/worktree",
           launch: {
             command: "/fixture/codex",
-            args: ["-c", "projects.\"/worktree\".trust_level=\"trusted\"", "features", "list"],
+            args: ["-c", 'projects."/worktree".trust_level="trusted"', "features", "list"],
             env: { CODEX_HOME: "/fixture/generated", OPENAI_API_KEY: null },
           },
         }
@@ -204,12 +177,14 @@ test("Codex goal features use the composed launch command, home, and workspace",
     },
   )
   expect(result.stdout).toBe("goals stable true\n")
-  expect(calls).toEqual([{
-    command: "/fixture/codex",
-    args: ["-c", "projects.\"/worktree\".trust_level=\"trusted\"", "features", "list"],
-    environment: { HOME: prepared.workspace, PATH: "/fixture", CODEX_HOME: "/fixture/generated" },
-    cwd: "/worktree",
-  }])
+  expect(calls).toEqual([
+    {
+      command: "/fixture/codex",
+      args: ["-c", 'projects."/worktree".trust_level="trusted"', "features", "list"],
+      environment: { HOME: prepared.workspace, PATH: "/fixture", CODEX_HOME: "/fixture/generated" },
+      cwd: "/worktree",
+    },
+  ])
 })
 
 test("inventory includes common MCPs and reports skipped integrations", async () => {
@@ -218,18 +193,26 @@ test("inventory includes common MCPs and reports skipped integrations", async ()
     ...prepared,
     plan: {
       ...prepared.plan,
-      mcp: { servers: { context7: { type: "http" as const, enabled: true, url: "https://mcp.context7.com/mcp", headers: {} } } },
+      mcp: {
+        servers: {
+          context7: { type: "http" as const, enabled: true, url: "https://mcp.context7.com/mcp", headers: {} },
+        },
+      },
       mcpWarnings: ["MCP perplexity unavailable: set PERPLEXITY_API_KEY; launching without it"],
     },
   }
-  const inventory = await inventoryComposition({ harness: "copilot", profiles: ["hve"] }, {
-    environment: { HOME: prepared.workspace, PATH: "/fixture" },
-    prepare: async () => withMcp,
-    resolveBinary: async () => "/fixture/copilot",
-    runProcess: async (_command, args) => args[0] === "--version"
-      ? { status: 0, stdout: "copilot 1.0.98\n", stderr: "", timedOut: false }
-      : { status: 0, stdout: '{"schemaVersion":1,"readiness":"healthy"}\n', stderr: "", timedOut: false },
-  })
+  const inventory = await inventoryComposition(
+    { harness: "copilot", profiles: ["hve"] },
+    {
+      environment: { HOME: prepared.workspace, PATH: "/fixture" },
+      prepare: async () => withMcp,
+      resolveBinary: async () => "/fixture/copilot",
+      runProcess: async (_command, args) =>
+        args[0] === "--version"
+          ? { status: 0, stdout: "copilot 1.0.98\n", stderr: "", timedOut: false }
+          : { status: 0, stdout: '{"schemaVersion":1,"readiness":"healthy"}\n', stderr: "", timedOut: false },
+    },
+  )
   expect(inventory.mcps).toEqual(["context7", "documents"])
   expect(inventory.checks).toContainEqual({ id: "mcp-0", status: "skipped", detail: withMcp.plan.mcpWarnings[0]! })
 })

@@ -1,7 +1,19 @@
 #!/usr/bin/env -S BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 bun --no-install --no-env-file --config=/dev/null
 
 import { constants, type Stats } from "node:fs"
-import { chmod, copyFile, lstat, mkdir, readFile, readdir, realpath, rename, rm, unlink, writeFile } from "node:fs/promises"
+import {
+  chmod,
+  copyFile,
+  lstat,
+  mkdir,
+  readFile,
+  readdir,
+  realpath,
+  rename,
+  rm,
+  unlink,
+  writeFile,
+} from "node:fs/promises"
 import { randomUUID } from "node:crypto"
 import path from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
@@ -84,7 +96,7 @@ const readSnapshotNames = async (cache: string, allowEmpty = false) => {
   return names
 }
 
-// Preflight every snapshot before publishing any target (OMP has two).
+// Preflight every snapshot before publishing any target.
 const requireSnapshot = async (cache: string, allowEmpty = false) => {
   const names = await readSnapshotNames(cache, allowEmpty)
   const skills = await requireDirectory(path.join(cache, "skills"), "snapshot skills directory")
@@ -132,12 +144,12 @@ const readManagedManifest = async (candidate: string, legacy = false) => {
   return lines
 }
 
-
 const targetManagedNames = async (target: string) => {
   const current = await readManagedManifest(path.join(target, ".trellage-managed-skills"))
   const legacy = await readManagedManifest(path.join(target, ".trellage-engineersamuel-skills"), true)
   const names = current.length > 0 ? current : legacy
-  if (names.length === 0 && !(await statusIfPresent(path.join(target, ".trellage-managed-skills")))) fail(`profile skills are not managed: ${target}; run the profile setup command first`)
+  if (names.length === 0 && !(await statusIfPresent(path.join(target, ".trellage-managed-skills"))))
+    fail(`profile skills are not managed: ${target}; run the profile setup command first`)
   return names
 }
 
@@ -185,50 +197,48 @@ export const loadSkillsManager = async (managerPath: string): Promise<FloatingSk
 
 export const publishCompositionInstructions = async (cache: string, target: string, checkOnly = false) => {
   const harness = process.env.TRELLAGE_NATIVE_COMPOSITION_HARNESS
-  if (!process.env.TRELLAGE_NATIVE_COMPOSITION_SNAPSHOT || (harness !== "copilot" && harness !== "agency" && harness !== "jcode")) return
+  if (!process.env.TRELLAGE_NATIVE_COMPOSITION_SNAPSHOT || harness !== "copilot") return
   const home = path.dirname(target)
   await requireDirectory(home, "profile home")
-  const directory = harness === "jcode" ? home : path.join(home, "instructions")
+  const directory = path.join(home, "instructions")
   const existingDirectory = await statusIfPresent(directory)
   if (existingDirectory) await requireDirectory(directory, "profile instructions")
-  const destination = path.join(directory, harness === "jcode" ? "prompt-overlay.md" : "trellage-selected.instructions.md")
+  const destination = path.join(directory, "trellage-selected.instructions.md")
   const marker = "<!-- trellage-selected-instructions-v1 -->"
   const existing = await statusIfPresent(destination)
   let previous = ""
   if (existing) {
     await requireFile(destination)
     previous = await readFile(destination, "utf8")
-    if (harness !== "jcode" && !previous.includes(marker)) fail(`refusing to replace user instructions: ${destination}`)
+    if (!previous.includes(marker)) fail(`refusing to replace user instructions: ${destination}`)
   }
   await requireFile(path.join(cache, "always-on.md"))
   const selected = await readFile(path.join(cache, "always-on.md"), "utf8")
-  const end = "<!-- /trellage-selected-instructions-v1 -->"
-  let contents = `---\napplyTo: "**"\n---\n${marker}\n${selected}`
-  if (harness === "jcode") {
-    const startIndex = previous.indexOf(marker)
-    const endIndex = previous.indexOf(end)
-    if ((startIndex === -1) !== (endIndex === -1) || (startIndex !== -1 && endIndex < startIndex))
-      fail(`invalid managed instruction block: ${destination}`)
-    const block = `${marker}\n${selected}\n${end}`
-    contents = startIndex === -1 ? `${previous}${previous && !previous.endsWith("\n") ? "\n" : ""}${block}\n` : previous.slice(0, startIndex) + block + previous.slice(endIndex + end.length)
-  }
+  const contents = `---\napplyTo: "**"\n---\n${marker}\n${selected}`
   if (checkOnly) return
   await mkdir(directory, { recursive: true, mode: 0o700 })
   const staged = path.join(directory, `.trellage-selected-${randomUUID()}`)
   try {
     await writeFile(staged, contents, { mode: 0o600, flag: "wx" })
     const current = await statusIfPresent(destination)
-    if (!!current !== !!existing || (current && (await readFile(destination, "utf8")) !== previous)) fail(`instructions changed while preparing: ${destination}`)
+    if (!!current !== !!existing || (current && (await readFile(destination, "utf8")) !== previous))
+      fail(`instructions changed while preparing: ${destination}`)
     await rename(staged, destination)
-  } finally { await rm(staged, { force: true }) }
+  } finally {
+    await rm(staged, { force: true })
+  }
 }
 
 export const syncCachedSkills = async (managerPath: string, pairs: readonly SkillPair[], checkOnly = false) => {
   const manager = await loadSkillsManager(managerPath)
-  if (typeof manager.resolveComposedSkillSnapshot !== "function" || typeof manager.isComposedSkillSnapshot !== "function") fail("refresh the floating-skills runtime to enable profile composition")
+  if (
+    typeof manager.resolveComposedSkillSnapshot !== "function" ||
+    typeof manager.isComposedSkillSnapshot !== "function"
+  )
+    fail("refresh the floating-skills runtime to enable profile composition")
   const validated = []
   for (const [cache, target, excluded = []] of pairs) {
-    validated.push(await preflightPair(await manager.resolveComposedSkillSnapshot(cache, target), target, excluded, manager))
+    validated.push(await preflightPair(await manager.resolveComposedSkillSnapshot(cache), target, excluded, manager))
   }
   for (const { cache, target } of validated) await publishCompositionInstructions(cache, target, true)
   if (checkOnly) return
@@ -248,8 +258,6 @@ const bundlesForCache = (cache: string) => {
       return ["native-common", "claude-office"]
     case "cldx-office-charts-skills":
       return ["native-common", "claude-office-charts"]
-    case "omp-community-skills":
-      return ["omp-community"]
     case "guide-prompt-master-skills":
       return ["guide-prompt-master"]
     default:
@@ -284,11 +292,13 @@ export const checkFreshSkills = async (
     let current = true
     for (const [cache, target, excluded = []] of pairs) {
       signal?.throwIfAborted()
-      if (!(await targetMatches(manager, await manager.resolveComposedSkillSnapshot(cache, target), target, excluded))) current = false
+      if (!(await targetMatches(manager, await manager.resolveComposedSkillSnapshot(cache), target, excluded)))
+        current = false
     }
     return { kind: current ? "current" : "available" }
   }
-  if (typeof manager.readNativeSkillCatalog !== "function") fail("refresh the floating-skills runtime to enable effective skill configuration")
+  if (typeof manager.readNativeSkillCatalog !== "function")
+    fail("refresh the floating-skills runtime to enable effective skill configuration")
   if (manager.readOnlyStageSupported !== true) fail("refresh the floating-skills runtime to enable read-only checks")
   const catalog = await manager.readNativeSkillCatalog(catalogPath)
   const stage = path.join(process.cwd(), `.trellage-skills-check.${randomUUID()}`)
@@ -316,10 +326,10 @@ export const checkFreshSkills = async (
   }
 }
 
-const installHelper = async (runtimeRoot: string, includeManual = false) => {
+const installHelper = async (runtimeRoot: string) => {
   const root = await requireDirectory(runtimeRoot, "Native runtime")
   const sourceRoot = path.dirname(fileURLToPath(import.meta.url))
-  const helpers = includeManual ? ["native-skills.ts", "manual-skills.ts"] : ["native-skills.ts"]
+  const helpers = ["native-skills.ts"]
   for (const name of helpers) {
     await requireFile(path.join(sourceRoot, name))
     if (await statusIfPresent(path.join(root, name))) await requireFile(path.join(root, name))
@@ -355,13 +365,8 @@ const skillPairs = (paths: readonly string[]): SkillPair[] => {
 
 const main = async (args: readonly string[]) => {
   const [first, second] = args
-  if (
-    args.length === 2 &&
-    first !== undefined &&
-    second !== undefined &&
-    ["--install", "--install-manual"].includes(first)
-  ) {
-    return installHelper(second, first === "--install-manual")
+  if (args.length === 2 && first === "--install" && second !== undefined) {
+    return installHelper(second)
   }
   const [manager, command, ...remaining] = args
   const catalog = command === "--fresh" ? remaining.shift() : undefined

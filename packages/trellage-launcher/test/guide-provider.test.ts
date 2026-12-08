@@ -14,10 +14,10 @@ import type { GuideMatchCatalogEntry } from "../src/guide-catalog.ts"
 
 const workflowIndex = new Map<string, ReadonlySet<string>>([
   ["native:copilot/plannotator", new Set(["visual-artifact"])],
-  ["native:x/prime-agent", new Set(["review"])],
+  ["native:x/lead-agent", new Set(["review"])],
   ["native:x/other", new Set(["build"])],
   ["native:codex/pstack", new Set(["poteto-mode-entry-point"])],
-  ["native:headlong/default", new Set(["persistent-investigation"])],
+  ["native:grok/default", new Set(["persistent-investigation"])],
   ["native:codex/superpowers", new Set(["systematic-debugging"])],
 ])
 
@@ -34,7 +34,7 @@ const validMatchCandidate = (overrides: Partial<Record<string, unknown>> = {}) =
 const validMatchResult = () => ({
   candidates: [
     validMatchCandidate(),
-    validMatchCandidate({ harness: "x", profiles: ["prime-agent"], workflowId: "review" }),
+    validMatchCandidate({ harness: "x", profiles: ["lead-agent"], workflowId: "review" }),
     validMatchCandidate({ harness: "x", profiles: ["other"], workflowId: "build" }),
   ],
 })
@@ -42,15 +42,17 @@ const validMatchResult = () => ({
 const validFiveMatchResult = () => ({
   candidates: [
     validMatchCandidate({ confidence: 0.95 }),
-    validMatchCandidate({ harness: "x", profiles: ["prime-agent"], workflowId: "review", confidence: 0.85 }),
+    validMatchCandidate({ harness: "x", profiles: ["lead-agent"], workflowId: "review", confidence: 0.85 }),
     validMatchCandidate({ harness: "x", profiles: ["other"], workflowId: "build", confidence: 0.75 }),
     validMatchCandidate({
-      harness: "codex", profiles: ["pstack"],
+      harness: "codex",
+      profiles: ["pstack"],
       workflowId: "poteto-mode-entry-point",
       confidence: 0.65,
     }),
     validMatchCandidate({
-      harness: "headlong", profiles: ["default"],
+      harness: "grok",
+      profiles: ["default"],
       workflowId: "persistent-investigation",
       confidence: 0.55,
     }),
@@ -63,7 +65,7 @@ describe("validateGuideMatchResult", () => {
     expect(result.candidates).toHaveLength(3)
     expect(result.candidates).toMatchObject([
       { harness: "copilot", profiles: ["plannotator"] },
-      { harness: "x", profiles: ["prime-agent"] },
+      { harness: "x", profiles: ["lead-agent"] },
       { harness: "x", profiles: ["other"] },
     ])
   })
@@ -83,7 +85,8 @@ describe("validateGuideMatchResult", () => {
       candidates: [
         ...validFiveMatchResult().candidates,
         validMatchCandidate({
-          harness: "codex", profiles: ["superpowers"],
+          harness: "codex",
+          profiles: ["superpowers"],
           workflowId: "systematic-debugging",
           confidence: 0.45,
         }),
@@ -107,7 +110,7 @@ describe("validateGuideMatchResult", () => {
     const result = {
       candidates: [
         validMatchCandidate({ harness: "unknown", profiles: ["thing"] }),
-        validMatchCandidate({ harness: "x", profiles: ["prime-agent"], workflowId: "review" }),
+        validMatchCandidate({ harness: "x", profiles: ["lead-agent"], workflowId: "review" }),
         validMatchCandidate({ harness: "x", profiles: ["other"], workflowId: "build" }),
       ],
     }
@@ -118,7 +121,7 @@ describe("validateGuideMatchResult", () => {
     const result = {
       candidates: [
         validMatchCandidate({ workflowId: "does-not-exist" }),
-        validMatchCandidate({ harness: "x", profiles: ["prime-agent"], workflowId: "review" }),
+        validMatchCandidate({ harness: "x", profiles: ["lead-agent"], workflowId: "review" }),
         validMatchCandidate({ harness: "x", profiles: ["other"], workflowId: "build" }),
       ],
     }
@@ -134,7 +137,7 @@ describe("validateGuideMatchResult", () => {
     const result = {
       candidates: [
         validMatchCandidate({ command: "rm -rf /" }),
-        validMatchCandidate({ harness: "x", profiles: ["prime-agent"], workflowId: "review" }),
+        validMatchCandidate({ harness: "x", profiles: ["lead-agent"], workflowId: "review" }),
         validMatchCandidate({ harness: "x", profiles: ["other"], workflowId: "build" }),
       ],
     }
@@ -150,7 +153,7 @@ describe("validateGuideMatchResult", () => {
     const result = {
       candidates: [
         validMatchCandidate({ confidence: 0.3 }),
-        validMatchCandidate({ harness: "x", profiles: ["prime-agent"], workflowId: "review", confidence: 0.9 }),
+        validMatchCandidate({ harness: "x", profiles: ["lead-agent"], workflowId: "review", confidence: 0.9 }),
         validMatchCandidate({ harness: "x", profiles: ["other"], workflowId: "build", confidence: 0.5 }),
       ],
     }
@@ -161,7 +164,7 @@ describe("validateGuideMatchResult", () => {
     const result = {
       candidates: [
         validMatchCandidate({ confidence: 0.9 }),
-        validMatchCandidate({ harness: "x", profiles: ["prime-agent"], workflowId: "review", confidence: 0.6 }),
+        validMatchCandidate({ harness: "x", profiles: ["lead-agent"], workflowId: "review", confidence: 0.6 }),
         validMatchCandidate({ harness: "x", profiles: ["other"], workflowId: "build", confidence: 0.3 }),
       ],
     }
@@ -281,10 +284,21 @@ const matchCatalogEntry = (overrides: Partial<GuideMatchCatalogEntry> = {}): Gui
     profiles: ["pstack"],
     kind: "preset",
     headless: {
-      schemaVersion: 1, prompt: true, outputFormats: ["json"], eventContract: null,
-      trellageEventContract: null, sessionId: "native", resume: false, resumeWithPrompt: false,
-      questionToolControl: "none", changedFiles: "none", usage: false, cost: false,
-      modelOverride: false, effortOverride: false, testedHarnessVersion: null,
+      schemaVersion: 1,
+      prompt: true,
+      outputFormats: ["json"],
+      eventContract: null,
+      trellageEventContract: null,
+      sessionId: "native",
+      resume: false,
+      resumeWithPrompt: false,
+      questionToolControl: "none",
+      changedFiles: "none",
+      usage: false,
+      cost: false,
+      modelOverride: false,
+      effortOverride: false,
+      testedHarnessVersion: null,
     },
     description: "Code review harness.",
     guide: compactGuide(),
@@ -293,9 +307,9 @@ const matchCatalogEntry = (overrides: Partial<GuideMatchCatalogEntry> = {}): Gui
 }
 
 const secondaryMatchCatalogEntry = (overrides: Partial<GuideMatchCatalogEntry> = {}): GuideMatchCatalogEntry => ({
-  ref: "native:x/prime-agent",
+  ref: "native:x/lead-agent",
   harness: "x",
-  profiles: ["prime-agent"],
+  profiles: ["lead-agent"],
   kind: "preset",
   headless: matchCatalogEntry().headless,
   description: "Coding agent.",

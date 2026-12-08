@@ -31,16 +31,14 @@ const report = (installed: string, latest: string): CommandRunResult => ({
 
 describe("fresh Admin harness discovery", () => {
   it("checks a shared Native runtime once while returning a result for every associated profile", async () => {
-    const entries = ["one", "two"].map(
-      (name): AdminProfileEntry => ({
-        ...nativeProfile(name),
-        ref: `native:codex/${name}`,
-        surface: "native",
-        launcher: "codex",
-        harness: "codex",
-        commandPath: "/fixture/trx",
-      }),
-    )
+    const entries = ["one", "two"].map((name): AdminProfileEntry => ({
+      ...nativeProfile(name),
+      ref: `native:codex/${name}`,
+      surface: "native",
+      launcher: "codex",
+      harness: "codex",
+      commandPath: "/fixture/trx",
+    }))
     const run = vi.fn<CommandRunner["run"]>(async () => report("0.153.4", "0.154.0"))
     const results = await checkAdminHarnessUpdates(entries, { run }, "/fixture", new AbortController().signal)
     expect(run.mock.calls.map(([, args]) => args)).toEqual([["harness-version", "codex", "one"]])
@@ -59,30 +57,30 @@ describe("fresh Admin harness discovery", () => {
           options?.signal?.addEventListener("abort", () => reject(new Error("cancelled")), { once: true })
         }),
     )
-    const publish = vi.fn()
+    const publish = vi.fn<NonNullable<Parameters<typeof checkAdminHarnessUpdates>[4]>>()
     const checking = checkAdminHarnessUpdates([nativeProfile("alpha")], { run }, "/fixture", controller.signal, publish)
-    const rejected = expect(checking).rejects.toThrow("cancelled")
+    checking.catch(() => undefined)
     await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1))
     controller.abort(new Error("cancelled"))
-    await rejected
+    await expect(checking).rejects.toThrow("cancelled")
     expect(run).toHaveBeenCalledTimes(1)
     expect(run.mock.calls[0]?.[2]?.signal?.aborted).toBe(true)
     expect(publish).not.toHaveBeenCalled()
   })
 
   it("keeps installed versions separate for different Native runtime paths", async () => {
-    const entries = ["one", "two"].map(
-      (name): AdminProfileEntry => ({
-        ...nativeProfile(name),
-        ref: `native:omp/${name}`,
-        surface: "native",
-        launcher: "omp",
-        harness: "oh-my-pi",
-        commandPath: `/fixture/${name}/trx`,
-      }),
+    const entries = ["one", "two"].map((name): AdminProfileEntry => ({
+      ...nativeProfile(name),
+      ref: `native:pi/${name}`,
+      surface: "native",
+      launcher: "pi",
+      harness: "pi",
+      commandPath: `/fixture/${name}/trx`,
+    }))
+    const run = vi.fn<CommandRunner["run"]>(async (executable) =>
+      report(executable === "/fixture/one/trx" ? "3.0.0" : "2.0.0", "3.0.0"),
     )
-    const run = vi.fn<CommandRunner["run"]>(async (executable) => report(executable === "/fixture/one/trx" ? "3.0.0" : "2.0.0", "3.0.0"))
-    const publish = vi.fn()
+    const publish = vi.fn<NonNullable<Parameters<typeof checkAdminHarnessUpdates>[4]>>()
     const results = await checkAdminHarnessUpdates(entries, { run }, "/fixture", new AbortController().signal, publish)
     expect(run.mock.calls.map(([executable]) => executable)).toEqual(["/fixture/one/trx", "/fixture/two/trx"])
     expect(results.get(entries[0]!.ref)?.installed).toEqual({ kind: "known", version: "3.0.0" })

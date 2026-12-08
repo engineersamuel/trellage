@@ -62,13 +62,7 @@ def scopes() -> dict:
             }
             for harness in (
                 "codex",
-                "agency",
-                "jcode",
-                "fx",
-                "headlong",
-                "omp",
                 "grok",
-                "uji",
                 "pi",
                 "claude",
                 "copilot",
@@ -79,8 +73,6 @@ def scopes() -> dict:
             + [
                 "test",
                 "scripts/exhaustive-admission-mocks.test.ts",
-                "scripts/exhaustive-host-admission.test.ts",
-                "scripts/exhaustive-runtime-admission.test.ts",
                 "scripts/exhaustive-github-bridge.test.ts",
                 "scripts/exhaustive-firstmate.test.ts",
             ],

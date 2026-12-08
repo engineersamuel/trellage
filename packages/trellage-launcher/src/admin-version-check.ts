@@ -15,7 +15,7 @@ export const buildUpdateCheckCommand = (entry: AdminProfileEntry): CommandSpec =
 const currentPatterns: ReadonlyArray<RegExp> = [
   // cpx: "default: current (1.2.3)"
   /\bcurrent\s*\(([^)]+)\)/i,
-  // prx/jcx/omp: "prx update: 0.8.1 is current"
+  // "<runtime> update: 0.8.1 is current"
   /\b(\S+)\s+is current\b/i,
 ]
 
@@ -26,11 +26,7 @@ const updateAvailablePatterns: ReadonlyArray<RegExp> = [
   /update available\s*\(\s*([^\s]+?)\s*->\s*([^\s)]+?)\s*\)/i,
 ]
 
-
-const notInstalledPatterns: ReadonlyArray<RegExp> = [
-  /:\s*not installed\b/i,
-  /\bis not set up\b/i,
-]
+const notInstalledPatterns: ReadonlyArray<RegExp> = [/:\s*not installed\b/i, /\bis not set up\b/i]
 
 /**
  * A profile's `VERSION` (installed) and `LATEST VERSION` (catalog/upstream)
@@ -81,7 +77,10 @@ export const versionColumnsFor = (
  * `updateAvailablePatterns`), and that freshly-parsed value is always
  * preferred so the version column reflects the live check result.
  */
-const availableVersion = (trimmed: string, installedVersion: string | undefined): AdminUpdateCheckResult | undefined => {
+const availableVersion = (
+  trimmed: string,
+  installedVersion: string | undefined,
+): AdminUpdateCheckResult | undefined => {
   for (const pattern of updateAvailablePatterns) {
     const match = pattern.exec(trimmed)
     if (match?.[2] !== undefined) {
@@ -103,7 +102,10 @@ const currentVersion = (trimmed: string, installedVersion: string | undefined): 
   return undefined
 }
 
-export const parseUpdateCheckOutput = (stdout: string, installedVersion: string | undefined): AdminUpdateCheckResult => {
+export const parseUpdateCheckOutput = (
+  stdout: string,
+  installedVersion: string | undefined,
+): AdminUpdateCheckResult => {
   const trimmed = stdout.trim()
   if (trimmed.length === 0) return { malformed: true, diagnostic: "update --check produced no output" }
   if (notInstalledPatterns.some((pattern) => pattern.test(trimmed))) {

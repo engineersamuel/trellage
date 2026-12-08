@@ -157,26 +157,6 @@ worktree or a Git read failure reports both changed-file fields as `null`.
 
 Changed files are evidence only. They do not prove semantic success.
 
-## OMP no-user-input policy
-
-For the verified OMP version, Native OMP accepts:
-
-```bash
-omp copilot --headless-policy no-user-input --print "PROMPT"
-```
-
-The adapter creates a mode-0600 invocation-only overlay that contains:
-
-```yaml
-ask:
-  enabled: false
-```
-
-It passes the overlay through OMP `--config`, removes it after normal exit or
-a signal, and does not change the managed profile. An unverified OMP version
-fails closed. Inventory reports `prompt-only` until a paid live run proves the
-overlay's hard-deny behavior.
-
 ## Publication evidence
 
 `docs/headless-evidence.json` records the exact harness version, event
@@ -198,7 +178,7 @@ scripts/verify-headless-contracts --live
 make headless-matrix-live
 ```
 
-The live driver requires the recorded Native Copilot, Claude, and OMP versions.
+The live driver requires the recorded Native Copilot and Claude versions.
 
 A runtime or profile must remain conservative when its exact version and
 evidence record do not match.

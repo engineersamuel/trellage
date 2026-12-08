@@ -135,11 +135,8 @@ test("non-Bun executable validation cannot write a transpiler cache into the con
 })
 
 unix.each([
-  ["agency", "--install"],
   ["copilot", "--install"],
   ["claude", "--install"],
-  ["jcode", "--install-manual"],
-  ["omp", "--install"],
 ])("native %s installer disables the cache for its explicit Bun helper invocation", (name, installFlag) => {
   const f = fixture()
   const prototype = `prototypes/trellage-${name}-profiles`

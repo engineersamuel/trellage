@@ -25,9 +25,6 @@ import {
 const nativeHarnessUpdates: ReadonlyMap<string, "update" | "harness-update"> = new Map([
   ["copilot", "harness-update"],
   ["claude", "harness-update"],
-  ["jcode", "update"],
-  ["omp", "update"],
-  ["nodecode", "update"],
 ])
 
 export type HarnessUpdateStep = ProfileUpdateStep

@@ -804,14 +804,10 @@ const findFullCatalogEntry = (
 }
 
 const guideHarnessAgents: ReadonlyMap<string, string> = new Map([
-  ["agency", "GitHub Copilot CLI terminal coding agent managed by Agency"],
   ["claude", "Claude Code terminal coding agent"],
   ["codex", "Codex CLI terminal coding agent"],
   ["copilot", "GitHub Copilot CLI terminal coding agent"],
   ["grok", "Grok Build CLI terminal coding agent"],
-  ["headlong", "Headlong persistent autonomous agent"],
-  ["jcode", "jcode terminal coding agent"],
-  ["oh-my-pi", "Oh My Pi terminal coding agent"],
   ["pi", "Pi terminal coding agent"],
 ])
 
@@ -1734,7 +1730,7 @@ const ordinaryMatchEntries = (
       .map(({ entry }) => entry.ref),
   )
 
-const crossCuttingGuideProfileRefs: ReadonlyArray<string> = ["native:codex/pstack", "native:headlong/default"]
+const crossCuttingGuideProfileRefs: ReadonlyArray<string> = ["native:codex/pstack"]
 const guideMatchPrefilterTarget = 12
 const lowSignalMatchedTermMaximum = 2
 
@@ -1842,7 +1838,7 @@ const prefilterMatchEntries = (
 
 /**
  * Reduces a large match catalog before model ranking. Exact identities and the
- * two model-prompt cross-cutting profiles are retained. Low-signal intents keep
+ * model-prompt cross-cutting profile are retained. Low-signal intents keep
  * the full catalog because lexical ordering would be arbitrary.
  */
 export const prefilterGuideMatchCatalogEntries = (

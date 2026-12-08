@@ -64,23 +64,6 @@
       "allowedExitCodes": [0, 130],
       "skillPrefix": "/justify "
     },
-    "fx": {
-      "readyPatterns": ["\u2503"],
-      "blockedPatterns": [],
-      "launchArgs": [],
-      "exitSteps": [
-        {
-          "data": "\u0003",
-          "delayMilliseconds": 300
-        },
-        {
-          "data": "\u0003",
-          "delayMilliseconds": 0
-        }
-      ],
-      "allowedExitCodes": [0, 130],
-      "skillPrefix": ""
-    },
     "grok": {
       "readyPatterns": ["\u276f"],
       "blockedPatterns": ["Help improve Grok", "Log in to Grok"],
@@ -98,28 +81,6 @@
       ],
       "allowedExitCodes": [0, 130],
       "skillPrefix": "/justify "
-    },
-    "jcode": {
-      "readyPatterns": ["1> "],
-      "numberedReadyPattern": "{turn}> ",
-      "blockedPatterns": [],
-      "launchArgs": [],
-      "exitSteps": [
-        {
-          "data": "\u0003",
-          "delayMilliseconds": 300
-        },
-        {
-          "data": "\u0003",
-          "delayMilliseconds": 300
-        },
-        {
-          "data": "\u0003",
-          "delayMilliseconds": 0
-        }
-      ],
-      "allowedExitCodes": [0, 130],
-      "skillPrefix": ""
     },
     "pi": {
       "readyPatterns": ["Ponytail loaded:"],
@@ -143,50 +104,12 @@
       ],
       "allowedExitCodes": [0, 130],
       "skillPrefix": ""
-    },
-    "agency": {
-      "readyPatterns": ["/ commands"],
-      "blockedPatterns": ["Select a session", "Confirm folder trust", "Do you trust the files in this folder"],
-      "launchArgs": ["--session-id", "{sessionId}"],
-      "exitSteps": [
-        {
-          "data": "\u0003",
-          "delayMilliseconds": 300
-        },
-        {
-          "data": "\u0003",
-          "delayMilliseconds": 0
-        }
-      ],
-      "allowedExitCodes": [0, 130],
-      "skillPrefix": "/justify "
-    },
-    "omp": {
-      "readyPatterns": ["Type your message", "Enter your message", "\n> "],
-      "blockedPatterns": ["Select a provider", "Login required"],
-      "launchArgs": ["--no-session"],
-      "exitSteps": [
-        {
-          "data": "\u0003",
-          "delayMilliseconds": 300
-        },
-        {
-          "data": "\u0003",
-          "delayMilliseconds": 0
-        }
-      ],
-      "allowedExitCodes": [0, 130],
-      "skillPrefix": ""
     }
   },
   "harnesses": {
-    "agency": "agency",
     "codex": "codex",
     "claude": "claude",
     "copilot": "copilot",
-    "fx": "fx",
-    "jcode": "jcode",
-    "omp": "omp",
     "pi": "pi",
     "grok": "grok"
   }

@@ -43,8 +43,8 @@ the supplied eligible entries. Choose only workflows listed in both the
 entry's `guide.workflows` and its `goalExecution.workflowIds`. Missing goal
 policy means no goal execution. Do not invent a controller or replace the
 objective with generic looping, scoring, persistence, or interview text.
-Goal mode overrides the Headlong and Poteto inclusion rules below: do not
-reserve positions for either profile, and do not fill a quota with an
+Goal mode overrides the Poteto inclusion rule below: do not
+reserve a position for that profile, and do not fill a quota with an
 unsupported executor. Honor explicit compatible profile preferences and
 continue ranking by task fit. Never run another Goal-me interview.
 
@@ -91,14 +91,6 @@ falsifiable assumption calls for an experiment. Approved requirements or an
 accepted plan do not require restarting discovery. Runtime checks still decide
 whether the selected agent and skills are available.
 
-Treat Headlong as a cross-cutting persistence option. If the catalog contains
-`native:headlong/default` and the intent describes a substantial investigation,
-research effort, implementation, maintenance task, monitoring task, or other
-open-ended work that could benefit from progress between user interactions,
-include Headlong among the five candidates even when the user did not
-explicitly request persistence. Do not force Headlong into the results for a
-simple question, quick lookup, small edit, or clearly one-shot task.
-
 Treat Poteto Mode as a cross-cutting structured-engineering option. If the
 catalog contains `native:codex/pstack` and the intent describes a substantial
 software-engineering investigation, feature, bug fix, refactor, comparison,
@@ -106,9 +98,8 @@ review, or other multi-stage task, include its `poteto-mode-entry-point`
 workflow among the five candidates even when the user supplied only a plain
 task description. The generated prompt can add the required
 `$poteto-mode` hook marker and `$pstack-for-codex:poteto-mode` skill invocation
-later. When both Headlong and Poteto Mode fit, include both and use the third
-position for the strongest task-specific alternative. Do not force Poteto Mode
-into simple questions, quick lookups, or small edits.
+later. Do not force Poteto Mode into simple questions, quick lookups, or small
+edits.
 
 ## Output contract
 
@@ -133,8 +124,9 @@ single JSON object parseable by `JSON.parse`, matching exactly:
 
 Requirements:
 
-- Without `goal`, `candidates` must contain five entries, or every supplied entry when fewer than five are eligible. Never invent a profile to fill the list. With `goal`,
-  it must contain one to five eligible entries.
+- Without `goal`, `candidates` must contain five entries, or every supplied
+  entry when fewer than five are eligible. Never invent a profile to fill the
+  list. With `goal`, it must contain one to five eligible entries.
 - Each `harness` and `profiles` pair must identify one supplied entry. Do not
   invent, abbreviate, reorder, or combine profiles.
 - Every `workflowId` must be taken verbatim from the matching entry's

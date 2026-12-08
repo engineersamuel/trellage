@@ -35,8 +35,8 @@ describe("loadVersionCache / saveVersionCache", () => {
     const record = {
       schemaVersion: 2 as const,
       entries: {
-        "native:prime:default": { result: { current: true }, checkedAt: 1000 },
-        "native:jcode:default": { result: { current: false, latest: "2.0.0" }, checkedAt: 2000 },
+        "native:claude:default": { result: { current: true }, checkedAt: 1000 },
+        "native:copilot:default": { result: { current: false, latest: "2.0.0" }, checkedAt: 2000 },
       },
     } satisfies AdminVersionCacheRecord
 
@@ -160,7 +160,9 @@ describe.each([
     const record = { schemaVersion: 2 as const, entries: {} }
     await save(file, record)
     const original = await readFile(file, "utf8")
-    await expect(save(file, { ...record, padding: "x".repeat(maximumBytes) } as typeof record)).rejects.toThrow("exceeds")
+    await expect(save(file, { ...record, padding: "x".repeat(maximumBytes) } as typeof record)).rejects.toThrow(
+      "exceeds",
+    )
     expect(await readFile(file, "utf8")).toBe(original)
     expect(await readdir(path.dirname(file))).toEqual([path.basename(file)])
     expect((await stat(file)).mode & 0o777).toBe(0o600)

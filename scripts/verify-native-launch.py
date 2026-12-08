@@ -17,7 +17,7 @@ def verify(report: dict) -> dict:
     if not __debug__:
         raise RuntimeError("verification cannot run with Python assertions disabled")
     harness = report["harness"]
-    assert harness in ("codex", "agency", "jcode", "fx", "headlong", "omp", "grok", "uji", "pi", "claude", "copilot")
+    assert harness in ("codex", "grok", "pi", "claude", "copilot")
     assert report["scope"] == f"{harness}-run-profile-boolean-product"
     with tempfile.TemporaryFile(mode="w+") as output:
         subprocess.run(
@@ -54,12 +54,7 @@ def verify(report: dict) -> dict:
             selected = {flag for index, flag in enumerate(flags) if mask & (1 << index)}
             dry = "--dry-run" in selected
             strict = "--require-proven-isolation" in selected and "--allow-unproven-isolation" not in selected
-            if harness not in ("codex", "grok", "uji", "pi", "claude", "copilot") and selected & {
-                "--resume",
-                "--continue",
-            }:
-                outcome = "unsupported"
-            elif "clean" in argv:
+            if "clean" in argv:
                 outcome = (
                     "usage"
                     if len(argv) > 1
@@ -100,8 +95,6 @@ def verify(report: dict) -> dict:
             "scripts/exhaustive-native-launch.ts",
             "scripts/exhaustive-clean-run-world.ts",
             "scripts/exhaustive-admission-mocks.ts",
-            "scripts/exhaustive-host-admission.ts",
-            "scripts/exhaustive-runtime-admission.ts",
             "scripts/exhaustive-github-bridge.ts",
             "scripts/exhaustive-firstmate.ts",
             "scripts/trellage-statusline.sh",

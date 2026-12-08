@@ -68,26 +68,23 @@ describe("Native argument boundary", () => {
     ])
   })
 
-  it.each(["agency", "copilot", "jcode", "omp", "pi", "grok", "uji"])(
-    "separates %s prompt flags from router options",
-    (launcher) => {
-      const selected = parseSelectedProfile({
-        surface: "native",
-        harness: launcher,
-        commandPath: "/fixture/trx",
-        profiles: ["default"],
-        headlessPrompt: true,
-      })
-      expect(buildGuideLaunchCommand(selected, { mode: "argv", prompt: "- literal prompt" }).command.args).toEqual([
-        "run",
-        launcher,
-        "default",
-        "--",
-        launcher === "copilot" ? "-i" : "-p",
-        "- literal prompt",
-      ])
-    },
-  )
+  it.each(["copilot", "pi", "grok"])("separates %s prompt flags from router options", (launcher) => {
+    const selected = parseSelectedProfile({
+      surface: "native",
+      harness: launcher,
+      commandPath: "/fixture/trx",
+      profiles: ["default"],
+      headlessPrompt: true,
+    })
+    expect(buildGuideLaunchCommand(selected, { mode: "argv", prompt: "- literal prompt" }).command.args).toEqual([
+      "run",
+      launcher,
+      "default",
+      "--",
+      launcher === "copilot" ? "-i" : "-p",
+      "- literal prompt",
+    ])
+  })
 })
 
 describe("profile worktree suggestions", () => {
@@ -362,7 +359,7 @@ describe("guide launch command building", () => {
     })
   })
 
-  it("chooses each launcher's own argv prompt shape, and keeps jcode on the paste path", () => {
+  it("chooses each launcher's own argv prompt shape, and keeps grok on the paste path", () => {
     const prompt = "Compare the designs"
     const launch = (harness: string, commandPath: string) =>
       buildHerdrGuideLaunch(
@@ -370,14 +367,14 @@ describe("guide launch command building", () => {
         prompt,
       )
 
-    for (const launcher of ["claude", "omp", "pi"]) {
+    for (const launcher of ["claude", "pi"]) {
       expect(launch(launcher, "/opt/trellage/bin/trx")).toEqual({
         command: { executable: "/opt/trellage/bin/trx", args: ["run", launcher, "default", "--", prompt] },
         promptDelivery: "command",
       })
     }
-    expect(launch("jcode", "/opt/trellage/bin/trx")).toEqual({
-      command: { executable: "/opt/trellage/bin/trx", args: ["run", "jcode", "default"] },
+    expect(launch("grok", "/opt/trellage/bin/trx")).toEqual({
+      command: { executable: "/opt/trellage/bin/trx", args: ["run", "grok", "default"] },
       promptDelivery: "agent",
     })
   })
@@ -533,9 +530,9 @@ printf '%s\\0' "$TRELLAGE_TRX_SOURCE_ROOT" "$TRELLAGE_TRX_NATIVE_SOURCE" "$TRELL
     expect(
       renderCommandPreview({
         executable: "trellage",
-        args: ["--profile", "prime-agent", "-p", "say '$HOME'\nnext line", ""],
+        args: ["--profile", "lead-agent", "-p", "say '$HOME'\nnext line", ""],
       }),
-    ).toBe("trellage --profile prime-agent -p 'say '\"'\"'$HOME'\"'\"'\nnext line' ''")
+    ).toBe("trellage --profile lead-agent -p 'say '\"'\"'$HOME'\"'\"'\nnext line' ''")
   })
 
   for (const shell of [

@@ -49,7 +49,6 @@ import { builtinProfile, ensureNativeConfig, withBuiltinPreset } from "./config-
 import { nativePresetProfiles, nativeSharedPresets } from "./presets.ts"
 import { resolveProfileKey } from "./selection.ts"
 import { resolveInstructionFile } from "./resources.ts"
-import { acquireProfileGuard, withCompositionPreparation } from "./lifecycle-guard.ts"
 import { childSettlement } from "./child-settlement.ts"
 import { syncProfileRepository, type ProfileRepository } from "./repository-sync.ts"
 import {
@@ -89,14 +88,14 @@ export const RUN_USAGE = `Usage:
           [--no-always] [--skill OWNER/REPO:NAME]... [--require-proven-isolation]
           [--continue | --resume[=ID]] [-- <harness-args>]
 
-Harnesses: agency, claude, codex, copilot, empryo, fx, grok, headlong, jcode, omp, pi, uji, nodecode.
+Harnesses: claude, codex, copilot, grok, pi.
 Profiles come from ~/.config/trellage/config.toml and built-in per-harness presets; a config profile with the same
 name wins. Run trx list to see them. With no profile, only always-on profiles are used. --no-always skips them.
 --dry-run prepares the composition and prints the launch plan without starting the harness. --skill adds one skill
 from a GitHub repository without a configured profile; repeat it for more skills.
 Conversations are kept per harness and profile set. --continue reopens the most recent one in this directory;
 --resume lists them (or --resume=ID opens one). Use the same harness and profiles as the original run.
-These trx resume options support claude, codex, copilot, grok, pi, and uji; other adapters reject them.
+These trx resume options support claude, codex, copilot, grok, and pi.
 Profile clean launches the harness with no skills, MCP servers, instructions, hooks or plugins from trx, the
 repository or the host, and installs nothing. Supported: claude, codex, copilot, pi.
 A profile with current_working_directory starts the harness there instead of this directory; with repository it
@@ -765,7 +764,7 @@ const buildPreparedRun = (
   environment: NodeJS.ProcessEnv,
   workspace: string,
 ): PreparedRun => {
-  const host = hostDefaults(adapter.id, dependencies.configHome ?? environment.HOME, plan)
+  const host = hostDefaults(adapter.id, dependencies.configHome ?? environment.HOME)
   const defaults = options.plan
     ? { model: adapter.planDefaults?.model ?? host.model, effort: adapter.planDefaults?.effort ?? host.effort }
     : host
@@ -1091,16 +1090,8 @@ const launchPreparedRun = async (
   const history = createSelectionHistory(paths)
   const keys = await scopeKeysFor(cwd)
   const lease = await acquireLease(paths, prepared.plan.generationId)
-  const ompProfile = prepared.plan.profiles
-    .find((profile) => profile.startsWith("preset-omp-"))
-    ?.slice("preset-omp-".length)
-  let guard: ReturnType<typeof acquireProfileGuard> | undefined
   let cleanup: (() => void | Promise<void>) | undefined
   try {
-    guard =
-      prepared.adapter.id === "omp"
-        ? acquireProfileGuard("omp", [ompProfile ?? "default"], "run", environment.HOME)
-        : undefined
     const launchInput = {
       layout: prepared.layout,
       plan: prepared.plan,
@@ -1111,20 +1102,13 @@ const launchPreparedRun = async (
       resumeArgs: options.resume ? prepared.adapter.resumeArgs(options.resume) : [],
       environment,
       workspace: prepared.workspace,
-      ...(guard === undefined ? {} : { guard }),
     }
-    const resolveLaunch = () =>
-      resolvePreparedLaunch(
-        prepared,
-        launchInput,
-        harnessEnvironment,
-        dependencies.write ?? ((line) => process.stderr.write(`${line}\n`)),
-      )
-    // Serialize only shared-file preparation, never a Nodecode session's lifetime.
-    // Native Nodecode owns gateway election and admits concurrent client sessions.
-    const launch = await (prepared.adapter.id === "nodecode"
-      ? withCompositionPreparation(prepared.layout.ownerHome, resolveLaunch)
-      : resolveLaunch())
+    const launch = await resolvePreparedLaunch(
+      prepared,
+      launchInput,
+      harnessEnvironment,
+      dependencies.write ?? ((line) => process.stderr.write(`${line}\n`)),
+    )
     cleanup = launch.cleanup
     if (prepared.plan.workers === "firstmate") await handOffToFirstmateWorkers(prepared, launch, paths, environment)
     let recorded: Promise<void> = Promise.resolve()
@@ -1132,11 +1116,9 @@ const launchPreparedRun = async (
       launch,
       harnessEnvironment,
       prepared.workspace,
-      (pid) => {
-        if (pid !== undefined) guard?.attachChild(pid)
+      () => {
         recorded = history.record(keys, prepared.selection).catch(() => undefined)
       },
-      guard,
     )
     await recorded
     if (prepared.adapter.resumeArgs({ kind: "continue" }).length > 0) write(`Resume     ${resumeCommand(options)}`)
@@ -1145,11 +1127,7 @@ const launchPreparedRun = async (
     try {
       await cleanup?.()
     } finally {
-      try {
-        guard?.release()
-      } finally {
-        await lease.release()
-      }
+      await lease.release()
     }
   }
 }

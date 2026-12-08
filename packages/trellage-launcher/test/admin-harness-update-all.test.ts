@@ -46,7 +46,7 @@ const native = (
   launcher,
   harness: launcher,
   profiles: [name],
-  lifecycle: ["codex", "pi", "nodecode"].includes(launcher) ? null : { runtime: launcher, profile: name },
+  lifecycle: ["codex", "pi"].includes(launcher) ? null : { runtime: launcher, profile: name },
 })
 
 const success: CommandRunResult = { stdout: "updated", stderr: "", exitCode: 0 }
@@ -72,51 +72,24 @@ describe("all-harness update planning", () => {
     const entries = [
       native("claude", "claude", "default"),
       native("claude", "claude", "other"),
-      native("omp", "oh-my-pi", "copilot"),
-      native("omp", "oh-my-pi", "local"),
+      native("copilot", "copilot", "default"),
+      native("copilot", "copilot", "local"),
       native("pi", "pi"),
-      native("agency", "agency"),
+      native("grok", "grok"),
     ]
     const plan = harnessUpdateAllPlanFor([...entries].reverse().concat(entries[0]!))
     expect(plan.profileCount).toBe(entries.length)
     expect(plan.nativeUpdateCount).toBe(2)
-    expect(plan.externallyManaged.map(({ harness }) => harness)).toEqual(["agency", "pi"])
+    expect(plan.externallyManaged.map(({ harness }) => harness)).toEqual(["grok", "pi"])
     expect(plan.groups.flatMap((group) => group.targets.map((entry) => entry.ref)).sort()).toEqual(
       entries
-        .filter((entry) => !["agency", "pi"].includes(entry.harness))
+        .filter((entry) => !["grok", "pi"].includes(entry.harness))
         .map((entry) => entry.ref)
         .sort(),
     )
-    expect(plan.groups.filter((group) => group.key === "native:omp").map((group) => group.key)).toEqual(["native:omp"])
-  })
-
-  it("updates Nodecode once per executable without inventing private lifecycle or skills commands", async () => {
-    const entries = [
-      native("nodecode", "nodecode", "default"),
-      native("nodecode", "nodecode", "office"),
-      native("nodecode", "nodecode", "other", "/other/trx"),
-    ]
-    const plan = harnessUpdateAllPlanFor(entries)
-    expect(plan.groups).toHaveLength(2)
-    expect(plan.nativeUpdateCount).toBe(2)
-    expect(plan.externallyManaged).toEqual([])
-    expect(plan.unsupported).toEqual([])
-    expect(plan.skills).toBeUndefined()
-    expect(plan.groups.map((group) => group.targets.map((entry) => entry.name))).toEqual([
-      ["default", "office"],
-      ["other"],
+    expect(plan.groups.filter((group) => group.key === "native:copilot").map((group) => group.key)).toEqual([
+      "native:copilot",
     ])
-    const run = successfulRun()
-    const outcome = await runAllHarnessUpdates(plan, new HarnessUpdateManager({ run }, "/worktree"), {
-      refresh: async () => {},
-    })
-    expect(
-      run.mock.calls.filter(([, args]) => args[0] !== "--help").map(([executable, args]) => [executable, args]),
-    ).toEqual([
-      ["/fixture/trx", ["upgrade", "nodecode", "default"]],
-      ["/other/trx", ["upgrade", "nodecode", "other"]],
-    ])
-    expect(harnessUpdateAllSummary(outcome)).toMatchObject({ updated: 3, failed: 0, success: true })
   })
 
   it("retains separate executable paths when their harness update keys match", async () => {
@@ -181,8 +154,8 @@ describe("all-harness update queue", () => {
     const entries = [
       native("copilot", "copilot", "a"),
       native("copilot", "copilot", "b"),
-      native("jcode", "jcode"),
-      native("agency", "agency"),
+      native("claude", "claude"),
+      native("grok", "grok"),
     ]
     const plan = harnessUpdateAllPlanFor(entries)
     let active = 0
@@ -195,7 +168,7 @@ describe("all-harness update queue", () => {
       active -= 1
       if (args[0] === "--help") return help
       sequence.push(args.join(" "))
-      if (args[1] === "jcode" && !args.includes("--skills-only")) throw new Error(`Download failed: ${args[1]}`)
+      if (args[1] === "claude" && !args.includes("--skills-only")) throw new Error(`Download failed: ${args[1]}`)
       return success
     })
     const refresh = vi.fn<(group: HarnessUpdatePlan) => Promise<void>>(async (group) => {
@@ -209,20 +182,20 @@ describe("all-harness update queue", () => {
     })
     expect(peak).toBe(1)
     expect(sequence).toEqual([
+      "upgrade claude default --harness-only",
+      "refresh native:claude",
       "upgrade copilot a --harness-only",
       "refresh native:copilot",
-      "upgrade jcode default",
-      "refresh native:jcode",
       "skills update",
-      "upgrade agency default --skills-only",
+      "upgrade claude default --skills-only",
       "upgrade copilot a --skills-only",
       "upgrade copilot b --skills-only",
-      "upgrade jcode default --skills-only",
+      "upgrade grok default --skills-only",
     ])
     expect(run.mock.calls.every(([, , options]) => options?.cwd === "/worktree with spaces")).toBe(true)
     expect(events.filter((event) => event.kind === "step-completed")).toHaveLength(2)
     expect(events.filter((event) => event.kind === "completed")).toHaveLength(2)
-    expect(outcome.reports[0]?.refreshError).toBe("Version receipt unavailable")
+    expect(outcome.reports[1]?.refreshError).toBe("Version receipt unavailable")
     expect(harnessUpdateAllSummary(outcome)).toEqual({
       updated: 2,
       failed: 1,
@@ -239,7 +212,7 @@ describe("all-harness update queue", () => {
 
   it("deduplicates a repeated all-run and blocks U until the final version refresh completes", async () => {
     const plan = harnessUpdateAllPlanFor([native("claude", "claude", "claude")])
-    const other = harnessUpdateAllPlanFor([native("jcode", "jcode", "default")]).groups[0]!
+    const other = harnessUpdateAllPlanFor([native("copilot", "copilot", "default")]).groups[0]!
     const run = successfulRun()
     const manager = new HarnessUpdateManager({ run }, "/worktree")
     const pending = deferred<void>()
@@ -295,7 +268,7 @@ describe("all-harness update queue", () => {
     const plan = harnessUpdateAllPlanFor([
       native("claude", "claude", "a"),
       native("claude", "claude", "b"),
-      native("jcode", "jcode", "default"),
+      native("copilot", "copilot", "default"),
     ])
     const controller = new AbortController()
     const run = vi.fn<CommandRunner["run"]>(
@@ -337,7 +310,7 @@ describe("all-harness update queue", () => {
   it("treats externally managed-only catalogs as informational success", async () => {
     const run = successfulRun()
     const manager = new HarnessUpdateManager({ run }, "/worktree")
-    const outcome = await runAllHarnessUpdates(harnessUpdateAllPlanFor([native("agency", "agency")]), manager, {
+    const outcome = await runAllHarnessUpdates(harnessUpdateAllPlanFor([native("grok", "grok")]), manager, {
       refresh: async () => {},
     })
     expect(harnessUpdateAllSummary(outcome)).toMatchObject({ unsupported: 0, updated: 0, success: true })
@@ -368,7 +341,7 @@ describe("all-harness update queue", () => {
   })
 
   it("does not copy stale Native skills after cache refresh fails, but continues independent harness updates", async () => {
-    const entries = [native("claude", "claude"), native("jcode", "jcode")]
+    const entries = [native("claude", "claude"), native("copilot", "copilot")]
     const run = vi.fn<CommandRunner["run"]>(async (_executable, args) => {
       if (args[0] === "--help") return help
       if (args[0] === "skills") throw new Error("Skill source unavailable")

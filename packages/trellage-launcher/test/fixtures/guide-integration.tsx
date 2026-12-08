@@ -49,7 +49,9 @@ const record = async (event: FixtureEvent): Promise<void> => {
   await appendFile(eventPath, `${JSON.stringify(event)}\n`)
 }
 let releaseReadiness!: () => void
-const readinessGate = new Promise<void>((resolve) => { releaseReadiness = resolve })
+const readinessGate = new Promise<void>((resolve) => {
+  releaseReadiness = resolve
+})
 // Acknowledge consumed keys even when they intentionally produce no redraw.
 const recordInput = (input: Buffer | string): void => {
   if (mode === FixtureMode.ParkedReadiness && input.toString() === "\u0012") releaseReadiness()
@@ -80,10 +82,7 @@ const guideRoot = path.join(root, "guides")
 const parsedGuides = new Map(
   fixtureProfiles.map((profile) => [
     profile.ref,
-    parseProfileGuide(
-      `native/${profile.harness}/${profile.name}.md`,
-      guideSource(profile),
-    ),
+    parseProfileGuide(`native/${profile.harness}/${profile.name}.md`, guideSource(profile)),
   ]),
 )
 const catalog: CompositionCatalog = {
@@ -93,7 +92,6 @@ const catalog: CompositionCatalog = {
     harness: profile.harness,
     profiles: [profile.name],
     kind: "preset" as const,
-    canonicalHarness: true,
     description: `${profile.name} integration fixture`,
     commandPath: path.join(root, "bin", "trx"),
     guide: parsedGuides.get(profile.ref)?.guide ?? null,
@@ -114,7 +112,9 @@ const provider: GuideProvider = {
     if (input.goal === undefined) {
       deepStrictEqual(
         input.entries.map((entry) => entry.ref).sort(),
-        fixtureMatchProfiles(fixtureProfiles).map((profile) => profile.ref).sort(),
+        fixtureMatchProfiles(fixtureProfiles)
+          .map((profile) => profile.ref)
+          .sort(),
       )
     } else {
       assert(input.entries.length > 0, "Goal matching must supply eligible profiles")
@@ -125,9 +125,10 @@ const provider: GuideProvider = {
         )
       }
     }
-    const ids = input.goal === undefined
-      ? recommendationIds
-      : goalRecommendationIds.filter((id) => input.entries.some((entry) => entry.ref === fixtureProfile(id).ref))
+    const ids =
+      input.goal === undefined
+        ? recommendationIds
+        : goalRecommendationIds.filter((id) => input.entries.some((entry) => entry.ref === fixtureProfile(id).ref))
     const candidates = ids.map((id, index) => {
       const profile = fixtureProfile(id)
       return {
@@ -159,9 +160,8 @@ const provider: GuideProvider = {
       if (input.customerContext === undefined) deepStrictEqual(input.bodyBudget, fixtureBodyBudget(profile))
       else assert(input.bodyBudget > 0 && input.bodyBudget < fixtureBodyBudget(profile))
     }
-    const candidates = input.goal === undefined
-      ? generatedCandidates(profile, input.intent)
-      : generatedGoalApproaches(profile)
+    const candidates =
+      input.goal === undefined ? generatedCandidates(profile, input.intent) : generatedGoalApproaches(profile)
     await record({
       kind: "generate",
       input: {
@@ -170,9 +170,12 @@ const provider: GuideProvider = {
         workflowId: input.workflowId,
         ...(input.bodyBudget === undefined ? {} : { bodyBudget: input.bodyBudget }),
         ...(input.goal === undefined ? {} : { goal: input.goal }),
-        ...(input.customerContext === undefined ? {} : {
-          customerContext: input.customerContext, originalIntent: input.originalIntent,
-        }),
+        ...(input.customerContext === undefined
+          ? {}
+          : {
+              customerContext: input.customerContext,
+              originalIntent: input.originalIntent,
+            }),
       },
       candidates,
     })
@@ -188,7 +191,8 @@ const provider: GuideProvider = {
     deepStrictEqual(input.targetTool, guidePromptTarget(profile.harness))
     if (input.goalExecution === undefined) {
       if (input.customerContext === undefined) deepStrictEqual(input.bodyBudget, fixtureBodyBudget(profile))
-      else assert(input.bodyBudget !== undefined && input.bodyBudget > 0 && input.bodyBudget < fixtureBodyBudget(profile))
+      else
+        assert(input.bodyBudget !== undefined && input.bodyBudget > 0 && input.bodyBudget < fixtureBodyBudget(profile))
       deepStrictEqual(
         input.fixedFrame,
         profile.skill === undefined ? undefined : { beforeBody: profile.beforeBody, afterBody: profile.afterBody },
@@ -208,7 +212,9 @@ const provider: GuideProvider = {
       prompt: `${candidate.prompt}\nReport the findings.`,
     }))
     await record({ kind: "optimize", input, candidates })
-    return input.goalExecution === undefined ? { candidates } : goalModelProvider("optimize", { candidates }).optimize(input)
+    return input.goalExecution === undefined
+      ? { candidates }
+      : goalModelProvider("optimize", { candidates }).optimize(input)
   },
   async refine() {
     throw new Error("Unexpected refinement in the integration matrix")
@@ -223,56 +229,88 @@ const provider: GuideProvider = {
 
 const fixtureRunner = createFixtureRunner(root, mode, record)
 // Ctrl-R releases held inventory responses in the parked-readiness scenario.
-const runner: CommandRunner = mode === FixtureMode.ParkedReadiness ? {
-  async run(executable, args, options) {
-    const result = await fixtureRunner.run(executable, args, options)
-    if (args[0] === "inventory") await readinessGate
-    return result
-  },
-} : fixtureRunner
+const runner: CommandRunner =
+  mode === FixtureMode.ParkedReadiness
+    ? {
+        async run(executable, args, options) {
+          const result = await fixtureRunner.run(executable, args, options)
+          if (args[0] === "inventory") await readinessGate
+          return result
+        },
+      }
+    : fixtureRunner
 const goalReadinessServices = createFixtureGoalReadinessServices(root, record)
 const writes: string[] = []
 const optimizeServices = createFixtureOptimizeServices(root, mode, catalog, record)
-const directOptimize = [FixtureMode.OptimizeDirect, FixtureMode.OptimizeIncomplete, FixtureMode.OptimizeNoChange, FixtureMode.OptimizeCancel].includes(mode)
+const directOptimize = [
+  FixtureMode.OptimizeDirect,
+  FixtureMode.OptimizeIncomplete,
+  FixtureMode.OptimizeNoChange,
+  FixtureMode.OptimizeCancel,
+].includes(mode)
 const instance = render(
-  directOptimize ? <GuideReviewApp services={optimizeServices} /> : <GuideApp
-    catalog={{
-      ...catalog,
-      entries: catalog.entries.map((entry) => entry.harness === "copilot"
-        ? { ...entry, headless: { ...entry.headless, prompt: false, testedHarnessVersion: null } }
-        : entry),
-    }}
-    resolveCatalog={async (signal) => {
-      await Promise.resolve()
-      signal?.throwIfAborted()
-      return { ...catalog, entries: [...catalog.entries] }
-    }}
-    guideRoot={guideRoot}
-    provider={provider}
-    goalProvider={createFixtureGoalProvider(mode, record)}
-    goalReadinessServices={goalReadinessServices}
-    routing={defaultGuideModelRouting}
-    runner={runner}
-    cwd={root}
-    herdrEnv={mode === FixtureMode.Terminal || mode === FixtureMode.Customer
-      ? {} : { HERDR_ENV: "1", HERDR_WORKSPACE_ID: "9", HERDR_PANE_ID: "9-0" }}
-    herdrAvailabilityProbe={mode !== FixtureMode.Terminal && mode !== FixtureMode.Customer}
-    reviewServices={optimizeServices}
-    ensureOptimizeSkills={async (_runner, skillIds) => {
-      await record({ kind: "optimize-skills", skillIds })
-      return skillIds.includes("improve-codebase-architecture") ? path.join(root, "optimize-skills") : undefined
-    }}
-    runOptimizeSdk={async ({ prompt, cwd, model, skillDirectory, onActivity }) => {
-      await record({ kind: "optimize-sdk", prompt, cwd, model: model.model, ...(skillDirectory === undefined ? {} : { skillDirectory }) })
-      onActivity({ kind: "tool", id: "read", text: 'view\n{"path": "src/example.ts"}', output: "", status: "running" })
-      await new Promise((resolve) => setTimeout(resolve, 400))
-      const output = ["Repository instructions loaded.", ...Array.from({ length: 18 }, (_, index) => `Output line ${index + 1}`)].join("\n")
-      onActivity({ kind: "tool", id: "read", text: 'view\n{"path": "src/example.ts"}', output, status: "done" })
-      onActivity({ kind: "assistant", id: "reply", text: "Fixture optimization ", append: true })
-      onActivity({ kind: "assistant", id: "reply", text: "finished.", append: true })
-      onActivity({ kind: "assistant", id: "reply", text: "Fixture optimization finished." })
-    }}
-  />,
+  directOptimize ? (
+    <GuideReviewApp services={optimizeServices} />
+  ) : (
+    <GuideApp
+      catalog={{
+        ...catalog,
+        entries: catalog.entries.map((entry) =>
+          entry.harness === "copilot"
+            ? { ...entry, headless: { ...entry.headless, prompt: false, testedHarnessVersion: null } }
+            : entry,
+        ),
+      }}
+      resolveCatalog={async (signal) => {
+        await Promise.resolve()
+        signal?.throwIfAborted()
+        return { ...catalog, entries: [...catalog.entries] }
+      }}
+      guideRoot={guideRoot}
+      provider={provider}
+      goalProvider={createFixtureGoalProvider(mode, record)}
+      goalReadinessServices={goalReadinessServices}
+      routing={defaultGuideModelRouting}
+      runner={runner}
+      cwd={root}
+      herdrEnv={
+        mode === FixtureMode.Terminal || mode === FixtureMode.Customer
+          ? {}
+          : { HERDR_ENV: "1", HERDR_WORKSPACE_ID: "9", HERDR_PANE_ID: "9-0" }
+      }
+      herdrAvailabilityProbe={mode !== FixtureMode.Terminal && mode !== FixtureMode.Customer}
+      reviewServices={optimizeServices}
+      ensureOptimizeSkills={async (_runner, skillIds) => {
+        await record({ kind: "optimize-skills", skillIds })
+        return skillIds.includes("improve-codebase-architecture") ? path.join(root, "optimize-skills") : undefined
+      }}
+      runOptimizeSdk={async ({ prompt, cwd, model, skillDirectory, onActivity }) => {
+        await record({
+          kind: "optimize-sdk",
+          prompt,
+          cwd,
+          model: model.model,
+          ...(skillDirectory === undefined ? {} : { skillDirectory }),
+        })
+        onActivity({
+          kind: "tool",
+          id: "read",
+          text: 'view\n{"path": "src/example.ts"}',
+          output: "",
+          status: "running",
+        })
+        await new Promise((resolve) => setTimeout(resolve, 400))
+        const output = [
+          "Repository instructions loaded.",
+          ...Array.from({ length: 18 }, (_, index) => `Output line ${index + 1}`),
+        ].join("\n")
+        onActivity({ kind: "tool", id: "read", text: 'view\n{"path": "src/example.ts"}', output, status: "done" })
+        onActivity({ kind: "assistant", id: "reply", text: "Fixture optimization ", append: true })
+        onActivity({ kind: "assistant", id: "reply", text: "finished.", append: true })
+        onActivity({ kind: "assistant", id: "reply", text: "Fixture optimization finished." })
+      }}
+    />
+  ),
   {
     stdin: process.stdin,
     stdout: process.stderr,
@@ -286,20 +324,23 @@ const instance = render(
 )
 try {
   const result = (await instance.waitUntilExit()) as GuideUiResult
-  const exitCode = result.action === "review" ? 0 : await executeGuideUiResult(result, {
-    runner,
-    checkReadiness: (runner, profile, cwd, signal, goal) =>
-      checkSelectedProfileReadiness(runner, profile, cwd, signal, goal, goalReadinessServices),
-    write: (text) => writes.push(text),
-    runInteractive: async (command, options) => {
-      await record({
-        kind: "interactive-launch",
-        command,
-        cwd: options.cwd,
-        automation: options.env.TRELLAGE_AUTOMATION,
-      })
-    },
-  })
+  const exitCode =
+    result.action === "review"
+      ? 0
+      : await executeGuideUiResult(result, {
+          runner,
+          checkReadiness: (readinessRunner, profile, cwd, signal, goal) =>
+            checkSelectedProfileReadiness(readinessRunner, profile, cwd, signal, goal, goalReadinessServices),
+          write: (text) => writes.push(text),
+          runInteractive: async (command, options) => {
+            await record({
+              kind: "interactive-launch",
+              command,
+              cwd: options.cwd,
+              automation: options.env.TRELLAGE_AUTOMATION,
+            })
+          },
+        })
   await writeFile(path.join(root, "result.json"), JSON.stringify({ result, events, writes }), { mode: 0o600 })
   if (exitCode === 1) console.error(writes.join(""))
   process.exitCode = exitCode

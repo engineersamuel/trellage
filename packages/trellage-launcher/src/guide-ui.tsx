@@ -4945,8 +4945,6 @@ const launcherHarnessLabels: Readonly<Record<string, string>> = {
   codex: "Codex",
   copilot: "Copilot",
   claude: "Claude",
-  jcode: "Junie",
-  omp: "OpenCode",
   pi: "Pi",
 }
 

@@ -47,9 +47,7 @@ import { compositionFixtureCatalog, compositionFixtureEntry } from "./helpers/co
 // Shared catalog fixture: 4 native profiles.
 // ---------------------------------------------------------------------------
 
-const headless = (
-  overrides: { readonly prompt: boolean },
-): CompositionCatalogEntry["headless"] => ({
+const headless = (overrides: { readonly prompt: boolean }): CompositionCatalogEntry["headless"] => ({
   schemaVersion: 1,
   prompt: overrides.prompt,
   outputFormats: ["json"],
@@ -99,7 +97,7 @@ const guideOther: ProfileGuideV1 = {
   ],
 }
 
-const primeAgentGuideMarkdown = `---
+const leadAgentGuideMarkdown = `---
 schemaVersion: 1
 capabilities:
   - general-coding
@@ -129,12 +127,12 @@ workflows:
       Use the writing-plans skill:
       {{intent}}
 ---
-# Prime Agent
+# Lead Agent
 
 Use this profile for general repository work.
 `
 
-const guidePrimeAgent: ProfileGuideV1 = {
+const guideLeadAgent: ProfileGuideV1 = {
   schemaVersion: 1,
   capabilities: ["general-coding"],
   bestFor: ["General repository work", "Repository planning and review"],
@@ -229,7 +227,7 @@ const guidePstack: ProfileGuideV1 = {
       skill: "pstack-for-codex:interrogate",
       examples: ["Review this change", "Polish this diff"],
       promptTemplate:
-        "$pstack-for-codex:interrogate {{intent}}\n" + "$pstack-for-codex:no-comments\n" + "$pstack-for-codex:unslop",
+        "$pstack-for-codex:interrogate {{intent}}\n$pstack-for-codex:no-comments\n$pstack-for-codex:unslop",
     },
   ],
 }
@@ -388,20 +386,36 @@ const guideFoo: ProfileGuideV1 = {
 const buildCatalog = (_tmpRoot: string): CompositionCatalog =>
   compositionFixtureCatalog([
     compositionFixtureEntry({
-      harness: "codex", profile: "pstack", description: "Codex host-native launcher.",
-      headless: headless({ prompt: true }), guide: guideCdxHve, commandPath: "/opt/trellage/codex/bin/trx",
+      harness: "codex",
+      profile: "pstack",
+      description: "Codex host-native launcher.",
+      headless: headless({ prompt: true }),
+      guide: guideCdxHve,
+      commandPath: "/opt/trellage/codex/bin/trx",
     }),
     compositionFixtureEntry({
-      harness: "jcode", profile: "foo", description: "Jules code-native launcher.",
-      headless: headless({ prompt: true }), guide: guideFoo, commandPath: "/opt/trellage/jcode/bin/trx",
+      harness: "grok",
+      profile: "foo",
+      description: "Grok host-native launcher.",
+      headless: headless({ prompt: true }),
+      guide: guideFoo,
+      commandPath: "/opt/trellage/grok/bin/trx",
     }),
     compositionFixtureEntry({
-      harness: "copilot", profile: "prime-agent", description: "Copilot prime agent profile.",
-      headless: headless({ prompt: true }), guide: guidePrimeAgent, commandPath: "/opt/trellage/copilot/bin/trx",
+      harness: "copilot",
+      profile: "lead-agent",
+      description: "Copilot lead agent profile.",
+      headless: headless({ prompt: true }),
+      guide: guideLeadAgent,
+      commandPath: "/opt/trellage/copilot/bin/trx",
     }),
     compositionFixtureEntry({
-      harness: "copilot", profile: "other", description: "Copilot documentation profile.",
-      headless: headless({ prompt: false }), guide: guideOther, commandPath: "/opt/trellage/copilot/bin/trx",
+      harness: "copilot",
+      profile: "other",
+      description: "Copilot documentation profile.",
+      headless: headless({ prompt: false }),
+      guide: guideOther,
+      commandPath: "/opt/trellage/copilot/bin/trx",
     }),
   ])
 
@@ -417,12 +431,12 @@ const writeCdxPstackGuide = async (root: string, markdown: string): Promise<void
   await writeFile(path.join(root, "native", "codex", "pstack.md"), markdown)
 }
 
-/** Writes the guide Markdown fixtures matching the catalog's `foo` and `prime-agent` guides under `root`. */
+/** Writes the guide Markdown fixtures matching the catalog's `foo` and `lead-agent` guides under `root`. */
 const writeGuideFixtures = async (root: string): Promise<void> => {
-  await mkdir(path.join(root, "native", "jcode"), { recursive: true })
+  await mkdir(path.join(root, "native", "grok"), { recursive: true })
   await mkdir(path.join(root, "native", "copilot"), { recursive: true })
-  await writeFile(path.join(root, "native", "jcode", "foo.md"), fooGuideMarkdown)
-  await writeFile(path.join(root, "native", "copilot", "prime-agent.md"), primeAgentGuideMarkdown)
+  await writeFile(path.join(root, "native", "grok", "foo.md"), fooGuideMarkdown)
+  await writeFile(path.join(root, "native", "copilot", "lead-agent.md"), leadAgentGuideMarkdown)
 }
 
 // ---------------------------------------------------------------------------
@@ -480,7 +494,10 @@ describe("parseGuideHeadlessArgv", () => {
   it("starts the change-target review flow; --optimize opens Optimize without an intent", () => {
     const intent = "  Preserve retries.\nDo not change the public API.  "
     expect(parseGuideHeadlessArgv(["--review", "--base", "main", "--intent", intent])).toMatchObject({
-      review: true, reviewBase: "main", intent, json: false,
+      review: true,
+      reviewBase: "main",
+      intent,
+      json: false,
     })
     expect(parseGuideHeadlessArgv(["--review"]).reviewBase).toBeUndefined()
     expect(() => parseGuideHeadlessArgv(["--base", "main"])).toThrow("--base requires --review")
@@ -488,7 +505,12 @@ describe("parseGuideHeadlessArgv", () => {
     expect(parseGuideHeadlessArgv(["--optimize"])).toMatchObject({ optimize: true, intent: undefined })
     for (const flags of [["--review"], ["--intent", "x"], ["--json"], ["--intent-stdin"]])
       expect(() => parseGuideHeadlessArgv(["--optimize", ...flags])).toThrow(GuideArgsError)
-    for (const flags of [["--json"], ["--next-steps"], ["--profile", "native:codex/default"], ["--ui-variant", "pager"]]) {
+    for (const flags of [
+      ["--json"],
+      ["--next-steps"],
+      ["--profile", "native:codex/default"],
+      ["--ui-variant", "pager"],
+    ]) {
       expect(() => parseGuideHeadlessArgv(["--review", ...flags])).toThrow(GuideArgsError)
     }
   })
@@ -677,9 +699,9 @@ describe("parseGuideHeadlessArgv", () => {
     expect(() => parseGuideHeadlessArgv(["--prompts", "progress-page", "--print", "--copy"])).toThrow(/not both/u)
     expect(() => parseGuideHeadlessArgv(["--prompts", "Not Kebab"])).toThrow(/kebab-case/u)
     for (const flag of ["--intent", "--json", "--engagement", "--optimize", "--review"]) {
-      expect(() => parseGuideHeadlessArgv(["--prompts", ...(flag === "--intent" ? [flag, "Review this"] : [flag])])).toThrow(
-        GuideArgsError,
-      )
+      expect(() =>
+        parseGuideHeadlessArgv(["--prompts", ...(flag === "--intent" ? [flag, "Review this"] : [flag])]),
+      ).toThrow(GuideArgsError)
     }
   })
 })
@@ -838,21 +860,24 @@ describe("runGuideMatch", () => {
         {
           candidates: [
             {
-              harness: "codex", profiles: ["pstack"],
+              harness: "codex",
+              profiles: ["pstack"],
               workflowId: "review",
               confidence: 0.9,
               reason: "Strong fit for reviewing diffs.",
               tradeoff: "Requires a local git checkout.",
             },
             {
-              harness: "copilot", profiles: ["prime-agent"],
+              harness: "copilot",
+              profiles: ["lead-agent"],
               workflowId: "review",
               confidence: 0.6,
               reason: "General-purpose reviewer.",
               tradeoff: "Runs with restricted access.",
             },
             {
-              harness: "copilot", profiles: ["other"],
+              harness: "copilot",
+              profiles: ["other"],
               workflowId: "draft",
               confidence: 0.2,
               reason: "Only useful for docs.",
@@ -890,9 +915,9 @@ describe("runGuideMatch", () => {
       expect(first?.herdrCompatibility).toEqual({ status: "supported" })
 
       expect(second).toMatchObject({
-        ref: "native:copilot/prime-agent",
+        ref: "native:copilot/lead-agent",
         harness: "copilot",
-        profiles: ["prime-agent"],
+        profiles: ["lead-agent"],
       })
       expect(third).toMatchObject({ ref: "native:copilot/other", harness: "copilot", profiles: ["other"] })
 
@@ -921,13 +946,10 @@ describe("runGuideMatch", () => {
         ...baseCatalog,
         entries: [
           ...baseCatalog.entries,
-          compositionFixtureEntry({
-            harness: "headlong", profile: "default", description: "Persistent host-native agent.",
-            headless: headless({ prompt: false }), guide: guideOther,
-            commandPath: "/opt/trellage/headlong/bin/trx", canonicalHarness: false,
-          }),
           ...extraNames.map((profile) => ({
-            ...template, ref: `native:${template.harness}/${profile}`, profiles: [profile],
+            ...template,
+            ref: `native:${template.harness}/${profile}`,
+            profiles: [profile],
           })),
         ],
       }
@@ -935,25 +957,28 @@ describe("runGuideMatch", () => {
         {
           candidates: [
             {
-              harness: "jcode", profiles: ["foo"],
+              harness: "grok",
+              profiles: ["foo"],
               workflowId: "deep-refactor",
               confidence: 0.9,
               reason: "Strong refactoring fit.",
-              tradeoff: "Uses the Jules harness.",
+              tradeoff: "Uses the Grok harness.",
             },
             {
-              harness: "codex", profiles: ["pstack"],
+              harness: "codex",
+              profiles: ["pstack"],
               workflowId: "review",
               confidence: 0.8,
               reason: "Structured engineering fit.",
               tradeoff: "Requires Codex.",
             },
             {
-              harness: "headlong", profiles: ["default"],
+              harness: "copilot",
+              profiles: ["extra-0"],
               workflowId: "draft",
               confidence: 0.7,
-              reason: "Persistent work option.",
-              tradeoff: "Adds background machinery.",
+              reason: "Drafting option.",
+              tradeoff: "Drafts instead of refactoring.",
             },
           ],
         },
@@ -969,7 +994,7 @@ describe("runGuideMatch", () => {
       const matchEntries = provider.matchCalls[0]?.entries ?? []
       expect(matchEntries).toHaveLength(12)
       expect(matchEntries.map(({ ref }) => ref)).toEqual(
-        expect.arrayContaining(["native:jcode/foo", "native:codex/pstack", "native:headlong/default"]),
+        expect.arrayContaining(["native:grok/foo", "native:codex/pstack"]),
       )
     } finally {
       await rm(tmpRoot, { recursive: true, force: true })
@@ -984,7 +1009,8 @@ describe("runGuideMatch", () => {
         {
           candidates: [
             {
-              harness: "codex", profiles: ["pstack"],
+              harness: "codex",
+              profiles: ["pstack"],
               workflowId: "review",
               confidence: 0.9,
               reason: "Strong fit.",
@@ -1020,7 +1046,7 @@ describe("runGuideGenerate", () => {
       const provider = new FakeGuideProvider({ candidates: [] }, genCandidates())
       const response = await runGuideGenerate(provider, buildCatalog(tmpRoot), tmpRoot, {
         intent: "Review this diff",
-        profileRef: "native:copilot/prime-agent",
+        profileRef: "native:copilot/lead-agent",
         workflowId: "plan",
         model: "model-a",
         effort: GuideEffort.Medium,
@@ -1033,7 +1059,7 @@ describe("runGuideGenerate", () => {
       await expect(
         runGuideGenerate(provider, buildCatalog(tmpRoot), tmpRoot, {
           intent: "Review this diff",
-          profileRef: "native:copilot/prime-agent",
+          profileRef: "native:copilot/lead-agent",
           workflowId: "missing",
           model: "model-a",
           effort: GuideEffort.Medium,
@@ -1060,7 +1086,7 @@ describe("runGuideGenerate", () => {
         tmpRoot,
         {
           intent: "Add a parser",
-          profileRef: "native:copilot/prime-agent",
+          profileRef: "native:copilot/lead-agent",
           workflowId: "plan",
           model: "model-a",
           effort: GuideEffort.Medium,
@@ -1084,21 +1110,24 @@ describe("runGuideGenerate", () => {
         {
           candidates: [
             {
-              harness: "copilot", profiles: ["prime-agent"],
+              harness: "copilot",
+              profiles: ["lead-agent"],
               workflowId: "plan",
               confidence: 0.8,
               reason: "Best fit for planning.",
               tradeoff: "Restricted access.",
             },
             {
-              harness: "codex", profiles: ["pstack"],
+              harness: "codex",
+              profiles: ["pstack"],
               workflowId: "review",
               confidence: 0.5,
               reason: "Alternative.",
               tradeoff: "None.",
             },
             {
-              harness: "copilot", profiles: ["other"],
+              harness: "copilot",
+              profiles: ["other"],
               workflowId: "draft",
               confidence: 0.1,
               reason: "Weak fit.",
@@ -1111,14 +1140,14 @@ describe("runGuideGenerate", () => {
 
       const response = await runGuideGenerate(provider, catalog, tmpRoot, {
         intent: "Plan the next milestone",
-        profileRef: "native:copilot/prime-agent",
+        profileRef: "native:copilot/lead-agent",
         model: "mai-code-1.1-flash",
         effort: GuideEffort.Medium,
       })
 
       expect(response.phase).toBe(GuidePhase.Generation)
       expect(response.profile.workflowId).toBe("plan")
-      expect(response.profile.ref).toBe("native:copilot/prime-agent")
+      expect(response.profile.ref).toBe("native:copilot/lead-agent")
       expect(response.candidates).toHaveLength(3)
       expect(response.candidates[0]?.prompt).toBe("Use the writing-plans skill:\nPrompt Master: Do the focused thing.")
       // The selected workflow declares launchAgent, so every generated
@@ -1126,15 +1155,17 @@ describe("runGuideGenerate", () => {
       expect(response.candidates[0]?.command.args).toEqual([
         "run",
         "copilot",
-        "prime-agent",
-        "--", "--agent",
-        "hve-core:dt-coach", "-i",
+        "lead-agent",
+        "--",
+        "--agent",
+        "hve-core:dt-coach",
+        "-i",
         "Use the writing-plans skill:\nPrompt Master: Do the focused thing.",
       ])
       expect(provider.optimizeCalls).toEqual([
         {
           targetTool: "GitHub Copilot CLI terminal coding agent",
-          profileRef: "native:copilot/prime-agent",
+          profileRef: "native:copilot/lead-agent",
           bodyBudget: 8000 - "Use the writing-plans skill:\n".length,
           candidates: genCandidates().candidates,
           fixedFrame: {
@@ -1148,7 +1179,7 @@ describe("runGuideGenerate", () => {
       expect(provider.generateCalls).toHaveLength(1)
       expect(provider.generateCalls[0]?.workflowId).toBe("plan")
       expect(provider.generateCalls[0]?.guideBody).toContain("Use this profile for general repository work.")
-      expect(provider.generateCalls[0]?.guide).toEqual(guidePrimeAgent)
+      expect(provider.generateCalls[0]?.guide).toEqual(guideLeadAgent)
       expect(provider.matchCalls).toHaveLength(0)
 
       const serialized = JSON.stringify(response)
@@ -1182,7 +1213,7 @@ describe("runGuideGenerate", () => {
       })
       const request = {
         intent: "Plan the next milestone",
-        profileRef: "native:copilot/prime-agent",
+        profileRef: "native:copilot/lead-agent",
         model: defaultGuideModelRouting.generate.model,
         effort: defaultGuideModelRouting.generate.effort,
       }
@@ -1231,7 +1262,7 @@ describe("runGuideGenerate", () => {
           return {
             candidates: input.candidates.map((candidate) => ({
               ...candidate,
-              prompt: "Use the writing-plans skill:\n" + `Optimized body: ${candidate.prompt}`,
+              prompt: `Use the writing-plans skill:\nOptimized body: ${candidate.prompt}`,
             })),
           }
         },
@@ -1239,7 +1270,7 @@ describe("runGuideGenerate", () => {
 
       const response = await runGuideGenerate(provider, catalog, tmpRoot, {
         intent: "Plan the next milestone",
-        profileRef: "native:copilot/prime-agent",
+        profileRef: "native:copilot/lead-agent",
         model: "test-model",
         effort: GuideEffort.Medium,
       })
@@ -1250,7 +1281,7 @@ describe("runGuideGenerate", () => {
         "Plan the milestone with rollback points.",
       ])
       expect(response.candidates[0]?.prompt).toBe(
-        "Use the writing-plans skill:\n" + "Optimized body: Plan the milestone in focused phases.",
+        "Use the writing-plans skill:\nOptimized body: Plan the milestone in focused phases.",
       )
       expect(response.candidates[0]?.prompt.match(/Use the writing-plans skill:/gu)).toHaveLength(1)
     } finally {
@@ -1295,7 +1326,7 @@ describe("runGuideGenerate", () => {
       await expect(
         runGuideGenerate(provider, catalog, tmpRoot, {
           intent: "Plan the next milestone",
-          profileRef: "native:copilot/prime-agent",
+          profileRef: "native:copilot/lead-agent",
           model: "test-model",
           effort: GuideEffort.Medium,
         }),
@@ -1311,26 +1342,29 @@ describe("runGuideGenerate", () => {
     try {
       await writeGuideFixtures(tmpRoot)
       const catalog = buildCatalog(tmpRoot)
-      // The match candidates deliberately exclude native:jcode/foo.
+      // The match candidates deliberately exclude native:grok/foo.
       const provider = new FakeGuideProvider(
         {
           candidates: [
             {
-              harness: "codex", profiles: ["pstack"],
+              harness: "codex",
+              profiles: ["pstack"],
               workflowId: "review",
               confidence: 0.9,
               reason: "Top pick.",
               tradeoff: "None.",
             },
             {
-              harness: "copilot", profiles: ["prime-agent"],
+              harness: "copilot",
+              profiles: ["lead-agent"],
               workflowId: "review",
               confidence: 0.5,
               reason: "Second pick.",
               tradeoff: "None.",
             },
             {
-              harness: "copilot", profiles: ["other"],
+              harness: "copilot",
+              profiles: ["other"],
               workflowId: "draft",
               confidence: 0.1,
               reason: "Weakest pick.",
@@ -1343,7 +1377,7 @@ describe("runGuideGenerate", () => {
 
       const response = await runGuideGenerate(provider, catalog, tmpRoot, {
         intent: "Refactor the payment pipeline safely",
-        profileRef: "native:jcode/foo",
+        profileRef: "native:grok/foo",
         model: "mai-code-1.1-flash",
         effort: GuideEffort.Medium,
       })
@@ -1352,11 +1386,18 @@ describe("runGuideGenerate", () => {
       expect(response.profile.workflowId).toBe("deep-refactor")
       expect(response.candidates[0]?.prompt).toBe("Prompt Master: Do the focused thing.")
       // "deep-refactor" declares no launchAgent, so --agent must be omitted.
-      expect(response.candidates[0]?.command.args).toEqual(["run", "jcode", "foo", "--", "-p", "Prompt Master: Do the focused thing."])
+      expect(response.candidates[0]?.command.args).toEqual([
+        "run",
+        "grok",
+        "foo",
+        "--",
+        "-p",
+        "Prompt Master: Do the focused thing.",
+      ])
       expect(provider.optimizeCalls).toEqual([
         {
-          targetTool: "jcode terminal coding agent",
-          profileRef: "native:jcode/foo",
+          targetTool: "Grok Build CLI terminal coding agent",
+          profileRef: "native:grok/foo",
           bodyBudget: 8000,
           candidates: genCandidates().candidates,
         },
@@ -1409,14 +1450,14 @@ describe("runGuideGenerate", () => {
 
       const response = await runGuideGenerate(provider, catalog, tmpRoot, {
         intent: "Refactor the payment pipeline safely",
-        profileRef: "native:jcode/foo",
+        profileRef: "native:grok/foo",
         model: "test-model",
         effort: GuideEffort.Medium,
       })
 
       expect(optimizeInput).toEqual({
-        targetTool: "jcode terminal coding agent",
-        profileRef: "native:jcode/foo",
+        targetTool: "Grok Build CLI terminal coding agent",
+        profileRef: "native:grok/foo",
         bodyBudget: 8000,
         candidates: generatedCandidates,
       })
@@ -1466,7 +1507,7 @@ describe("runGuideGenerate", () => {
       await expect(
         runGuideGenerate(provider, catalog, tmpRoot, {
           intent: "Refactor the payment pipeline safely",
-          profileRef: "native:jcode/foo",
+          profileRef: "native:grok/foo",
           model: "test-model",
           effort: GuideEffort.Medium,
         }),
@@ -1517,7 +1558,7 @@ describe("runGuideGenerate", () => {
 
       const response = await runGuideGenerate(provider, catalog, tmpRoot, {
         intent: "Refactor the payment pipeline safely",
-        profileRef: "native:jcode/foo",
+        profileRef: "native:grok/foo",
         model: "test-model",
         effort: GuideEffort.Medium,
       })
@@ -1779,7 +1820,7 @@ describe("runGuideGenerate", () => {
       ])
       expect(response.candidates[0]).toMatchObject({
         title: "Normalized optimizer echo",
-        prompt: "/ce-compound mode:non-interactive " + "Rewrite the repository learning.",
+        prompt: "/ce-compound mode:non-interactive Rewrite the repository learning.",
         notes: "The optimizer omitted the authored fixed argument.",
       })
       expect(response.candidates[1]?.prompt).toBe(
@@ -1790,7 +1831,9 @@ describe("runGuideGenerate", () => {
       expect(response.candidates[0]?.prompt.match(/\/ce-compound/gu)).toHaveLength(1)
       expect(response.candidates[0]?.prompt.match(/mode:non-interactive/gu)).toHaveLength(1)
       expect(response.candidates[0]?.command.args).toEqual([
-        "run", "codex", "pstack",
+        "run",
+        "codex",
+        "pstack",
         "--",
         "/ce-compound mode:non-interactive Rewrite the repository learning.",
       ])
@@ -1914,7 +1957,9 @@ describe("publicGuideLaunchCommand", () => {
 
   it("throws for an unknown profile reference", () => {
     const catalog = buildCatalog("/tmp-unused")
-    expect(() => publicGuideLaunchCommand(catalog, "native:copilot/does-not-exist", "x", "draft")).toThrow(GuideServiceError)
+    expect(() => publicGuideLaunchCommand(catalog, "native:copilot/does-not-exist", "x", "draft")).toThrow(
+      GuideServiceError,
+    )
   })
 
   it("rejects a workflow agent on a native launcher without agent support", () => {
@@ -1932,9 +1977,9 @@ describe("publicGuideLaunchCommand", () => {
 
   it("does not carry another workflow's agent into a plain launch", () => {
     const catalog = buildCatalog("/tmp-unused")
-    const command = publicGuideLaunchCommand(catalog, "native:copilot/prime-agent", "say hello world", "review")
+    const command = publicGuideLaunchCommand(catalog, "native:copilot/lead-agent", "say hello world", "review")
     expect(command.executable).toBe("trx")
-    expect(command.args).toEqual(["run", "copilot", "prime-agent", "--", "-i", "say hello world"])
+    expect(command.args).toEqual(["run", "copilot", "lead-agent", "--", "-i", "say hello world"])
   })
 
   it("rejects an unknown workflow rather than silently dropping its launch settings", () => {
@@ -1974,20 +2019,16 @@ describe("selectedProfileFromCatalogRef", () => {
       GuideServiceError,
     )
   })
-
-
 })
 
 describe("guideTargetTool", () => {
   it("describes known harness agents and keeps unknown harness ids", () => {
     const catalog = buildCatalog("/tmp-unused")
     expect(guideTargetTool(catalog, "native:codex/pstack")).toBe("Codex CLI terminal coding agent")
-    expect(guideTargetTool(catalog, "native:copilot/prime-agent")).toBe("GitHub Copilot CLI terminal coding agent")
-    expect(guideTargetTool(catalog, "native:jcode/foo")).toBe("jcode terminal coding agent")
+    expect(guideTargetTool(catalog, "native:copilot/lead-agent")).toBe("GitHub Copilot CLI terminal coding agent")
+    expect(guideTargetTool(catalog, "native:grok/foo")).toBe("Grok Build CLI terminal coding agent")
     expect(guidePromptTarget("constructor")).toBe("constructor")
   })
-
-
 })
 
 // ---------------------------------------------------------------------------
@@ -2009,8 +2050,8 @@ describe("literalGuideMatch", () => {
     expect(candidates).toHaveLength(4)
     const refs = candidates.map((candidate) => `native:${candidate.harness}/${candidate.profiles.join("+")}`)
     expect(new Set(refs).size).toBe(candidates.length)
-    // native:jcode/foo's deep-refactor workflow shares the most terms with the intent.
-    expect(candidates[0]).toMatchObject({ harness: "jcode", profiles: ["foo"] })
+    // native:grok/foo's deep-refactor workflow shares the most terms with the intent.
+    expect(candidates[0]).toMatchObject({ harness: "grok", profiles: ["foo"] })
     expect(candidates[0]?.workflowId).toBe("deep-refactor")
     for (const candidate of candidates) {
       expect(candidate.confidence).toBeGreaterThanOrEqual(0)
@@ -2076,14 +2117,17 @@ describe("literalGuideMatch", () => {
     const refs = literalGuideMatch(comparisonCatalog, "Refactor the payment pipeline").map(
       ({ harness, profiles }) => `native:${harness}/${profiles.join("+")}`,
     )
-    expect(refs.indexOf("native:codex/pstack")).toBeLessThan(refs.indexOf("native:jcode/foo"))
+    expect(refs.indexOf("native:codex/pstack")).toBeLessThan(refs.indexOf("native:grok/foo"))
   })
 
   it("throws when the catalog has fewer than three profiles", () => {
     const tinyCatalog = compositionFixtureCatalog([
       compositionFixtureEntry({
-        harness: "codex", profile: "pstack", description: "Codex host-native launcher.",
-        headless: headless({ prompt: true }), guide: guideCdxHve,
+        harness: "codex",
+        profile: "pstack",
+        description: "Codex host-native launcher.",
+        headless: headless({ prompt: true }),
+        guide: guideCdxHve,
         commandPath: "/opt/trellage/codex/bin/trx",
       }),
     ])
@@ -2093,7 +2137,7 @@ describe("literalGuideMatch", () => {
 
 describe("templatePromptCandidates", () => {
   it("replaces {{intent}} and produces three distinct provider-shaped candidates", () => {
-    const candidates = templatePromptCandidates(guidePrimeAgent, "review", "check the latest diff")
+    const candidates = templatePromptCandidates(guideLeadAgent, "review", "check the latest diff")
     expect(candidates).toHaveLength(3)
     const prompts = candidates.map((c) => c.prompt)
     expect(new Set(prompts).size).toBe(3)
@@ -2106,12 +2150,12 @@ describe("templatePromptCandidates", () => {
   })
 
   it("throws for an unknown workflow id", () => {
-    expect(() => templatePromptCandidates(guidePrimeAgent, "does-not-exist", "x")).toThrow(GuideServiceError)
+    expect(() => templatePromptCandidates(guideLeadAgent, "does-not-exist", "x")).toThrow(GuideServiceError)
   })
 
   it("keeps required workflow activation markers before Markdown fallback sections", () => {
     const guide: ProfileGuideV1 = {
-      ...guidePrimeAgent,
+      ...guideLeadAgent,
       workflows: [
         {
           id: "poteto",
@@ -2260,8 +2304,7 @@ describe("templatePromptCandidates", () => {
           description: "Drive an implementation from a failing test.",
           skill: "test-driven-development",
           examples: ["Fix this regression test-first"],
-          promptTemplate:
-            "Use the test-driven-development and systematic-debugging skills to\n" + "address {{intent}}.",
+          promptTemplate: "Use the test-driven-development and systematic-debugging skills to\naddress {{intent}}.",
         },
       ],
     }
@@ -2269,7 +2312,7 @@ describe("templatePromptCandidates", () => {
     const candidates = templatePromptCandidates(superpowersGuide, "test-driven-development", intent)
 
     expect(candidates[0].prompt).toBe(
-      "Use the test-driven-development and systematic-debugging skills to\n" + "address the queue retry race.",
+      "Use the test-driven-development and systematic-debugging skills to\naddress the queue retry race.",
     )
     expect(candidates[0].prompt.endsWith("..")).toBe(false)
   })
@@ -2331,7 +2374,8 @@ describe("templatePromptCandidates", () => {
       workflowId: "vault-backed-research",
       command: "/hyperresearch:deep-research",
       body: "Compare passkeys with passwords for enterprise support costs.",
-      prefix: "/hyperresearch:deep-research Research the evidence that should inform this request before implementation: ",
+      prefix:
+        "/hyperresearch:deep-research Research the evidence that should inform this request before implementation: ",
       suffix:
         "\n\nFind relevant prior art and source-backed evidence, identify unresolved questions and risks,\n" +
         "compare implementation options, and explain how the findings should change the approach.",

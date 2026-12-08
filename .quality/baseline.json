@@ -1381,10 +1381,6 @@
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
           "sha256": "9f5337d3627f3fe5a8624f7fe037361162763f099ccecfa8c4b73a7f76d10b61"
         },
-        "packages/trellage-runtime/test/native-run/omp-process.test.ts": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "sha256": "ba18f5c83db8f280289fa4d4dac6a18f672b9f8f3c989bffffc00276e222139d"
-        },
         "packages/trellage-runtime/test/native-run/prerequisites.test.ts": {
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
           "sha256": "2dbe34d9a23ca31ee7368977aeb2c839aa87e89882cfa427412ce0399ed921b0"
@@ -2401,14 +2397,6 @@
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
           "sha256": "b208638a94962fd2c6ff1e2a5634ec006064041560affb1ab8ce435e7e6a4872"
         },
-        "prototypes/trellage-agency-profiles/catalog.json": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "sha256": "2ed1f30ecc6c5d0ec1386973a93475758810dd7cea91d3324f4efc3e4c17dfaa"
-        },
-        "prototypes/trellage-claude-common/manual-skills.ts": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "sha256": "001e808f82f79054aa7a0ba3071628507addb4bf8e25955256d2c611a391b525"
-        },
         "prototypes/trellage-claude-common/native-skills.ts": {
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
           "sha256": "67791fbdf945952482870fd768b71bad9d199415b6edb61383a60432f7456f10"
@@ -2416,10 +2404,6 @@
         "prototypes/trellage-claude-common/tests/composed-instructions.test.ts": {
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
           "sha256": "b66080aba6062fbd040bed59c1210ee484c773d8beb1a38f41fa5f2c398d084c"
-        },
-        "prototypes/trellage-claude-common/tests/manual-skills.test.ts": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "sha256": "a6e6c738eae2db504e9d0cd36bdc463b0e5a838ca295dc3897d570b7b40b0ae4"
         },
         "prototypes/trellage-claude-common/tests/native-skills.test.ts": {
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
@@ -2436,18 +2420,6 @@
         "prototypes/trellage-copilot-profiles/catalog.json": {
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
           "sha256": "59abeb6c3093459ade80e618c71d6151267858222600b959a9d0cc6f88180242"
-        },
-        "prototypes/trellage-jcode-profiles/catalog.json": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "sha256": "74fa221b2949c6f69a76bb309ed70886606ed3948d3a73268a1e82c07b1b017b"
-        },
-        "prototypes/trellage-omp-profiles/catalog.json": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "sha256": "8ba35d6d90800dbeabf8d794fc8390abb179ff986b604d7dcf9dfdb275c9778c"
-        },
-        "prototypes/trellage-omp-profiles/tests/canonical-acceptance.ts": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "sha256": "3fc8d9f887cc0b72056ab0f83a7ff5aaedddb380737a6ae503ceafbd5c9c6021"
         },
         "scripts/evaluate-profile-guides.ts": {
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
@@ -2516,10 +2488,6 @@
         "scripts/exhaustive-guide-world.ts": {
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
           "sha256": "2442ecdbfd2ebeb96be3ac13554f12f931957b91594f48abb67191a155d6328a"
-        },
-        "scripts/exhaustive-host-admission.ts": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "sha256": "b4b58a22ca6793f9a01c5215ba0f13644e16d82a95f9416b450d2560a5453dd4"
         },
         "scripts/exhaustive-preview-domains.ts": {
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
@@ -3038,11 +3006,6 @@
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
           "reviewBy": "2027-02-07",
           "sha256": "7889696170a26136934063049560deea24db5d7695744769d6dae78f8f8da9da"
-        },
-        "packages/trellage-runtime/test/native-run/nodecode-mcp.test.ts": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "reviewBy": "2027-02-07",
-          "sha256": "17ee08c53872748e5a66bfde3a29316ba2b0a53a16ef39a2899182efd0e3a17d"
         },
         "packages/trellage-runtime/test/native-run/run.test.ts": {
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
@@ -3664,18 +3627,6 @@
     },
     "ruff-format": {
       "files": {
-        "pocs/nodecode-skills/native-probe.py": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "sha256": "11c18fadcb42f6ac7f3c2b8ff1c190c1da310e3b9bfc30d3e5a22007b62174dd"
-        },
-        "prototypes/trellage-omp-profiles/tests/run-contract.py": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "sha256": "619138c1f138fd21f54fa2f942c7dbd211bc50457f4fe85cefb9021ecdac61b6"
-        },
-        "prototypes/trellage-omp-profiles/tests/test-fixture.py": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "sha256": "66fcd7f159ef8566ed49b3cba101527054a283a8781d8fdc438dbb745acb437c"
-        },
         "prototypes/trellage-router/tests/pty_driver.py": {
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
           "sha256": "00466af2dd31da248d4894f8b4a43038d09f252542b8b467a936a0bceefc3f40"
@@ -3969,10 +3920,6 @@
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
           "sha256": "dec10526f31f1e0a4f2166859a8f0d8e357b107d317865534583e3af13ea68de"
         },
-        "pocs/nodecode-skills/native-findings.md": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "sha256": "603b55ec1bbe6a92044dbcb3352f9a14dea7aa60ee473179a77b52eb6ba8cc15"
-        },
         "profile-guides/native/claude/blog.md": {
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
           "sha256": "9b10e7560e5633f1d744377d21757b0d4c0210eeea5a094baae495375fdce478"
@@ -4004,10 +3951,6 @@
         "profile-guides/native/claude/social-media.md": {
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
           "sha256": "291961edc15fcfe5b92fed45c7073772f87a218f3d01239f64517cc9065e52b8"
-        },
-        "profile-guides/native/jcode/default.md": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "sha256": "5dba680fa8ca786e02c523b6a653b4db9361c33cac9a20fddaf0e622d2eaca0a"
         },
         "profile-guides/native/pi/firstmate.md": {
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
@@ -4061,10 +4004,6 @@
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
           "sha256": "e2171f6fe1a00842ece293daebf77da5c96d9b9980a02ad5d33f0afc5c23b09c"
         },
-        "prototypes/trellage-omp-profiles/README.md": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "sha256": "c34c192b25e26e11c4f098fee9d656028609f8eac679a3e7e3fdaf62b4f47dab"
-        },
         "prototypes/trellage-router/README.md": {
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
           "sha256": "ed594c9199216d5ba10e3d94c5677a01498f03cca2d9de6479f22ccdf823cc32"
@@ -4092,31 +4031,6 @@
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
           "reviewBy": "2027-02-07",
           "sha256": "7ef4aad23c63465d78b5a7ba8a3c3a3239e76a8a6bd319a5cf51f1a8ec5bcc35"
-        },
-        "prototypes/trellage-agency-profiles/bin/agx": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "reviewBy": "2027-02-07",
-          "sha256": "7c0f2ffdff9f59bc8bcdf9466b93fe3e95d97252d64704d74842e3e073eb7253"
-        },
-        "prototypes/trellage-agency-profiles/install.sh": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "reviewBy": "2027-02-07",
-          "sha256": "23c798e7d232e68f93a542bf61a9af460d6e5380c506c3b9dda9bb18214ee54b"
-        },
-        "prototypes/trellage-agency-profiles/tests/contract.sh": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "reviewBy": "2027-02-07",
-          "sha256": "1073acbbaadd162e261e41a877aec9fd986aef3a6de2f6fdbe53edbfd27dc516"
-        },
-        "prototypes/trellage-agency-profiles/tests/live.sh": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "reviewBy": "2027-02-07",
-          "sha256": "7e9c96ab1d911f3bac11d4c9b5904cbdd8ae320f6d8b0a75629221bd2125b682"
-        },
-        "prototypes/trellage-agency-profiles/uninstall.sh": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "reviewBy": "2027-02-07",
-          "sha256": "de9c8915fed8d69f3d55e37e9cd810f9ff30169874c137ba7b7781467ab620f6"
         },
         "prototypes/trellage-claude-common/native-claude": {
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
@@ -4152,46 +4066,6 @@
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
           "reviewBy": "2027-02-07",
           "sha256": "139bf32b50c852acb8c19cb6916940411d733b63e2dc9ff9f17f1d9e8d4db86c"
-        },
-        "prototypes/trellage-jcode-profiles/bin/jcx": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "reviewBy": "2027-02-07",
-          "sha256": "7e6ac746b7f394290bbe8534dfe7999b0b4aad6bcfe10ca8489e1f4b10ddfc5e"
-        },
-        "prototypes/trellage-jcode-profiles/install.sh": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "reviewBy": "2027-02-07",
-          "sha256": "a9e978c258e08367c15928e5d9ca03e514bf18c6d5ecad5d0e42b87381341bcf"
-        },
-        "prototypes/trellage-jcode-profiles/tests/contract.sh": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "reviewBy": "2027-02-07",
-          "sha256": "ed6ab4bcf81383b02a131f6eb7eb862978a25b5244c7cebad83038bb706c1f5a"
-        },
-        "prototypes/trellage-jcode-profiles/uninstall.sh": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "reviewBy": "2027-02-07",
-          "sha256": "89625ae74a19ab76c9fd09a85ec6352feb6d6a988c8b89c345f3b5f3f5cb90fa"
-        },
-        "prototypes/trellage-omp-profiles/bin/omp": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "reviewBy": "2027-02-07",
-          "sha256": "9fb47aa512461e56d5dc854b6573d0a45af945156ab2dc5a35c7af4bafd06e3a"
-        },
-        "prototypes/trellage-omp-profiles/install.sh": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "reviewBy": "2027-02-07",
-          "sha256": "193c191ef5596fbe58420a48572aa83eb48dbca4b06b23a199cb51084d5f87db"
-        },
-        "prototypes/trellage-omp-profiles/tests/contract.sh": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "reviewBy": "2027-02-07",
-          "sha256": "d1449e59d600c4285d819f7ee9e3158a6aa30a2c950af6326c7f9975f77dfe90"
-        },
-        "prototypes/trellage-omp-profiles/uninstall.sh": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "reviewBy": "2027-02-07",
-          "sha256": "165c7835f060e4820709825ff346daea01c2d57d844ef3bbca8162b6d0e9f0c7"
         },
         "prototypes/trellage-router/bin/trx": {
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
@@ -4298,11 +4172,6 @@
           "reviewBy": "2027-02-07",
           "sha256": "2d2b27fb5c0693744aa5d9d0b46518a971b75be42ff39bf60fe6e67ea48ba07b"
         },
-        "tests/native-harness-version.sh": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "reviewBy": "2027-02-07",
-          "sha256": "d7287033be26339f8939f0692b845c37961fe4327d6ad424875256bcdf0da669"
-        },
         "tests/run_list_contract.sh": {
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
           "reviewBy": "2027-02-07",
@@ -4350,7 +4219,7 @@
           "sha256": "117532389a4e260a2c67bc9c409b5f7ed7ff9fd695d31b64dd375b962ef62772"
         }
       },
-      "settings": "76710c32e3e7ab72d6c9effaf7058a1c451636992b3dd53a4732b43eea4e031e"
+      "settings": "3b998c4c70545c508865825b7ead5047cf89a3804c10e27904a74c48e08067e8"
     }
   },
   "version": 1

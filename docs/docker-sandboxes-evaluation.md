@@ -50,7 +50,7 @@ Do not adopt `sbx` — not as a runtime backend, not as a template target, not a
 ## 3. Why — the blocking defect
 
 A custom `sbx` template must be built **`FROM docker/sandbox-templates:<agent>`**
-(https://docs.docker.com/ai/sandboxes/customize/templates/). That base is Docker's image, referenced
+(<https://docs.docker.com/ai/sandboxes/customize/templates/>). That base is Docker's image, referenced
 by a mutable tag Docker controls, and it ships Docker's own copy of the agent harness. Docker's docs
 show only tag references for `sbx run --template`; digest references are not documented as
 supported.
@@ -138,7 +138,7 @@ constraints on any such work, recorded so they are not rediscovered:
   repository, so extending it into an allow-listing gateway means cross-repo work and a
   version-compatibility surface between two repos. It is also the network for only three of the five
   profile groups: `packages/trellage-cli/src/application.ts:1733` places `copilot` and `pi` kinds on
-  the stock `bridge`, so `copilot-hve` and `pi-oh-my-pi` would gain no egress control from it. Decide
+  the stock `bridge`, so `copilot-hve` and the `pi` profile would gain no egress control from it. Decide
   and document what happens to those two before designing around the proxy.
 - **Some profiles need broad web access to do their job.** `claude-research`, `claude-blog`, and
   `claude-social-media` use WebSearch and WebFetch as their primary function. Default-deny may be

@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest"
 
 import type { AdminProfileEntry } from "../src/admin-model.ts"
 import type { AdminStatus } from "../src/admin-status.ts"
-import { adminProfileType, adminTableColumnWidths, filterAdminProfiles, resolveAdminViewState, sortAdminProfiles } from "../src/admin-table.ts"
+import {
+  adminProfileType,
+  adminTableColumnWidths,
+  filterAdminProfiles,
+  resolveAdminViewState,
+  sortAdminProfiles,
+} from "../src/admin-table.ts"
 
 const entry = (overrides: Partial<AdminProfileEntry>): AdminProfileEntry => ({
   ref: overrides.ref ?? "native:copilot/hve",
@@ -36,11 +42,11 @@ const fixture: ReadonlyArray<AdminProfileEntry> = [
     health: "unsupported",
   }),
   entry({
-    ref: "native:prime/prime-agent",
-    launcher: "prime",
-    harness: "prime",
-    name: "prime-agent",
-    description: "Native prime agent.",
+    ref: "native:claude/plan-agent",
+    launcher: "claude",
+    harness: "claude",
+    name: "plan-agent",
+    description: "Native plan agent.",
     health: "unhealthy",
   }),
 ]
@@ -49,7 +55,7 @@ describe("filterAdminProfiles", () => {
   it("is a pure, case-insensitive substring match with no false positives or negatives", () => {
     expect(filterAdminProfiles(fixture, "hve").map((e) => e.ref)).toEqual(["native:copilot/hve"])
     expect(filterAdminProfiles(fixture, "PSTACK").map((e) => e.ref)).toEqual(["native:example-unsupported/pstack"])
-    expect(filterAdminProfiles(fixture, "prime agent").map((e) => e.ref)).toEqual(["native:prime/prime-agent"])
+    expect(filterAdminProfiles(fixture, "plan agent").map((e) => e.ref)).toEqual(["native:claude/plan-agent"])
     expect(filterAdminProfiles(fixture, "nonexistent")).toEqual([])
   })
 
@@ -58,7 +64,7 @@ describe("filterAdminProfiles", () => {
   })
 
   it("matches on description as well as name", () => {
-    expect(filterAdminProfiles(fixture, "native prime").map((e) => e.ref)).toEqual(["native:prime/prime-agent"])
+    expect(filterAdminProfiles(fixture, "native plan").map((e) => e.ref)).toEqual(["native:claude/plan-agent"])
   })
 })
 
@@ -66,9 +72,9 @@ describe("sortAdminProfiles", () => {
   it("sorts stably by name, ascending and descending, without mutating the input", () => {
     const copy = [...fixture]
     const ascending = sortAdminProfiles(fixture, "name", "asc")
-    expect(ascending.map((e) => e.name)).toEqual(["hve", "prime-agent", "pstack"])
+    expect(ascending.map((e) => e.name)).toEqual(["hve", "plan-agent", "pstack"])
     const descending = sortAdminProfiles(fixture, "name", "desc")
-    expect(descending.map((e) => e.name)).toEqual(["pstack", "prime-agent", "hve"])
+    expect(descending.map((e) => e.name)).toEqual(["pstack", "plan-agent", "hve"])
     expect(fixture).toEqual(copy)
   })
 
@@ -107,7 +113,8 @@ describe("adminProfileType", () => {
 })
 
 describe("adminTableColumnWidths", () => {
-  const statuses = (pairs: ReadonlyArray<readonly [string, AdminStatus]>): ReadonlyMap<string, AdminStatus> => new Map(pairs)
+  const statuses = (pairs: ReadonlyArray<readonly [string, AdminStatus]>): ReadonlyMap<string, AdminStatus> =>
+    new Map(pairs)
 
   it("reserves at least enough width for each column header", () => {
     const widths = adminTableColumnWidths([], new Map(), 120)
@@ -127,9 +134,9 @@ describe("adminTableColumnWidths", () => {
 
   it("sums to at most the available width bounded by the terminal width", () => {
     const widths = adminTableColumnWidths(fixture, statuses(fixture.map((e) => [e.ref, "idle"] as const)), 100)
-    expect(widths.harness + widths.name + widths.type + widths.status + widths.version + widths.latestVersion).toBeLessThanOrEqual(
-      100,
-    )
+    expect(
+      widths.harness + widths.name + widths.type + widths.status + widths.version + widths.latestVersion,
+    ).toBeLessThanOrEqual(100)
   })
 
   it("widens the version and latest-version columns to fit a longer checked value", () => {

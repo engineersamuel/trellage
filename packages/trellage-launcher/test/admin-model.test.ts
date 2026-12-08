@@ -56,7 +56,6 @@ const fixtureCatalog = (): CompositionCatalog => ({
       harness: "copilot",
       profiles: ["hve"],
       kind: "preset",
-      canonicalHarness: true,
       description: "Copilot native launcher.",
       headless,
       herdrCompatibility: { status: "supported" },
@@ -69,7 +68,6 @@ const fixtureCatalog = (): CompositionCatalog => ({
       harness: "codex",
       profiles: ["pstack"],
       kind: "preset",
-      canonicalHarness: true,
       description: "Codex native launcher.",
       headless,
       herdrCompatibility: { status: "supported" },
@@ -82,25 +80,12 @@ const fixtureCatalog = (): CompositionCatalog => ({
 
 describe("nativeLauncherCapabilities", () => {
   it("exposes inventory for every canonical harness and lifecycle actions only for mapped rows", () => {
-    for (const harness of [
-      "agency",
-      "copilot",
-      "codex",
-      "claude",
-      "fx",
-      "grok",
-      "headlong",
-      "jcode",
-      "omp",
-      "pi",
-      "uji",
-    ]) {
+    for (const harness of ["copilot", "codex", "claude", "grok", "pi"]) {
       expect(nativeLauncherCapabilities(harness).inventorySupported).toBe(true)
     }
     expect(nativeLauncherCapabilities("copilot", { runtime: "cpx", profile: "hve" }).doctorSupported).toBe(true)
     expect(nativeLauncherCapabilities("grok", null).doctorSupported).toBe(false)
-    expect(nativeLauncherCapabilities("uji", null).harnessVersionSupported).toBe(true)
-    expect(nativeLauncherCapabilities("headlong", null).harnessVersionSupported).toBe(false)
+    expect(nativeLauncherCapabilities("pi", null).harnessVersionSupported).toBe(true)
   })
 
   it("fails closed for an unrecognized future native launcher", () => {

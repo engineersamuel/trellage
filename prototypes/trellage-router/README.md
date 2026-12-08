@@ -15,10 +15,7 @@ also require Node.js. Install the root source workspace dependencies with
 
 ```sh
 (cd ../trellage-copilot-profiles && ./install.sh)
-(cd ../trellage-agency-profiles && ./install.sh)
 (cd ../trellage-claude-profiles && ./install.sh)
-(cd ../trellage-jcode-profiles && ./install.sh)
-(cd ../trellage-omp-profiles && ./install.sh)
 ./install.sh
 ```
 
@@ -43,17 +40,9 @@ or unrelated paths instead of replacing them.
 
 ```sh
 trx
-trx run agency azure
 trx run copilot hve -- --prompt "Reply exactly OK"
 trx run copilot tufte-vdqi
-trx run fx default
-trx run fx default -- ask "explain this repository"
-trx run fx default --plan
 trx run claude default
-trx run uji default
-trx run uji default --model copilot-proxy-rs/gpt-4.1 --effort high
-trx run empryo default
-trx run empryo default --model claude-sonnet-5.5 --effort high
 trx run --model gpt-5.6-terra
 trx list
 trx list --json
@@ -83,7 +72,6 @@ paths stop the launch. Installed
 
 ```sh
 mise run trx
-mise run trx -- run agency azure
 mise run trx -- run copilot tufte-vdqi
 mise run trx -- run claude default
 mise run trx -- run --model gpt-5.6-terra
@@ -91,9 +79,6 @@ mise run trx -- list --json
 mise run trx -- guide --intent "Write a technical LinkedIn post"
 mise run trx -- guide "$(cat /tmp/large-prompt.md)" --ui-variant split
 ```
-
-`mise run trx -- run agency azure` launches Agency without opening the
-composer. Remaining arguments are forwarded to Agency's managed Copilot CLI.
 
 Direct runs use the selected harness adapter. For example,
 `mise run trx -- run claude default` does not require `cpx` or `cldx` on
@@ -409,11 +394,10 @@ The scrollable view includes both stdout and stderr for the retained runs.
 Use PageUp/PageDown to scroll and `q` or Esc to return to the list.
 Output history is kept only for the current Admin session, not in a log file.
 
-Copilot, Codex, and Claude update once per shared host binary. Oh My Pi, JCode,
-and Pi Coding Agent use `trx upgrade HARNESS PROFILE` once per shared
-runtime. Grok, Uji, Fx, Headlong, and Agency are externally managed: Admin shows
-their installed version when the harness exposes one, but does not offer a fake
-updater. Plugin updates are not used as a substitute.
+Copilot, Codex, and Claude update once per shared host binary. Pi Coding
+Agent uses `trx upgrade HARNESS PROFILE` once per shared runtime. Grok is
+externally managed: Admin shows its installed version when the harness exposes
+one, but does not offer a fake updater. Plugin updates are not used as a substitute.
 
 Updates run sequentially within a group and report each profile's result.
 A failed profile does not stop the remaining profiles. Version data is
@@ -480,44 +464,6 @@ same harness and profile catalog as `trx list`.
 without opening the composer. Profiles after the harness are combined in order,
 and arguments after `--` pass to the harness.
 
-Uji is available directly as `trx run uji default`. It appears in the
-harness-centric `trx list`, but it is not a managed lifecycle catalog entry.
-Trellage writes an isolated Uji config with the selected skills and instructions.
-It routes requests through the local `copilot-proxy-rs` OpenAI Responses
-endpoint and stores sessions per composition. Uji keeps using its normal data directory for sign-in credentials.
-The default model is `copilot-proxy-rs/gpt-6-astra`. The first launch loads Uji's
-official skills pack. Use `--model copilot-proxy-rs/ID` to select another proxy
-model. Trellage also provides `proxy_preflight` (local health and model-list
-checks), `repo_brief` (Git status and diff summary without file contents), and
-`knowledge_search` (approved search of the local `secondbrain` index).
-Knowledge search asks for approval and searches only its `system`, `projects`,
-`areas`, `wiki`, `actions`, and `outputs` collections. It does not query raw
-sources or private notes. `repo_brief` returns file paths and diff statistics,
-not file contents.
-Uji starts with its tool policy set to `default = "allow"`, so built-in file
-and command tools run without an approval prompt. This is unrestricted host
-execution. Use Uji's policy configuration if you need approval prompts or
-restrictions.
-
-The Lua plugin source is tracked in
-`packages/trellage-runtime/src/native-run/uji-tools.lua`. Each generated Uji
-composition copies it into `plugin/`; its content hash is part of the generation
-identity, so a refreshed Trellage runtime installs changed tools on the next
-launch without a separate plugin update step.
-
-Empryo is available directly as `trx run empryo default`. Like Uji, it is not a
-managed lifecycle catalog entry. Empryo reads settings only from
-`~/.empryo/config.json` and its TUI ignores `--model`, so before each launch
-Trellage adds a `copilot-proxy-rs` custom provider
-(`http://127.0.0.1:8080/v1`, no API key) to that file and sets `defaultModel`
-and `performance.effort`. Other keys are kept. A bare `--model ID` routes
-through the proxy; `--model PROVIDER/ID` selects another Empryo provider. The
-default is `copilot-proxy-rs/gpt-6.1-sol` at medium effort. Plain `empryo`
-launches outside trx use the last model trx wrote. Launch fails rather than
-overwrite an existing `copilot-proxy-rs` provider with a different `baseURL`.
-Trellage adds no skills, and Empryo sessions and state stay in the host
-`~/.empryo`. The binary is `~/.empryo/bin/empryo`, or `TRELLAGE_EMPRYO_BIN`.
-
 The first setup or launch through any Native harness fetches the
 `native-common` bundle from the approved repositories' current default
 branches. The shared snapshot is then reused without network access.
@@ -562,11 +508,6 @@ Clean runs support `claude`, `codex`, `copilot`, and `pi`. Other harnesses
 refuse to launch and print the reason:
 
 - `grok` loads repository instructions, skills, agents, and MCP servers in a trusted folder.
-- `omp` installs managed skills and profile overlays before every launch.
-- `agency` launches its managed Copilot profile.
-- `jcode` discovers repository context and cannot switch it off.
-- `fx` uses the host `HOME` and `~/.fx` by design.
-- `uji` workspace and tool isolation has not been verified.
 
 Some harnesses need more than flags:
 

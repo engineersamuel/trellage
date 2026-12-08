@@ -1,7 +1,6 @@
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
-import { access, mkdtemp, readFile, readdir, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { access, readFile, readdir } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { expect, test, vi } from "vitest"
@@ -217,6 +216,8 @@ test("engagement streams safe Copilot SDK activity while assessment is running",
   }
 }, 10_000)
 
+// Oxlint does not resolve this `test.extend` fixture as a test block, so it reports every expect below as standalone.
+/* oxlint-disable vitest/no-standalone-expect */
 const it = test.extend<{ guide: GuideTerminal }>({
   guide: async ({ onTestFailed }, use) => {
     const guide = await createGuideTerminal(entry, onTestFailed)
@@ -1085,14 +1086,23 @@ const augmentationCommand = (
   kind: "research" | "codebase",
   intent: string,
 ): RecordedCommand => {
-  const commands = commandEvents(events).filter((command) => command.executable === "npx" || command.args[0] === "run" && command.args[1] === "copilot")
+  const commands = commandEvents(events).filter(
+    (command) => command.executable === "npx" || (command.args[0] === "run" && command.args[1] === "copilot"),
+  )
   expect(commands).toHaveLength(1)
   const command = commands[0]
   assert(command !== undefined)
   expect(command.cwd).toBe(guide.root)
   if (kind === "research") {
     expect(command.executable).toBe(path.join(guide.root, "bin", "trx"))
-    expect(command.args).toEqual(["run", "copilot", "hve", "--", "-p", expect.stringContaining(`\n<request>\n${intent}\n</request>`)])
+    expect(command.args).toEqual([
+      "run",
+      "copilot",
+      "hve",
+      "--",
+      "-p",
+      expect.stringContaining(`\n<request>\n${intent}\n</request>`),
+    ])
     expect(command.args[5]).toContain("rpi-research")
   } else {
     expect(command.executable).toBe("npx")
@@ -1158,7 +1168,13 @@ it("does not discard a draft when Review is requested", async ({ guide }) => {
 it("shows the skill checks and keeps live tabs read-only at 80 columns", async ({ guide }) => {
   await guide.start(FixtureMode.OptimizeCancel, 80, 24, "Choose review scope")
   await selectOptimizeBase(guide)
-  await guide.pressAndWait(enter, "Choose reviewers", "[ ] Ponytail Review", "[ ] Fleet Review", "[ ] Matt Pocock Code Review")
+  await guide.pressAndWait(
+    enter,
+    "Choose reviewers",
+    "[ ] Ponytail Review",
+    "[ ] Fleet Review",
+    "[ ] Matt Pocock Code Review",
+  )
   await guide.pressAndWait(" ", "[x] Ponytail Review")
   await guide.pressAndWait(enter, "Confirm read-only review")
   await guide.pressAndWait(enter, "Live text is unverified")
@@ -1166,7 +1182,9 @@ it("shows the skill checks and keeps live tabs read-only at 80 columns", async (
   const report = await guide.finish("q", 130)
   const runs = report.events.filter((event) => event.kind === "optimize-review")
   expect(runs.map((run) => run.input.reviewerIds)).toEqual([["ponytail"]])
-  expect(report.events.filter((event) => event.kind === "optimize-approval" || event.kind === "optimize-changes")).toEqual([])
+  expect(
+    report.events.filter((event) => event.kind === "optimize-approval" || event.kind === "optimize-changes"),
+  ).toEqual([])
 }, 30_000)
 
 it("reviews a local customer brief and launches the checked Discovery lens without batch execution", async ({
@@ -1205,7 +1223,8 @@ it("reviews a local customer brief and launches the checked Discovery lens witho
     "run",
     "copilot",
     "hve",
-    "--", "--interactive",
+    "--",
+    "--interactive",
     "--agent",
     "hve-core:dt-coach",
     "--require-skill",
@@ -1262,7 +1281,8 @@ it.for([
     "run",
     "copilot",
     "hve",
-    "--", "--interactive",
+    "--",
+    "--interactive",
     "--agent",
     "hve-core:dt-coach",
     "--require-skill",
@@ -1276,7 +1296,7 @@ it.for([
   ]
   expect(command).toEqual({ executable: path.join(guide.root, "bin", "trx"), args })
   const commands = commandEvents(report.events)
-  const run = commands.filter(({ args }) => args[0] === "pane" && args[1] === "run")
+  const run = commands.filter(({ args: commandArgs }) => commandArgs[0] === "pane" && commandArgs[1] === "run")
   expect(run).toHaveLength(1)
   expect(run[0]?.args[3]).toBe(
     [
@@ -1293,7 +1313,7 @@ it.for([
       : action === "herdr-worktree-open"
         ? path.join(guide.root, "worktrees", "existing-canonical")
         : guide.root
-  const checks = commands.filter(({ args }) => args[0] === "workflow-check")
+  const checks = commands.filter(({ args: commandArgs }) => commandArgs[0] === "workflow-check")
   expect(checks.map(({ cwd }) => cwd)).toEqual([guide.root, finalCwd])
   expect(run[0]?.cwd).toBe(finalCwd)
 })
@@ -1471,7 +1491,13 @@ const confirmOptimizePane = async (guide: GuideTerminal): Promise<void> => {
 }
 
 const openOptimize = async (guide: GuideTerminal): Promise<void> => {
-  await guide.pressAndWait("o", "Optimize", "Runs skills on the whole repository", "[ ] First principles", "[ ] UI and CSS")
+  await guide.pressAndWait(
+    "o",
+    "Optimize",
+    "Runs skills on the whole repository",
+    "[ ] First principles",
+    "[ ] UI and CSS",
+  )
 }
 
 it("runs selected Optimize skills in the Copilot SDK without a change set or review", async ({ guide }) => {
@@ -1504,7 +1530,12 @@ it("runs selected Optimize skills in the Copilot SDK without a change set or rev
   assert(run.prompt.includes("## UI and CSS"))
   assert(run.prompt.includes("good-css.com"))
   assert(!run.prompt.includes("## Behavior preservation"))
-  assert.deepEqual(report.events.filter((event) => event.kind.startsWith("optimize-") && !["optimize-sdk", "optimize-skills"].includes(event.kind)), [])
+  assert.deepEqual(
+    report.events.filter(
+      (event) => event.kind.startsWith("optimize-") && !["optimize-sdk", "optimize-skills"].includes(event.kind),
+    ),
+    [],
+  )
   assert.equal(run.skillDirectory, undefined)
   assert.deepEqual(commandEvents(report.events), [])
 }, 30_000)
@@ -1535,7 +1566,10 @@ it("downloads the architecture skills before the SDK run and passes their direct
   await guide.pressAndWait(enter, "Profile recommendations")
   const report = await guide.finish("q", 130)
   const skills = report.events.filter((event) => event.kind === "optimize-skills")
-  assert.deepEqual(skills.map((event) => event.kind === "optimize-skills" && event.skillIds), [["improve-codebase-architecture"]])
+  assert.deepEqual(
+    skills.map((event) => event.kind === "optimize-skills" && event.skillIds),
+    [["improve-codebase-architecture"]],
+  )
   const [run] = report.events.filter((event) => event.kind === "optimize-sdk")
   assert(run?.kind === "optimize-sdk")
   assert.equal(run.skillDirectory, path.join(guide.root, "optimize-skills"))
@@ -1550,12 +1584,11 @@ it("hands selected Optimize skills to an agent harness in this terminal", async 
   await guide.pressAndWait(" ", "[x] Behavior preservation")
   await guide.pressAndWait(enter, "Agent harness in this terminal")
   await guide.pressAndWait(down, "> Agent harness in this terminal")
-  await guide.pressAndWait(enter, "Guide loads only the selected skills", "> Agency", "Pi", "Copilot", "Claude", "Codex", "JCode", "Grok")
+  await guide.pressAndWait(enter, "Guide loads only the selected skills", "> Pi", "Copilot", "Claude", "Codex", "Grok")
   assert(!guide.text().includes("copilot awesome"))
   await guide.pressAndWait("b", "> Copilot SDK in this terminal")
   await guide.pressAndWait(down, "> Agent harness in this terminal")
-  await guide.pressAndWait(enter, "> Agency")
-  await guide.pressAndWait(down, "> Pi")
+  await guide.pressAndWait(enter, "> Pi")
   await guide.pressAndWait(down, "> Copilot")
   await guide.pressAndWait(down, "> Claude")
   await guide.pressAndWait(down, "> Codex")
@@ -1581,8 +1614,7 @@ it("offers Herdr tab and worktree runners and creates a worktree from a checked 
   await guide.pressAndWait(down, "> Agent harness in this terminal")
   await guide.pressAndWait(down, "> Agent harness in a new Herdr tab")
   await guide.pressAndWait(down, "> Agent harness in a new Herdr worktree")
-  await guide.pressAndWait(enter, "> Agency")
-  await guide.pressAndWait(down, "> Pi")
+  await guide.pressAndWait(enter, "> Pi")
   await guide.pressAndWait(down, "> Copilot")
   await guide.pressAndWait(down, "> Claude")
   await guide.pressAndWait(down, "> Codex")
@@ -1606,16 +1638,21 @@ it("composes a harness with only the selected skills' managed skills", async ({ 
   await guide.pressAndWait(" ", "[x] UI and CSS")
   await guide.pressAndWait(enter, "Agent harness in this terminal")
   await guide.pressAndWait(down, "> Agent harness in this terminal")
-  await guide.pressAndWait(enter, "> Agency")
-  await guide.pressAndWait(down, "> Pi")
+  await guide.pressAndWait(enter, "> Pi")
   await guide.pressAndWait(down, "> Copilot")
   const report = await guide.finish(enter)
   assert(report.result.action === "current-terminal")
   const args = report.result.command.args
   assert.deepEqual(args.slice(0, args.indexOf("--")), [
-    "run", "copilot", "--no-always", "--model", "auto",
-    "--skill", "mattpocock/skills:improve-codebase-architecture",
-    "--skill", "mattpocock/skills:codebase-design",
+    "run",
+    "copilot",
+    "--no-always",
+    "--model",
+    "auto",
+    "--skill",
+    "mattpocock/skills:improve-codebase-architecture",
+    "--skill",
+    "mattpocock/skills:codebase-design",
   ])
   assert.deepEqual(args.slice(args.indexOf("--") + 1), ["-i", report.result.prompt])
   assert(report.result.prompt.includes("## UI and CSS"))
@@ -1629,7 +1666,10 @@ it("closes Optimize with Esc and returns to recommendations without launching", 
   await assertDeferredLaunch(guide)
   const report = await guide.finish("q", 130)
   assertCancelledQueue(report)
-  assert.deepEqual(report.events.filter((event) => event.kind === "optimize-sdk"), [])
+  assert.deepEqual(
+    report.events.filter((event) => event.kind === "optimize-sdk"),
+    [],
+  )
 }, 30_000)
 
 it("opens the current worktree directly without asking for a base or matching a prompt", async ({ guide }) => {
@@ -1656,7 +1696,10 @@ it("opens the current worktree directly without asking for a base or matching a 
     [],
   )
   const submissions = report.events.filter((event) => event.kind === "optimize-changes")
-  assert.deepEqual(submissions.map((event) => event.request.paths), [["src/login.ts", "notes.txt"]])
+  assert.deepEqual(
+    submissions.map((event) => event.request.paths),
+    [["src/login.ts", "notes.txt"]],
+  )
   assert.deepEqual(
     submissions.flatMap((event) => event.request.approval.findings.map((finding) => finding.id)),
     ["ponytail:1"],
@@ -1726,10 +1769,7 @@ test.for([FixtureMode.Terminal, FixtureMode.Herdr])(
     try {
       await guide.start(mode, 80, 30, "Review changes")
       if (mode === FixtureMode.Terminal) await selectOptimizeBase(guide)
-      await guide.waitForText(
-        "Confirm target",
-        `Branch base: ${mode === FixtureMode.Terminal ? "main" : "base"}`,
-      )
+      await guide.waitForText("Confirm target", `Branch base: ${mode === FixtureMode.Terminal ? "main" : "base"}`)
       assert(guide.text().includes('[x] "code.ts" (branch)'))
       assert(guide.text().includes('[x] "dirty.ts" (staged, unstaged)'))
       assert(guide.text().includes('[ ] "linked.ts"'))
@@ -1761,10 +1801,10 @@ it("reopens a saved no-change review without new model calls or implementation",
   await guide.waitForText("· complete ·")
   await guide.pressAndWait(enter, "No change recommended.", "Findings selected: 0")
   const report = await guide.finish("q", 130)
-  assert.equal(report.events.filter((entry) => entry.kind === "optimize-review").length, 1)
-  assert.equal(report.events.filter((entry) => entry.kind === "optimize-history").length, 2)
+  assert.equal(report.events.filter((event) => event.kind === "optimize-review").length, 1)
+  assert.equal(report.events.filter((event) => event.kind === "optimize-history").length, 2)
   assert.equal(
-    report.events.filter((entry) => entry.kind === "optimize-approval" || entry.kind === "optimize-changes").length,
+    report.events.filter((event) => event.kind === "optimize-approval" || event.kind === "optimize-changes").length,
     0,
   )
 }, 30_000)
@@ -1781,9 +1821,9 @@ it("keeps an incomplete review out of approval", async ({ guide }) => {
   await guide.pressAndWaitForInput(enter)
   await guide.readScreen((screen) => expect(screen).not.toContain("Enter approve selected"))
   const report = await guide.finish("q", 130)
-  assert.equal(report.events.filter((entry) => entry.kind === "optimize-review").length, 1)
+  assert.equal(report.events.filter((event) => event.kind === "optimize-review").length, 1)
   assert.equal(
-    report.events.filter((entry) => entry.kind === "optimize-approval" || entry.kind === "optimize-changes").length,
+    report.events.filter((event) => event.kind === "optimize-approval" || event.kind === "optimize-changes").length,
     0,
   )
 }, 30_000)
@@ -1796,8 +1836,8 @@ it("cancels reviewers and leaves an inspectable incomplete record", async ({ gui
   await guide.pressAndWait(enter, "Live text is unverified", "Esc cancel")
   await guide.pressAndWait("\u001b", "Review failed", "Review cancelled by the user.")
   const report = await guide.finish("q", 130)
-  assert.equal(report.events.filter((entry) => entry.kind === "optimize-review").length, 1)
-  assert.equal(report.events.filter((entry) => entry.kind === "optimize-changes").length, 0)
+  assert.equal(report.events.filter((event) => event.kind === "optimize-review").length, 1)
+  assert.equal(report.events.filter((event) => event.kind === "optimize-changes").length, 0)
 }, 30_000)
 
 it("prints three explicit Codex goal approaches and edits only the selected body", async ({ guide }) => {
@@ -1868,7 +1908,7 @@ it("keeps a long Unicode goal accessible and excludes Claude rather than shorten
     ...Array.from(
       { length: 40 },
       (_, index) =>
-        `Evidence ${index + 1}: Preserve caf\u00e9 output and \u{1f9ea} results exactly. Retain the complete regression example and affected source lines.`,
+        `Evidence ${index + 1}: Preserve café output and \u{1f9ea} results exactly. Retain the complete regression example and affected source lines.`,
     ),
     "Unicode objective complete.",
   ].join("\n")
@@ -1879,7 +1919,7 @@ it("keeps a long Unicode goal accessible and excludes Claude rather than shorten
   await scrollUntil(guide, "Unicode objective complete.")
   await guide.pressAndWait("e", "Edit approach (goal fixed)", "Approach: focused.")
   expect(guide.text()).not.toContain("Unicode objective")
-  const appended = "\nKeep caf\u00e9 and \u{1f9ea} unchanged."
+  const appended = "\nKeep café and \u{1f9ea} unchanged."
   await guide.pressAndWait(`\u001b[200~${appended}\u001b[201~`, appended.trim())
   await guide.pressAndWait(enter, "Prompt candidates", "Codex /goal")
   const report = await guide.finish("c")
@@ -1887,6 +1927,21 @@ it("keeps a long Unicode goal accessible and excludes Claude rather than shorten
   assertGoalDataflow(report, [selection], [{ goal, profiles: ["planner"] }])
   assertDataflow(plainDataflowReport(report), [])
 }, 30_000)
+
+const assertCurrentTerminalGoalWrites = (
+  guide: GuideTerminal,
+  report: FixtureReport,
+  selection: GoalSelection,
+  manual: boolean,
+): void => {
+  if (manual) {
+    expect(report.writes.join("")).toContain("Goal needs-input after the profile starts. Startup does not activate it.")
+    assertGoalInputInstructions(report.writes, selection)
+  } else {
+    expect(report.writes).toEqual([])
+    assertClaudeReadinessFiles(guide, report)
+  }
+}
 
 it.for([
   { profileId: "planner" as const, controller: "Codex", manual: true },
@@ -1902,14 +1957,16 @@ it.for([
     await guide.pressAndWait(enter, "Choose a destination", "This terminal")
     const manualNotice = "Native goal input is required after the session starts."
     if (manual) await guide.waitForText(manualNotice)
-    else expect(guide.text()).not.toContain(manualNotice)
+    expect(guide.text().includes(manualNotice)).toBe(manual)
     await assertDeferredLaunch(guide)
     const report = await guide.finish(enter)
     const profile = expectedProfile(guide.root, profileId)
     const prompt = expectedGoalPrompt(selection)
     const command = {
       executable: profile.commandPath,
-      args: manual ? ["run", profile.harness, ...profile.profiles] : ["run", profile.harness, ...profile.profiles, "--", "-p", prompt],
+      args: manual
+        ? ["run", profile.harness, ...profile.profiles]
+        : ["run", profile.harness, ...profile.profiles, "--", "-p", prompt],
     }
     expect(report.result).toEqual({
       action: "current-terminal",
@@ -1927,15 +1984,7 @@ it.for([
     expect(report.events.filter((event) => event.kind === "interactive-launch")).toEqual([
       { kind: "interactive-launch", command, cwd: guide.root, automation: "1" },
     ])
-    if (manual) {
-      expect(report.writes.join("")).toContain(
-        "Goal needs-input after the profile starts. Startup does not activate it.",
-      )
-      assertGoalInputInstructions(report.writes, selection)
-    } else {
-      expect(report.writes).toEqual([])
-      assertClaudeReadinessFiles(guide, report)
-    }
+    assertCurrentTerminalGoalWrites(guide, report, selection, manual)
     assertGoalDataflow(report, [selection], [{ goal, profiles: ["planner", "writer"] }])
   },
 )
@@ -2424,7 +2473,15 @@ it.for([FixtureMode.DirtyWorktree, FixtureMode.ExistingWorktree])(
 it("explains automatic template fallback after a model attempt", async ({ guide }) => {
   await guide.start(FixtureMode.GenerationInvalid, 80, 30)
   await enterIntent(guide)
-  await guide.pressAndWait("r", "Using template candidates: generated output failed workflow validation.", "changed required", "workflow text", "Direct", "Scoped", "Verified")
+  await guide.pressAndWait(
+    "r",
+    "Using template candidates: generated output failed workflow validation.",
+    "changed required",
+    "workflow text",
+    "Direct",
+    "Scoped",
+    "Verified",
+  )
   expect(guide.text().replace(/\s+/gu, " ")).toContain("changed required workflow text")
   expect(guide.text()).not.toContain("no model call")
   expect((await guide.events()).filter((event) => event.kind === "generate")).toHaveLength(1)
@@ -2435,6 +2492,13 @@ it("preserves the failure when the user selects template fallback", async ({ gui
   await guide.start(FixtureMode.GenerationUnavailable, 80, 30)
   await enterIntent(guide)
   await guide.pressAndWait("r", "Fixture provider unavailable", "t template fallback")
-  await guide.pressAndWait("t", "Using template candidates you selected after generation failed.", "Fixture provider unavailable", "Direct", "Scoped", "Verified")
+  await guide.pressAndWait(
+    "t",
+    "Using template candidates you selected after generation failed.",
+    "Fixture provider unavailable",
+    "Direct",
+    "Scoped",
+    "Verified",
+  )
   expect(guide.text()).not.toContain("no model call")
 }, 30_000)

@@ -27,9 +27,12 @@ import { goalDraft } from "./fixtures/goal-me-skill.ts"
 import type {
   GuideGenerateInput,
   GuideMatchInput,
+  GuideModelObserver,
   GuideOptimizeInput,
   GuideRefineInput,
 } from "../src/guide-provider.ts"
+
+type GuideClientFactory = (options: CopilotClientOptions) => GuideModelClient
 
 const prompts = {
   match: "MATCH SYSTEM PROMPT",
@@ -137,10 +140,21 @@ const submittedModelInput = (client: FakeClient): unknown => {
 }
 
 const matchHeadless: GuideMatchCatalogEntry["headless"] = {
-  schemaVersion: 1, prompt: true, outputFormats: ["json"], eventContract: null,
-  trellageEventContract: null, sessionId: "native", resume: false, resumeWithPrompt: false,
-  questionToolControl: "none", changedFiles: "none", usage: false, cost: false,
-  modelOverride: false, effortOverride: false, testedHarnessVersion: null,
+  schemaVersion: 1,
+  prompt: true,
+  outputFormats: ["json"],
+  eventContract: null,
+  trellageEventContract: null,
+  sessionId: "native",
+  resume: false,
+  resumeWithPrompt: false,
+  questionToolControl: "none",
+  changedFiles: "none",
+  usage: false,
+  cost: false,
+  modelOverride: false,
+  effortOverride: false,
+  testedHarnessVersion: null,
 }
 
 const matchEntries: ReadonlyArray<GuideMatchCatalogEntry> = [
@@ -161,12 +175,12 @@ const matchEntries: ReadonlyArray<GuideMatchCatalogEntry> = [
     },
   },
   {
-    ref: "native:x/prime-agent",
+    ref: "native:x/lead-agent",
     harness: "x",
-    profiles: ["prime-agent"],
+    profiles: ["lead-agent"],
     kind: "preset",
     headless: matchHeadless,
-    description: "Prime agent.",
+    description: "Lead agent.",
     guide: {
       schemaVersion: 1,
       capabilities: ["code-review"],
@@ -199,21 +213,24 @@ const matchInput: GuideMatchInput = { intent: "Review my pull request", entries:
 const validMatchResponse = JSON.stringify({
   candidates: [
     {
-      harness: "codex", profiles: ["pstack"],
+      harness: "codex",
+      profiles: ["pstack"],
       workflowId: "review",
       confidence: 0.9,
       reason: "Best fit.",
       tradeoff: "Needs a git checkout.",
     },
     {
-      harness: "x", profiles: ["prime-agent"],
+      harness: "x",
+      profiles: ["lead-agent"],
       workflowId: "review",
       confidence: 0.6,
       reason: "Good fit.",
       tradeoff: "Restricted access only.",
     },
     {
-      harness: "x", profiles: ["other"],
+      harness: "x",
+      profiles: ["other"],
       workflowId: "build",
       confidence: 0.3,
       reason: "Weak fit.",
@@ -286,7 +303,9 @@ const goalGenerateInput = (
   guide: {
     ...generateInput.guide,
     goalExecution: { controller, workflowIds: ["review"] },
-    workflows: [{ ...generateInput.guide.workflows[0]!, promptTemplate: "Use the trusted review discipline for {{intent}}." }],
+    workflows: [
+      { ...generateInput.guide.workflows[0]!, promptTemplate: "Use the trusted review discipline for {{intent}}." },
+    ],
   },
 })
 
@@ -300,11 +319,15 @@ describe("CopilotGuideProvider — match/generate/refine happy paths", () => {
   it("selects afresh for each prompt and reports the actual session model", async () => {
     const first = new FakeClient([workingModel, lunaModel], [message(validGenerateResponse)])
     const second = new FakeClient([workingModel, lunaModel], [message(validGenerateResponse)])
-    const selectModel = vi.fn<GuideModelSelector>()
-      .mockResolvedValueOnce(workingModel.id).mockResolvedValueOnce(lunaModel.id)
-    const observe = vi.fn()
+    const selectModel = vi
+      .fn<GuideModelSelector>()
+      .mockResolvedValueOnce(workingModel.id)
+      .mockResolvedValueOnce(lunaModel.id)
+    const observe = vi.fn<GuideModelObserver>()
     const provider = new CopilotGuideProvider({
-      prompts, selectModel, clientFactory: vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second),
+      prompts,
+      selectModel,
+      clientFactory: vi.fn<GuideClientFactory>().mockReturnValueOnce(first).mockReturnValueOnce(second),
     }).withModelObserver(observe)
     await provider.generate(generateInput)
     await provider.generate({ ...generateInput, intent: "Explain the concurrency tradeoffs." })
@@ -320,9 +343,13 @@ describe("CopilotGuideProvider — match/generate/refine happy paths", () => {
   })
 
   it("does not start an execution client when automatic model selection fails", async () => {
-    const clientFactory = vi.fn()
+    const clientFactory = vi.fn<GuideClientFactory>()
     const provider = new CopilotGuideProvider({
-      prompts, clientFactory, selectModel: async () => { throw new Error("Router unavailable") },
+      prompts,
+      clientFactory,
+      selectModel: async () => {
+        throw new Error("Router unavailable")
+      },
     })
     await expect(provider.generate(generateInput)).rejects.toThrow("Router unavailable")
     expect(clientFactory).not.toHaveBeenCalled()
@@ -331,7 +358,8 @@ describe("CopilotGuideProvider — match/generate/refine happy paths", () => {
   it("matches, validates against the entries' workflow index, and cleans up", async () => {
     let capturedClientOptions: CopilotClientOptions | undefined
     const client = new FakeClient([workingModel], [message(validMatchResponse)])
-    const provider = new CopilotGuideProvider({ selectModel: selectFixtureModel,
+    const provider = new CopilotGuideProvider({
+      selectModel: selectFixtureModel,
       prompts,
       copilotCliPath: "/opt/bin/copilot",
       clientFactory: (options) => {
@@ -345,7 +373,7 @@ describe("CopilotGuideProvider — match/generate/refine happy paths", () => {
     expect(result.candidates).toHaveLength(3)
     expect(result.candidates).toMatchObject([
       { harness: "codex", profiles: ["pstack"] },
-      { harness: "x", profiles: ["prime-agent"] },
+      { harness: "x", profiles: ["lead-agent"] },
       { harness: "x", profiles: ["other"] },
     ])
     expect(client.createSessionCalls).toHaveLength(1)
@@ -432,15 +460,22 @@ describe("CopilotGuideProvider — match/generate/refine happy paths", () => {
     expect(client.stopCalls).toBe(1)
   })
 
-  it.each([0, 1.5, 8001, NaN, Infinity])("rejects an invalid body budget before model activity: %s", async (bodyBudget) => {
-    const client = new FakeClient([workingModel, lunaModel], [])
-    const provider = new CopilotGuideProvider({ selectModel: selectFixtureModel, prompts, clientFactory: () => client })
-    await expect(provider.generate({ ...generateInput, bodyBudget })).rejects.toThrow("bodyBudget")
-    await expect(provider.refine({ ...refineInput, bodyBudget })).rejects.toThrow("bodyBudget")
-    await expect(provider.optimize({ ...optimizeInput, bodyBudget })).rejects.toThrow("bodyBudget")
-    expect(client.startCalls).toBe(0)
-    expect(client.createSessionCalls).toEqual([])
-  })
+  it.each([0, 1.5, 8001, NaN, Infinity])(
+    "rejects an invalid body budget before model activity: %s",
+    async (bodyBudget) => {
+      const client = new FakeClient([workingModel, lunaModel], [])
+      const provider = new CopilotGuideProvider({
+        selectModel: selectFixtureModel,
+        prompts,
+        clientFactory: () => client,
+      })
+      await expect(provider.generate({ ...generateInput, bodyBudget })).rejects.toThrow("bodyBudget")
+      await expect(provider.refine({ ...refineInput, bodyBudget })).rejects.toThrow("bodyBudget")
+      await expect(provider.optimize({ ...optimizeInput, bodyBudget })).rejects.toThrow("bodyBudget")
+      expect(client.startCalls).toBe(0)
+      expect(client.createSessionCalls).toEqual([])
+    },
+  )
 
   it("enriches a thin intent with the packed repository as untrusted reference", async () => {
     const client = new FakeClient([workingModel], [message('{"intent":"Fix the flaky retry test in src/retry.ts"}')])
@@ -523,7 +558,8 @@ describe("CopilotGuideProvider — match/generate/refine happy paths", () => {
       await mkdir(skillDirectory)
       await writeFile(path.join(skillDirectory, "SKILL.md"), "---\nname: prompt-master\n---\n")
       const client = new FakeClient([workingModel], [message(validGenerateResponse)])
-      const provider = new CopilotGuideProvider({ selectModel: selectFixtureModel,
+      const provider = new CopilotGuideProvider({
+        selectModel: selectFixtureModel,
         prompts,
         promptMasterSkillDirectory: skillDirectory,
         clientFactory: () => client,
@@ -559,20 +595,21 @@ describe("CopilotGuideProvider — match/generate/refine happy paths", () => {
       await mkdir(skillDirectory)
       await writeFile(path.join(skillDirectory, "SKILL.md"), "---\nname: prompt-master\n---\n")
       const client = new FakeClient([workingModel], [message(validGenerateResponse)])
-      const provider = new CopilotGuideProvider({ selectModel: selectFixtureModel,
+      const provider = new CopilotGuideProvider({
+        selectModel: selectFixtureModel,
         prompts,
         promptMasterSkillDirectory: skillDirectory,
         clientFactory: () => client,
       })
       const completePromptInput: GuideOptimizeInput = {
-        targetTool: "jules",
-        profileRef: "native:jcode/foo",
+        targetTool: "grok",
+        profileRef: "native:grok/foo",
         candidates: JSON.parse(validGenerateResponse).candidates,
       }
 
       await provider.optimize(completePromptInput)
 
-      expect(client.session?.prompts[0]).toContain('"targetTool":"jules"')
+      expect(client.session?.prompts[0]).toContain('"targetTool":"grok"')
       expect(client.session?.prompts[0]).toContain('"prompt":"Review this diff for obvious bugs."')
       expect(client.session?.prompts[0]).not.toContain('"fixedFrame"')
     } finally {
@@ -582,7 +619,12 @@ describe("CopilotGuideProvider — match/generate/refine happy paths", () => {
 
   it("honors a configured replace system message mode", async () => {
     const client = new FakeClient([workingModel], [message(validMatchResponse)])
-    const provider = new CopilotGuideProvider({ selectModel: selectFixtureModel, prompts, systemMessageMode: "replace", clientFactory: () => client })
+    const provider = new CopilotGuideProvider({
+      selectModel: selectFixtureModel,
+      prompts,
+      systemMessageMode: "replace",
+      clientFactory: () => client,
+    })
 
     await provider.match(matchInput)
 
@@ -594,7 +636,8 @@ describe("CopilotGuideProvider — match/generate/refine happy paths", () => {
   it("honors global model and effort options for a non-Match phase", async () => {
     const customModel: ModelInfo = { ...workingModel, id: "custom-model", supportedReasoningEfforts: ["high"] }
     const client = new FakeClient([customModel], [message(validGenerateResponse)])
-    const provider = new CopilotGuideProvider({ selectModel: selectFixtureModel,
+    const provider = new CopilotGuideProvider({
+      selectModel: selectFixtureModel,
       prompts,
       model: "custom-model",
       effort: "high",
@@ -611,13 +654,20 @@ describe("CopilotGuideProvider goal boundaries", () => {
   it("ranks a single eligible goal entry and repairs an unsupported model workflow", async () => {
     const input = goalGenerateInput()
     const candidate = {
-      harness: "codex", profiles: ["pstack"], workflowId: "review", confidence: 1,
-      reason: "Matches the approved objective.", tradeoff: "Requires a checkout.",
+      harness: "codex",
+      profiles: ["pstack"],
+      workflowId: "review",
+      confidence: 1,
+      reason: "Matches the approved objective.",
+      tradeoff: "Requires a checkout.",
     }
-    const client = new FakeClient([workingModel], [
-      message(JSON.stringify({ candidates: [{ ...candidate, workflowId: "unknown" }] })),
-      message(JSON.stringify({ candidates: [candidate] })),
-    ])
+    const client = new FakeClient(
+      [workingModel],
+      [
+        message(JSON.stringify({ candidates: [{ ...candidate, workflowId: "unknown" }] })),
+        message(JSON.stringify({ candidates: [candidate] })),
+      ],
+    )
     const provider = new CopilotGuideProvider({ selectModel: selectFixtureModel, prompts, clientFactory: () => client })
     const result = await provider.match({
       intent: input.goal.prompt,
@@ -636,10 +686,20 @@ describe("CopilotGuideProvider goal boundaries", () => {
   it("keeps host metadata out of generated results and projects only the protected objective", async () => {
     const input = goalGenerateInput()
     const bodies = validateGuideGenerateResult(JSON.parse(validGenerateResponse))
-    const client = new FakeClient([lunaModel], [
-      message(JSON.stringify({ candidates: bodies.candidates.map((candidate) => ({ ...candidate, goalExecution: { controller: "invented" } })) })),
-      message(validGenerateResponse),
-    ])
+    const client = new FakeClient(
+      [lunaModel],
+      [
+        message(
+          JSON.stringify({
+            candidates: bodies.candidates.map((candidate) => ({
+              ...candidate,
+              goalExecution: { controller: "invented" },
+            })),
+          }),
+        ),
+        message(validGenerateResponse),
+      ],
+    )
     const provider = new CopilotGuideProvider({ selectModel: selectFixtureModel, prompts, clientFactory: () => client })
     const result = await provider.generate(input)
     expect(result).toEqual(bodies)
@@ -656,7 +716,10 @@ describe("CopilotGuideProvider goal boundaries", () => {
   it("sends only a stored approach when refining a long composed candidate", async () => {
     const input = goalGenerateInput("codex-goal", `Inspect this evidence:\n${"finding\n".repeat(2000)}`)
     const body = validateGuideGenerateResult(JSON.parse(validGenerateResponse)).candidates[0]!
-    const candidate = composeGuideGoalCandidate(resolveGuideGoalExecution(input.goal, input.guide, input.workflowId), body)
+    const candidate = composeGuideGoalCandidate(
+      resolveGuideGoalExecution(input.goal, input.guide, input.workflowId),
+      body,
+    )
     expect([...candidate.prompt].length).toBeGreaterThan(8000)
     const client = new FakeClient([workingModel], [message(validRefineResponse)])
     const provider = new CopilotGuideProvider({ selectModel: selectFixtureModel, prompts, clientFactory: () => client })
@@ -671,7 +734,12 @@ describe("CopilotGuideProvider goal boundaries", () => {
     const execution = resolveGuideGoalExecution(input.goal, input.guide, input.workflowId)
     const budget = guideGoalApproachBudget(execution)
     const bodies = validateGuideGenerateResult(JSON.parse(validGenerateResponse))
-    const oversized = { candidates: bodies.candidates.map((candidate, index) => ({ ...candidate, prompt: `${index}${"x".repeat(budget)}` })) }
+    const oversized = {
+      candidates: bodies.candidates.map((candidate, index) => ({
+        ...candidate,
+        prompt: `${index}${"x".repeat(budget)}`,
+      })),
+    }
     const client = new FakeClient([lunaModel], [message(JSON.stringify(oversized)), message(validGenerateResponse)])
     const provider = new CopilotGuideProvider({ selectModel: selectFixtureModel, prompts, clientFactory: () => client })
     expect(await provider.generate(input)).toEqual(bodies)
@@ -687,10 +755,18 @@ describe("CopilotGuideProvider goal boundaries", () => {
       const execution = resolveGuideGoalExecution(input.goal, input.guide, input.workflowId)
       const bodies = validateGuideGenerateResult(JSON.parse(validGenerateResponse))
       const client = new FakeClient([workingModel], [message(validGenerateResponse)])
-      const provider = new CopilotGuideProvider({ selectModel: selectFixtureModel, prompts, promptMasterSkillDirectory: root, clientFactory: () => client })
+      const provider = new CopilotGuideProvider({
+        selectModel: selectFixtureModel,
+        prompts,
+        promptMasterSkillDirectory: root,
+        clientFactory: () => client,
+      })
       await provider.optimize({
-        targetTool: "codex", profileRef: input.profileRef,
-        candidates: bodies.candidates, goal: input.goal, goalExecution: execution,
+        targetTool: "codex",
+        profileRef: input.profileRef,
+        candidates: bodies.candidates,
+        goal: input.goal,
+        goalExecution: execution,
       })
       expect(sentPayload(client).candidates).toEqual(bodies.candidates)
       expect(sentPayload(client).goal).toEqual({ ...input.goal.draft, minimumScore: 8 })
@@ -799,7 +875,8 @@ describe("CopilotGuideProvider — session/client boundary hardening", () => {
   it("defaults both client and session working directories to a path under os.tmpdir()", async () => {
     let capturedClientOptions: CopilotClientOptions | undefined
     const client = new FakeClient([workingModel], [message(validMatchResponse)])
-    const provider = new CopilotGuideProvider({ selectModel: selectFixtureModel,
+    const provider = new CopilotGuideProvider({
+      selectModel: selectFixtureModel,
       prompts,
       clientFactory: (options) => {
         capturedClientOptions = options
@@ -817,7 +894,8 @@ describe("CopilotGuideProvider — session/client boundary hardening", () => {
     let capturedClientOptions: CopilotClientOptions | undefined
     const client = new FakeClient([workingModel], [message(validMatchResponse)])
     const customDirectory = path.join(os.tmpdir(), "custom-trx-guide-dir")
-    const provider = new CopilotGuideProvider({ selectModel: selectFixtureModel,
+    const provider = new CopilotGuideProvider({
+      selectModel: selectFixtureModel,
       prompts,
       workingDirectory: customDirectory,
       clientFactory: (options) => {

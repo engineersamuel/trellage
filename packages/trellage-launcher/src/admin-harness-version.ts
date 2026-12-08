@@ -8,30 +8,17 @@ import { isKnownNativeLauncher, type AdminProfileEntry, type NativeHarnessId } f
 import type { AdminVersionColumns } from "./admin-version-check.ts"
 import type { CommandSpec } from "./guide-launch.ts"
 
-export type HarnessReleaseKey =
-  | "claude-code"
-  | "codex"
-  | "copilot-cli"
-  | "fx"
-  | "grok"
-  | "jcode"
-  | "oh-my-pi"
-  | "pi-coding-agent"
-  | "uji"
+export type HarnessReleaseKey = "claude-code" | "codex" | "copilot-cli" | "grok" | "pi-coding-agent"
 
 const nativeReleaseKeys: Readonly<Partial<Record<NativeHarnessId, HarnessReleaseKey>>> = {
   copilot: "copilot-cli",
   codex: "codex",
   claude: "claude-code",
-  fx: "fx",
   grok: "grok",
-  jcode: "jcode",
-  omp: "oh-my-pi",
   pi: "pi-coding-agent",
-  uji: "uji",
 }
 
-const nativeLatestLookupLaunchers: ReadonlySet<NativeHarnessId> = new Set(["codex", "fx", "jcode", "omp", "pi"])
+const nativeLatestLookupLaunchers: ReadonlySet<NativeHarnessId> = new Set(["codex", "pi"])
 
 export const harnessVersionReleaseKeyFor = (entry: AdminProfileEntry): HarnessReleaseKey | undefined => {
   if (entry.launcher === undefined || !isKnownNativeLauncher(entry.launcher)) return undefined
@@ -57,7 +44,7 @@ export const harnessVersionOperationKeyFor = (entry: AdminProfileEntry): string 
 }
 
 export const buildHarnessVersionCommand = (entry: AdminProfileEntry): CommandSpec =>
-  entry.lifecycle === null && entry.launcher !== "jcode"
+  entry.lifecycle === null
     ? { executable: entry.commandPath, args: ["inventory", entry.harness, ...entry.profiles, "--json"] }
     : { executable: entry.commandPath, args: ["harness-version", entry.harness, ...entry.profiles] }
 

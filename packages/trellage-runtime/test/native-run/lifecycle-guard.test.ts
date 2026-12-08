@@ -2,13 +2,9 @@ import { afterEach, expect, test } from "bun:test"
 import { Database } from "bun:sqlite"
 import { execFileSync, spawn } from "node:child_process"
 import { once } from "node:events"
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
-import {
-  withCompositionPreparation,
-  acquireProfileGuard,
-  profileGuardProfiles,
-} from "../../src/native-run/lifecycle-guard.ts"
+import { acquireProfileGuard, profileGuardProfiles } from "../../src/native-run/lifecycle-guard.ts"
 import { cleanupFixtures, tempRoot, waitForFile } from "./fixtures.ts"
 
 // unix(...) tests cover POSIX process groups, ps, and signals.
@@ -34,33 +30,15 @@ const legacyDatabase = (home: string) => {
   return db
 }
 
-unix("OMP admits concurrent runs for one canonical profile", async () => {
-  const home = await tempRoot("profile-guard-omp-shared")
-  const first = acquireProfileGuard("omp", ["default"], "run", home)
-  const db = database(home)
-  let second: ReturnType<typeof acquireProfileGuard> | undefined
-  try {
-    second = acquireProfileGuard("omp", ["default"], "run", home)
-    expect(db.query<{ scope: string; operation: string }, []>("SELECT scope, operation FROM owners").all()).toEqual([
-      { scope: "omp/copilot", operation: "run" },
-      { scope: "omp/copilot", operation: "run" },
-    ])
-  } finally {
-    second?.release()
-    first.release()
-    db.close()
-  }
-})
-
-unix("a live OMP run blocks every mutating operation", async () => {
-  const home = await tempRoot("profile-guard-omp-mutations")
-  const active = acquireProfileGuard("omp", ["default"], "run", home)
+unix("a live run blocks every mutating operation", async () => {
+  const home = await tempRoot("profile-guard-run-mutations")
+  const active = acquireProfileGuard("codex", ["pstack"], "run", home)
   try {
     for (const operation of ["setup", "repair", "reap", "skills-update", "upgrade", "harness-update", "skill"])
       expect(() => {
         const conflicting = acquireProfileGuard(
-          "omp",
-          profileGuardProfiles(operation, "omp", ["default", "--skills-only"]),
+          "codex",
+          profileGuardProfiles(operation, "codex", ["pstack", "--skills-only"]),
           operation,
           home,
         )
@@ -71,113 +49,16 @@ unix("a live OMP run blocks every mutating operation", async () => {
   }
 })
 
-unix("releasing one OMP run leaves another run blocking mutation", async () => {
-  const home = await tempRoot("profile-guard-omp-release")
-  const first = acquireProfileGuard("omp", ["default"], "run", home)
-  let second: ReturnType<typeof acquireProfileGuard> | undefined
+unix("a mutation blocks a later run for the same profile", async () => {
+  const home = await tempRoot("profile-guard-mutation-first")
+  const mutation = acquireProfileGuard("codex", ["pstack"], "repair", home)
   try {
-    second = acquireProfileGuard("omp", ["default"], "run", home)
-    first.release()
-    expect(() => acquireProfileGuard("omp", ["default"], "repair", home)).toThrow("profile busy")
-    second.release()
-    second = undefined
-    const mutation = acquireProfileGuard("omp", ["default"], "repair", home)
-    mutation.release()
-  } finally {
-    second?.release()
-    first.release()
-  }
-})
-
-unix("an OMP mutation blocks a later run for the same profile", async () => {
-  const home = await tempRoot("profile-guard-omp-mutation-first")
-  const mutation = acquireProfileGuard("omp", ["default"], "repair", home)
-  try {
-    expect(() => acquireProfileGuard("omp", ["default"], "run", home)).toThrow("profile busy")
+    expect(() => acquireProfileGuard("codex", ["pstack"], "run", home)).toThrow("profile busy")
   } finally {
     mutation.release()
   }
-  const run = acquireProfileGuard("omp", ["default"], "run", home)
+  const run = acquireProfileGuard("codex", ["pstack"], "run", home)
   run.release()
-})
-
-unix("OMP profiles are independent while all-profile mutation sees both", async () => {
-  const home = await tempRoot("profile-guard-omp-scopes")
-  const defaultRun = acquireProfileGuard("omp", ["default"], "run", home)
-  const localRun = acquireProfileGuard("omp", ["local"], "run", home)
-  try {
-    expect(() => acquireProfileGuard("omp", profileGuardProfiles("repair", "omp", ["--all"]), "repair", home)).toThrow(
-      "profile busy",
-    )
-
-    defaultRun.release()
-    const defaultMutation = acquireProfileGuard("omp", ["default"], "repair", home)
-    defaultMutation.release()
-    expect(() => acquireProfileGuard("omp", ["local"], "repair", home)).toThrow("profile busy")
-  } finally {
-    defaultRun.release()
-    localRun.release()
-  }
-})
-
-unix("stale shared OMP rows are replaced while live attached children block mutation", async () => {
-  const home = await tempRoot("profile-guard-omp-stale")
-  const stale = acquireProfileGuard("omp", ["default"], "run", home)
-  const db = database(home)
-  let replacement: ReturnType<typeof acquireProfileGuard> | undefined
-  let attached: ReturnType<typeof acquireProfileGuard> | undefined
-  let child: ReturnType<typeof spawn> | undefined
-  try {
-    db.query("UPDATE owners SET started = ?").run("previous process using the same PID")
-    replacement = acquireProfileGuard("omp", ["default"], "run", home)
-    expect(db.query("SELECT scope FROM owners").all()).toHaveLength(1)
-    replacement.release()
-    replacement = undefined
-
-    attached = acquireProfileGuard("omp", ["default"], "run", home)
-    child = spawn("sleep", ["30"])
-    await once(child, "spawn")
-    attached.attachChild(child.pid!)
-    db.query("UPDATE owners SET started = ?").run("dead supervisor identity")
-
-    replacement = acquireProfileGuard("omp", ["default"], "run", home)
-    replacement.release()
-    replacement = undefined
-    expect(() => acquireProfileGuard("omp", ["default"], "repair", home)).toThrow("profile busy")
-  } finally {
-    child?.kill()
-    if (child) await once(child, "exit")
-    replacement?.release()
-    attached?.release()
-    stale.release()
-    db.close()
-  }
-})
-
-unix("recorded OMP descendants continue blocking mutation after release", async () => {
-  const home = await tempRoot("profile-guard-omp-descendants")
-  const guard = acquireProfileGuard("omp", ["default"], "run", home)
-  const child = spawn("sh", ["-c", "sh -c 'trap \"\" TERM; sleep 30' & wait"], { stdio: "ignore" })
-  await once(child, "spawn")
-  guard.attachChild(child.pid!)
-  await new Promise((resolve) => setTimeout(resolve, 100))
-  const db = database(home)
-  try {
-    guard.signalTree(child.pid!, "SIGTERM")
-    await once(child, "exit")
-    guard.release()
-    expect(() => acquireProfileGuard("omp", ["default"], "repair", home)).toThrow("profile busy")
-  } finally {
-    const rows = db.query<{ descendants: string }, []>("SELECT descendants FROM owners").all()
-    for (const row of rows)
-      for (const identity of JSON.parse(row.descendants) as { pid: number }[])
-        try {
-          process.kill(identity.pid, "SIGKILL")
-        } catch {}
-    child.kill("SIGKILL")
-    guard.release()
-    db.close()
-  }
 })
 
 unix("Codex same-profile runs remain exclusive", async () => {
@@ -195,10 +76,10 @@ unix("legacy single-key owners migrate without dropping a live owner or its toke
   const db = legacyDatabase(home)
   db.query(
     "INSERT INTO owners (scope, operation, pid, started, child_pid, child_started, token, descendants) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-  ).run("omp/copilot", "run", process.pid, processStarted(), null, null, "legacy-live-token", "[]")
+  ).run("codex/pstack", "run", process.pid, processStarted(), null, null, "legacy-live-token", "[]")
   db.close()
 
-  const run = acquireProfileGuard("omp", ["default"], "run", home)
+  const run = acquireProfileGuard("codex", ["youtube"], "run", home)
   const migrated = database(home)
   try {
     expect(
@@ -217,7 +98,7 @@ unix("legacy single-key owners migrate without dropping a live owner or its toke
     expect(owners.filter(({ token }) => token !== "legacy-live-token")).toEqual([
       { token: expect.any(String), operation: "run" },
     ])
-    expect(() => acquireProfileGuard("omp", ["default"], "repair", home)).toThrow("profile busy")
+    expect(() => acquireProfileGuard("codex", ["pstack"], "repair", home)).toThrow("profile busy")
   } finally {
     run.release()
     migrated.close()
@@ -234,13 +115,22 @@ unix("legacy stale owners preserve attached children through migration and relea
   const db = legacyDatabase(home)
   db.query(
     "INSERT INTO owners (scope, operation, pid, started, child_pid, child_started, token, descendants) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-  ).run("omp/copilot", "run", process.pid, "dead legacy supervisor", childPid, childStarted, "legacy-child-token", "[]")
+  ).run(
+    "codex/pstack",
+    "run",
+    process.pid,
+    "dead legacy supervisor",
+    childPid,
+    childStarted,
+    "legacy-child-token",
+    "[]",
+  )
   db.close()
 
   let run: ReturnType<typeof acquireProfileGuard> | undefined
   const migrated = database(home)
   try {
-    run = acquireProfileGuard("omp", ["default"], "run", home)
+    run = acquireProfileGuard("codex", ["youtube"], "run", home)
     expect(
       migrated
         .query<{ token: string; child_pid: number; child_started: string }, [string]>(
@@ -250,12 +140,12 @@ unix("legacy stale owners preserve attached children through migration and relea
     ).toEqual({ token: "legacy-child-token", child_pid: childPid, child_started: childStarted })
     run.release()
     run = undefined
-    expect(() => acquireProfileGuard("omp", ["default"], "repair", home)).toThrow("profile busy")
+    expect(() => acquireProfileGuard("codex", ["pstack"], "repair", home)).toThrow("profile busy")
 
     child.kill()
     await once(child, "exit")
     childExited = true
-    const repair = acquireProfileGuard("omp", ["default"], "repair", home)
+    const repair = acquireProfileGuard("codex", ["pstack"], "repair", home)
     repair.release()
     expect(migrated.query("SELECT * FROM owners").all()).toEqual([])
   } finally {
@@ -421,7 +311,7 @@ unix("attached cancellation retains ownership when a descendant ignores TERM", a
 
 unix("escalation kills a recorded orphan after TERM removes its intermediate parent", async () => {
   const home = await tempRoot("profile-guard-orphan-escalation")
-  const guard = acquireProfileGuard("omp", ["default"], "run", home)
+  const guard = acquireProfileGuard("codex", ["pstack"], "run", home)
   const script = path.join(home, "tree.ts")
   const leafFile = path.join(home, "leaf.pid")
   const intermediateExit = path.join(home, "intermediate.exited")
@@ -464,7 +354,7 @@ setTimeout(() => process.exit(0), 30_000);
     expect(await guard.waitForTree(child.pid!, 1_000)).toBe(true)
     await exited
     guard.release()
-    const repair = acquireProfileGuard("omp", ["default"], "repair", home)
+    const repair = acquireProfileGuard("codex", ["pstack"], "repair", home)
     repair.release()
   } finally {
     if (leaf) {
@@ -480,7 +370,7 @@ setTimeout(() => process.exit(0), 30_000);
 
 unix("the first tree signal refuses a root whose stored child start time does not match", async () => {
   const home = await tempRoot("profile-guard-reused-root")
-  const guard = acquireProfileGuard("omp", ["default"], "run", home)
+  const guard = acquireProfileGuard("codex", ["pstack"], "run", home)
   const child = spawn("sleep", ["30"], { stdio: "ignore" })
   const exited = once(child, "exit")
   const db = database(home)
@@ -504,7 +394,7 @@ unix("the first tree signal refuses a root whose stored child start time does no
 
 unix("failed persistent attachment keeps mutation excluded until captured work settles", async () => {
   const home = await tempRoot("profile-guard-attachment-write-failure")
-  const guard = acquireProfileGuard("omp", ["default"], "run", home)
+  const guard = acquireProfileGuard("codex", ["pstack"], "run", home)
   const child = spawn("sleep", ["30"], { stdio: "ignore" })
   const exited = once(child, "exit")
   const db = database(home)
@@ -521,7 +411,7 @@ unix("failed persistent attachment keeps mutation excluded until captured work s
 
     guard.release()
     expect(() => {
-      const mutation = acquireProfileGuard("omp", ["default"], "repair", home)
+      const mutation = acquireProfileGuard("codex", ["pstack"], "repair", home)
       mutation.release()
     }).toThrow("profile busy")
     expect(await guard.waitForTree(child.pid!, 0)).toBe(false)
@@ -530,7 +420,7 @@ unix("failed persistent attachment keeps mutation excluded until captured work s
     expect(await guard.waitForTree(child.pid!, 1_000)).toBe(true)
     await exited
     guard.release()
-    const mutation = acquireProfileGuard("omp", ["default"], "repair", home)
+    const mutation = acquireProfileGuard("codex", ["pstack"], "repair", home)
     mutation.release()
     expect(db.query("SELECT * FROM owners").all()).toEqual([])
   } finally {
@@ -539,173 +429,4 @@ unix("failed persistent attachment keeps mutation excluded until captured work s
     guard.release()
     db.close()
   }
-})
-
-const compositionDatabase = (ownerHome: string) => new Database(path.join(ownerHome, ".prepare-guard", "owners.sqlite"))
-
-const deferred = <T>() => {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((settle) => {
-    resolve = settle
-  })
-  return { promise, resolve }
-}
-
-unix("composition preparation waits for the same canonical home but not independent homes", async () => {
-  const root = await tempRoot("composition-prepare")
-  const owner = path.join(root, "nodecode-arbitrary-profile-stack")
-  const otherOwner = path.join(root, "nodecode-other-stack")
-  mkdirSync(owner, { mode: 0o700 })
-  mkdirSync(otherOwner, { mode: 0o700 })
-  const alias = path.join(root, "same-home")
-  symlinkSync(owner, alias)
-  const entered = deferred<void>()
-  const release = deferred<void>()
-  const first = withCompositionPreparation(owner, async () => {
-    entered.resolve()
-    await release.promise
-    return "first"
-  })
-  await entered.promise
-  const db = compositionDatabase(owner)
-  let secondEntered = false
-  const second = withCompositionPreparation(alias, async () => {
-    secondEntered = true
-    return "second"
-  })
-  try {
-    expect(await withCompositionPreparation(otherOwner, async () => "independent")).toBe("independent")
-    await new Promise((resolve) => setTimeout(resolve, 60))
-    expect(secondEntered).toBe(false)
-    expect(db.query("SELECT scope, operation FROM owners").all()).toEqual([
-      { scope: realpathSync(owner), operation: "prepare" },
-    ])
-    expect(existsSync(path.join(root, ".local"))).toBe(false)
-    release.resolve()
-    expect(await first).toBe("first")
-    expect(await second).toBe("second")
-    expect(db.query("SELECT * FROM owners").all()).toEqual([])
-  } finally {
-    release.resolve()
-    await Promise.all([first, second])
-    db.close()
-  }
-})
-
-unix("failed preparation releases ownership for a retry", async () => {
-  const owner = await tempRoot("composition-prepare-failed")
-  await expect(
-    withCompositionPreparation(owner, async () => {
-      throw new Error("prepare failed")
-    }),
-  ).rejects.toThrow("prepare failed")
-  expect(await withCompositionPreparation(owner, async () => 42)).toBe(42)
-  const db = compositionDatabase(owner)
-  try {
-    expect(db.query("SELECT * FROM owners").all()).toEqual([])
-  } finally {
-    db.close()
-  }
-})
-
-unix("composition preparation recovers stale PID identities and ignores old session guards", async () => {
-  const owner = await tempRoot("composition-prepare-stale")
-  await withCompositionPreparation(owner, async () => {})
-  const db = compositionDatabase(owner)
-  mkdirSync(path.join(owner, ".launch-guard"), { mode: 0o700 })
-  // An old process-lifetime database is not even opened by the new preparer.
-  writeFileSync(path.join(owner, ".launch-guard", "owners.sqlite"), "old live session guard")
-  try {
-    db.query("INSERT INTO owners (scope, operation, pid, started, token) VALUES (?, ?, ?, ?, ?)").run(
-      realpathSync(owner),
-      "prepare",
-      process.pid,
-      "previous process with this PID",
-      "stale",
-    )
-    await withCompositionPreparation(owner, async () => {
-      const rows = db.query<{ token: string }, []>("SELECT token FROM owners").all()
-      expect(rows).toHaveLength(1)
-      expect(rows[0]!.token).not.toBe("stale")
-    })
-    expect(db.query("SELECT * FROM owners").all()).toEqual([])
-    expect(readFileSync(path.join(owner, ".launch-guard", "owners.sqlite"), "utf8")).toBe("old live session guard")
-  } finally {
-    db.close()
-  }
-})
-
-unix("composition preparation waits across processes and recovers a killed preparer", async () => {
-  const owner = await tempRoot("composition-prepare-process")
-  const module = new URL("../../src/native-run/lifecycle-guard.ts", import.meta.url).href
-  const child = spawn(
-    process.execPath,
-    [
-      "--eval",
-      `
-    import { withCompositionPreparation } from ${JSON.stringify(module)};
-    await withCompositionPreparation(${JSON.stringify(owner)}, async () => {
-      console.log("entered");
-      await new Promise(() => { setInterval(() => {}, 1000); });
-    });
-  `,
-    ],
-    { stdio: ["ignore", "pipe", "pipe"] },
-  )
-  const exited = once(child, "exit")
-  let waiting: Promise<string> | undefined
-  try {
-    await Promise.race([
-      once(child.stdout!, "data"),
-      exited.then(() => {
-        throw new Error("preparer exited before acquiring ownership")
-      }),
-    ])
-    let entered = false
-    waiting = withCompositionPreparation(owner, async () => {
-      entered = true
-      return "recovered"
-    })
-    await new Promise((resolve) => setTimeout(resolve, 75))
-    expect(entered).toBe(false)
-    child.kill("SIGKILL")
-    await exited
-    expect(await waiting).toBe("recovered")
-    const db = compositionDatabase(owner)
-    try {
-      expect(db.query("SELECT * FROM owners").all()).toEqual([])
-    } finally {
-      db.close()
-    }
-  } finally {
-    child.kill("SIGKILL")
-    await exited
-    await waiting
-  }
-})
-
-unix("composition preparation rejects redirected or writable ownership surfaces", async () => {
-  const root = await tempRoot("composition-prepare-unsafe")
-  const unsafeOwner = path.join(root, "unsafe-owner")
-  mkdirSync(unsafeOwner, { mode: 0o700 })
-  chmodSync(unsafeOwner, 0o777)
-  await expect(withCompositionPreparation(unsafeOwner, async () => {})).rejects.toThrow(
-    "unsafe profile guard directory",
-  )
-  const redirectedOwner = path.join(root, "redirected-owner")
-  const outside = path.join(root, "outside")
-  mkdirSync(redirectedOwner, { mode: 0o700 })
-  mkdirSync(outside, { mode: 0o700 })
-  symlinkSync(outside, path.join(redirectedOwner, ".prepare-guard"))
-  await expect(withCompositionPreparation(redirectedOwner, async () => {})).rejects.toThrow(
-    "unsafe profile guard directory",
-  )
-  const writableOwner = path.join(root, "writable-owner")
-  mkdirSync(path.join(writableOwner, ".prepare-guard"), { recursive: true, mode: 0o700 })
-  const file = path.join(writableOwner, ".prepare-guard", "owners.sqlite")
-  writeFileSync(file, "", { mode: 0o666 })
-  chmodSync(file, 0o666)
-  await expect(withCompositionPreparation(writableOwner, async () => {})).rejects.toThrow(
-    "unsafe profile guard database",
-  )
 })

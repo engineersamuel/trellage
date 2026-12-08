@@ -97,7 +97,6 @@ for asset in \
   packages/trellage-conversation-source/package.json \
   packages/trellage-launcher/src/guide-ui.tsx \
   scripts/bun-runtime.json \
-  prototypes/trellage-omp-profiles/catalog.json \
   prototypes/trellage-claude-common/native-claude; do
   [[ -f "$candidate/$asset" && ! -L "$candidate/$asset" ]] \
     || fail "complete local candidate omitted a regular source asset: $asset"
@@ -126,8 +125,6 @@ grep -Fq '| map(. as $pair' "$script" \
   || fail 'trx list assertion does not use portable jq array predicates'
 grep -Fq 'and .data.content != ""' "$script" \
   || fail 'Copilot result assertion does not ignore trailing empty events'
-grep -Fq "jq -e '.text == \"OK\"' \"\$log_dir/native-jcx.json\"" "$script" \
-  || fail 'JCode result does not require exact JSON text OK'
 grep -Fq 'scripts/rebuild-profile-images.sh' "$script" \
   || fail 'bootstrap does not install the Native stack and trx'
 grep -Fq '@xai-official/grok@0.2.112' "$script" \
@@ -165,8 +162,6 @@ for pair in \
   'codex pstack' \
   'claude default' \
   'grok superpowers' \
-  'jcode default' \
-  'omp default' \
   'pi default'; do
   grep -Fq "trx run $pair --" "$script" \
     || fail "acceptance does not route $pair through trx run"

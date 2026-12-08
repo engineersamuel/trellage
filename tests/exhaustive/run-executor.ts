@@ -176,23 +176,10 @@ try {
               )
               assert.ok(launch.command.length > 0)
               if (parsed.model !== undefined) {
-                const modelVariable = (
-                  { fx: "FX_MODEL", headlong: "SHELLM_MODEL", jcode: "JCODE_MODEL", uji: "TRX_UJI_MODEL" } as Record<
-                    string,
-                    string
-                  >
-                )[parsed.harness]
-                if (modelVariable) assert.equal(launch.env[modelVariable], parsed.model)
-                else {
-                  const modelFlag = parsed.harness === "codex" ? "-m" : "--model"
-                  const index = launch.args.indexOf(modelFlag)
-                  assert.ok(index >= 0, `${parsed.harness}: missing model option`)
-                  const selected =
-                    parsed.harness === "omp" && !parsed.model.includes("/")
-                      ? `github-copilot/${parsed.model}`
-                      : parsed.model
-                  assert.equal(launch.args[index + 1], selected)
-                }
+                const modelFlag = parsed.harness === "codex" ? "-m" : "--model"
+                const index = launch.args.indexOf(modelFlag)
+                assert.ok(index >= 0, `${parsed.harness}: missing model option`)
+                assert.equal(launch.args[index + 1], parsed.model)
               }
               const tail = expectedRunArgumentTail(parsed.harness, parsed.resume, parsed.forwardedArgs)
               if (tail.length)

@@ -1,9 +1,6 @@
-import path from "node:path"
-import { fileURLToPath } from "node:url"
 import type { McpConfig, McpServer } from "../mcp-config.ts"
 import type { LaunchCommand, LaunchInput } from "./adapters.ts"
 import { nativeMcpEnvironment, nativeMcpSupport } from "./mcp-render.ts"
-import { prepareNodecodeMcp } from "./nodecode-mcp.ts"
 import { expandMcpEnvironment } from "./mcp-stdio.ts"
 
 export const mcpEnvironmentNames = (server: McpServer): string[] => {
@@ -71,35 +68,7 @@ export const selectCommonMcp = (
   return { mcp: { servers }, warnings }
 }
 
-/** Nodecode shared configuration is reconciled inside the short preparation transaction. */
 export const prepareMcpLaunch = async (input: LaunchInput, launch: LaunchCommand): Promise<LaunchCommand> => {
-  const servers = input.plan.mcp?.servers ?? {}
-  const env = nativeMcpEnvironment(input.plan.harness, servers, input.environment)
-  if (input.plan.harness !== "nodecode") return { ...launch, env: { ...launch.env, ...env } }
-  const stdio = Object.fromEntries(
-    Object.entries(servers)
-      .filter(([, server]) => server.type === "stdio")
-      .map(([name]) => [
-        name,
-        {
-          command: process.execPath,
-          args: [
-            fileURLToPath(new URL("./mcp-stdio.ts", import.meta.url)),
-            path.join(input.layout.generationPath, "mcp-specs", `${name}.json`),
-          ],
-        },
-      ]),
-  )
-  const prepared = await prepareNodecodeMcp(input.layout.ownerHome, servers, stdio, input.environment)
-  return {
-    ...launch,
-    env: { ...launch.env, ...env },
-    cleanup: async () => {
-      try {
-        await prepared.cleanup()
-      } finally {
-        await launch.cleanup?.()
-      }
-    },
-  }
+  const env = nativeMcpEnvironment(input.plan.harness, input.plan.mcp?.servers ?? {}, input.environment)
+  return { ...launch, env: { ...launch.env, ...env } }
 }

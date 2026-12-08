@@ -32,7 +32,9 @@ const fixture = async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "trellage-composition-catalog-"))
   temporaryDirectories.push(directory)
   const config = path.join(directory, "config.toml")
-  await writeFile(config, `
+  await writeFile(
+    config,
+    `
 [native.sources.common]
 repository = "example/common"
 
@@ -51,7 +53,9 @@ harnesses = ["claude"]
 [native.profiles.social-media]
 label = "Custom social"
 harnesses = ["claude"]
-`, { mode: 0o600 })
+`,
+    { mode: 0o600 },
+  )
   await chmod(config, 0o600)
   const guideRoot = path.join(directory, "profile-guides")
   await mkdir(path.join(guideRoot, "native", "claude"), { recursive: true })
@@ -67,12 +71,23 @@ describe("composition catalog", () => {
 
     expect(catalog.schemaVersion).toBe(2)
     expect(byRef.get("native:claude/default")).toMatchObject({
-      harness: "claude", profiles: ["default"], kind: "preset", canonicalHarness: true,
-      lifecycle: { runtime: "cldx", profile: "default" }, guide: { schemaVersion: 1 },
+      harness: "claude",
+      profiles: ["default"],
+      kind: "preset",
+      lifecycle: { runtime: "cldx", profile: "default" },
+      guide: { schemaVersion: 1 },
     })
-    expect(byRef.get("native:codex/pstack")).toMatchObject({ kind: "preset", lifecycle: null, headless: { prompt: false } })
+    expect(byRef.get("native:codex/pstack")).toMatchObject({
+      kind: "preset",
+      lifecycle: null,
+      headless: { prompt: false },
+    })
     expect(byRef.get("native:claude/social-media")).toMatchObject({ kind: "config", description: "Custom social" })
-    expect(byRef.get("native:claude/tools")).toMatchObject({ kind: "config", description: "Tool belt (review, test)", lifecycle: null })
+    expect(byRef.get("native:claude/tools")).toMatchObject({
+      kind: "config",
+      description: "Tool belt (review, test)",
+      lifecycle: null,
+    })
     expect(byRef.get("native:grok/tools")).toMatchObject({ kind: "config", guide: null })
     expect(byRef.get("native:claude/claude-only")).toMatchObject({ kind: "config" })
     expect(byRef.has("native:codex/claude-only")).toBe(false)
@@ -80,10 +95,13 @@ describe("composition catalog", () => {
     expect(byRef.has("native:codex/firstmate")).toBe(false)
     expect(byRef.get("native:codex/superpowers")).toMatchObject({ kind: "preset", lifecycle: null })
     expect(byRef.get("native:codex/youtube")).toMatchObject({ kind: "preset", lifecycle: null })
-    expect(byRef.get("native:pi/default")).toMatchObject({ kind: "preset", lifecycle: null, headless: { prompt: true } })
+    expect(byRef.get("native:pi/default")).toMatchObject({
+      kind: "preset",
+      lifecycle: null,
+      headless: { prompt: true },
+    })
     expect(byRef.get("native:claude/clean")).toMatchObject({ kind: "special", lifecycle: null })
     expect(byRef.has("native:grok/clean")).toBe(false)
-    expect(byRef.get("native:fx/default")).toMatchObject({ canonicalHarness: false, kind: "preset" })
     expect(catalog.entries.some((entry) => entry.profiles.includes("base"))).toBe(false)
   })
 

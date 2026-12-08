@@ -37,7 +37,6 @@ interface LauncherDescriptor {
   package: string
   marker?: string
   owner?: string
-  leaf?: string
 }
 
 interface Fixture {
@@ -49,7 +48,6 @@ interface Fixture {
   source: string
   bin: string
   cache: string
-  communityCache: string
   forbiddenLog: string
   envLog: string
   env: NodeJS.ProcessEnv
@@ -73,11 +71,8 @@ interface ProfileFixture {
 }
 
 const launchers: LauncherDescriptor[] = [
-  { alias: "agx", package: "agency", marker: "agency", owner: "trellage-agency-profile-v1" },
   { alias: "cpx", package: "copilot" },
   { alias: "cldx", package: "claude", marker: "claude", owner: "trellage-claude-profile-v1" },
-  { alias: "jcx", package: "jcode", marker: "jcode", owner: "trellage-jcode-profile-v1" },
-  { alias: "omp", package: "omp", marker: "omp", owner: "trellage-omp-profile-v1", leaf: "agent" },
 ]
 
 const write = async (file: string, content: string, mode = 0o600) => {
@@ -105,13 +100,10 @@ const commandPath = (name: string) => {
 const installFakes = async (fixture: Fixture) => {
   const forbidden = `#!/bin/sh\nprintf '%s\\n' "$0 $*" >>"$SKILLS_FORBIDDEN_LOG"\nexit 97\n`
   for (const name of [
-    "agency",
     "copilot",
     "codex",
     "claude",
     "grok",
-    "jcode",
-    "omp",
     "pi",
     "copilot-proxy-rs",
     "curl",
@@ -174,7 +166,6 @@ const fixtureFor = async (context: TestContext, descriptor: LauncherDescriptor |
     source,
     bin: path.join(root, "bin"),
     cache: path.join(home, ".local/share/trellage/common/skills"),
-    communityCache: path.join(home, ".local/share/trellage/common/omp-community-skills"),
     forbiddenLog: path.join(root, "forbidden.log"),
     envLog: path.join(root, "bun-environment.log"),
     env: {},
@@ -183,7 +174,6 @@ const fixtureFor = async (context: TestContext, descriptor: LauncherDescriptor |
   await copy(path.join(source, "bin", descriptor.alias), path.join(runtime, "bin", descriptor.alias))
   await copy(path.join(source, "catalog.json"), path.join(runtime, "catalog.json"))
   await copy(path.join(common, "native-skills.ts"), path.join(runtime, "native-skills.ts"))
-  await copy(path.join(common, "manual-skills.ts"), path.join(runtime, "manual-skills.ts"))
   await copy(manager, path.join(workspace, "scripts/floating-skills.ts"))
   await copy(path.join(repository, "config.example.toml"), path.join(workspace, "config.toml"))
   await copy(path.join(repository, "config.example.toml"), path.join(workspace, "config.example.toml"))
@@ -335,7 +325,6 @@ const seedSnapshot = async (cache: string, names: string[], version: number) => 
 const seedCaches = async (fixture: Fixture, version: number) => {
   const names = version === 1 ? ["kept", "retired"] : ["added", "kept"]
   await seedSnapshot(fixture.cache, [...names], version)
-  await seedSnapshot(fixture.communityCache, names.map((name) => `omp-${name}`).concat("pstack-omp"), version)
   for (const variant of ["office", "office-charts"]) {
     await seedSnapshot(officeCache(fixture, variant), [...names], version)
   }
@@ -353,10 +342,6 @@ const firstProfileName = (fixture: Fixture) => {
 const profileRoot = (fixture: Fixture, name: string) => {
   const profile = fixture.catalog.profiles[name]
   assert.ok(profile, "requested profile must be in the fixture catalog")
-  if (fixture.descriptor.alias === "omp") {
-    assert.ok(typeof profile.ompProfile === "string")
-    return path.join(fixture.home, ".omp/profiles", profile.ompProfile)
-  }
   return path.join(fixture.home, ".local/share/trellage/profiles", fixture.descriptor.package, name)
 }
 
@@ -380,7 +365,7 @@ const seedSkillTarget = async (cache: string, home: string) => {
 
 const seedProfile = async (fixture: Fixture, name: string) => {
   const root = profileRoot(fixture, name)
-  const home = path.join(root, fixture.descriptor.leaf ?? "home")
+  const home = path.join(root, "home")
   const cache =
     fixture.descriptor.alias === "cldx" && name.startsWith("office") ? officeCache(fixture, name) : fixture.cache
   const profile: ProfileFixture = {
@@ -391,15 +376,6 @@ const seedProfile = async (fixture: Fixture, name: string) => {
     guards: [],
   }
   await markOwned(fixture, root)
-  if (fixture.descriptor.alias === "jcx") {
-    await syncSnapshot(cache, path.join(root, "skill-library"))
-  }
-  if (fixture.descriptor.alias === "omp") {
-    const target = path.join(home, "community-skills")
-    await syncSnapshot(fixture.communityCache, target)
-    await write(path.join(target, "custom/SKILL.md"), "# User community skill\n")
-    profile.targets.push({ cache: fixture.communityCache, target })
-  }
   for (const file of ["auth.json", "config.toml", "installed-plugins/user/source-pin", "extensions/custom.js"]) {
     const target = path.join(home, file)
     await write(target, `User-owned ${file}\n`, 0o640)
@@ -591,7 +567,6 @@ test("router checks all shared caches, including guide-only changes, without pro
   const architectureCache = path.join(fixture.home, ".local/share/trellage/common/guide-optimize-architecture-skills")
   const caches = [
     fixture.cache,
-    fixture.communityCache,
     guideCache,
     officeCache(fixture, "office"),
     officeCache(fixture, "office-charts"),
@@ -610,7 +585,6 @@ select = ["fixture"]
 native-common = ["fixture"]
 codex-common = ["fixture"]
 youtube = ["fixture"]
-omp-community = ["fixture"]
 guide-prompt-master = ["fixture"]
 claude-office = ["fixture"]
 claude-office-charts = ["fixture"]
@@ -683,7 +657,7 @@ test("older skill managers fail closed before fetching or installing", async (co
 })
 
 for (const descriptor of launchers) {
-  if (["cpx", "cldx", "jcx"].includes(descriptor.alias)) {
+  if (["cpx", "cldx"].includes(descriptor.alias)) {
     test(`${descriptor.alias} cleans skill check staging when cancelled`, async (context) => {
       const fixture = await fixtureFor(context, descriptor)
       await seedCaches(fixture, 1)
@@ -751,12 +725,11 @@ export const stageLatest = async ({ bundleIds, destination, readOnly }) => {
 `,
     )
     await seedSnapshot(path.join(freshRoot, "native-common"), ["kept", "retired"], 1)
-    await seedSnapshot(path.join(freshRoot, "omp-community"), ["omp-kept", "omp-retired", "pstack-omp"], 1)
     for (const variant of ["office", "office-charts"]) {
       await seedSnapshot(path.join(freshRoot, `native-common+claude-${variant}`), ["kept", "retired"], 1)
     }
     const before = await Promise.all(profiles.map((profile) => treeState(profile.root, true)))
-    const caches = await Promise.all([fixture.cache, fixture.communityCache].map((cache) => treeState(cache, true)))
+    const caches = await Promise.all([fixture.cache].map((cache) => treeState(cache, true)))
     succeeds(run(fixture, ["--help"]))
     assert.match(run(fixture, ["--help"]).stdout, /skills-check PROFILE/)
     for (const profile of profiles) {
@@ -785,10 +758,7 @@ export const stageLatest = async ({ bundleIds, destination, readOnly }) => {
     }
     fails(run(fixture, ["skills-check", firstProfileName(fixture)], { SKILLS_FETCH_FAIL: "1" }), /source fetch failed/)
     assert.deepEqual(await Promise.all(profiles.map((profile) => treeState(profile.root, true))), before)
-    assert.deepEqual(
-      await Promise.all([fixture.cache, fixture.communityCache].map((cache) => treeState(cache, true))),
-      caches,
-    )
+    assert.deepEqual(await Promise.all([fixture.cache].map((cache) => treeState(cache, true))), caches)
     assert.deepEqual(
       (await readdir(fixture.root)).filter((name) => name.startsWith(".trellage-skills-check.")),
       [],
@@ -805,7 +775,7 @@ export const stageLatest = async ({ bundleIds, destination, readOnly }) => {
     const profiles = []
     for (const name of Object.keys(fixture.catalog.profiles)) profiles.push(await seedProfile(fixture, name))
     await seedCaches(fixture, 2)
-    const caches = [fixture.cache, fixture.communityCache]
+    const caches = [fixture.cache]
     const cachesBefore = await Promise.all(caches.map((cache) => treeState(cache, true)))
     for (const profile of profiles) {
       const before = await guardState(profile.guards)
@@ -814,8 +784,7 @@ export const stageLatest = async ({ bundleIds, destination, readOnly }) => {
       for (const { cache, target } of profile.targets) {
         await verifyTarget(cache, target)
         assert.match(await readFile(path.join(target, "custom/SKILL.md"), "utf8"), /^# User/)
-        const removed = cache === fixture.communityCache ? "omp-retired" : "retired"
-        await assert.rejects(lstat(path.join(target, removed)), { code: "ENOENT" })
+        await assert.rejects(lstat(path.join(target, "retired")), { code: "ENOENT" })
       }
       assert.equal(await readFile(path.join(profile.targets[0].target, "user-notes.md"), "utf8"), "Unmanaged notes\n")
       assert.deepEqual(await guardState(profile.guards), before)
@@ -868,21 +837,6 @@ export const stageLatest = async ({ bundleIds, destination, readOnly }) => {
     await noExternalCalls(fixture)
   })
 }
-
-test("OMP preflights both bundles before it replaces either copy", async (context) => {
-  const fixture = await fixtureFor(
-    context,
-    launchers.find(({ alias }) => alias === "omp"),
-  )
-  await seedCaches(fixture, 1)
-  const profile = await seedProfile(fixture, "copilot")
-  await seedCaches(fixture, 2)
-  const before = await treeState(profile.targets[0].target)
-  await writeFile(path.join(fixture.communityCache, "managed-skills.txt"), "../invalid\n")
-  fails(run(fixture, ["skills-update", "copilot"]), /invalid skill snapshot manifest/)
-  assert.deepEqual(await treeState(profile.targets[0].target), before)
-  await noExternalCalls(fixture)
-})
 
 test("Claude skills management scrubs provider credentials but retains file-backed GitHub configuration", async (context) => {
   const fixture = await fixtureFor(

@@ -418,7 +418,7 @@
       <div class="phase-body">
         <h4>Scope</h4>
         <ul>
-          <li>Port the per-harness release resolvers: <code>codex-release.ts</code> (162), <code>copilot-release.ts</code> (123), <code>claude-release.ts</code> (121), <code>prime-release.ts</code> (160), <code>pi-release.ts</code> (117), plus <code>github-repository.ts</code> (17) and <code>resolvers.ts</code> (117).</li>
+          <li>Port the per-harness release resolvers: <code>codex-release.ts</code> (162), <code>copilot-release.ts</code> (123), <code>claude-release.ts</code> (121), <code>pi-release.ts</code> (117), plus <code>github-repository.ts</code> (17) and <code>resolvers.ts</code> (117).</li>
           <li>Choose an HTTP/GitHub client (<code>reqwest</code> + a thin GitHub REST wrapper, or <code>octocrab</code>) that reproduces existing caching semantics in <code>github-cache.ts</code>.</li>
           <li>Preserve the ephemeral, never-persisted <code>gh</code> auth model described in the project's GitHub delivery rules — this phase must not introduce credential caching or logging.</li>
         </ul>

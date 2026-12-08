@@ -50,7 +50,6 @@
     "@trellage/runtime": "workspace:*",
     "effect": "4.1.2",
     "skills": "1.5.26",
-    "smol-toml": "1.9.0",
     "traits": "0.5.14",
     "varlock": "1.19.0"
   },

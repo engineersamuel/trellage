@@ -31,18 +31,22 @@ export const buildDiagnosticCommand = (entry: AdminProfileEntry): CommandSpec =>
 /** Native repair support follows doctor support. */
 export const isRepairSupported = (entry: AdminProfileEntry): boolean => entry.doctorSupported
 
-export const buildRepairCommand = (entry: AdminProfileEntry): CommandSpec =>
-  ({ executable: entry.commandPath, args: ["repair", entry.harness, ...entry.profiles] })
+export const buildRepairCommand = (entry: AdminProfileEntry): CommandSpec => ({
+  executable: entry.commandPath,
+  args: ["repair", entry.harness, ...entry.profiles],
+})
 
-export const buildSetupCommand = (entry: AdminProfileEntry): CommandSpec =>
-  ({ executable: entry.commandPath, args: ["setup", entry.harness, ...entry.profiles] })
+export const buildSetupCommand = (entry: AdminProfileEntry): CommandSpec => ({
+  executable: entry.commandPath,
+  args: ["setup", entry.harness, ...entry.profiles],
+})
 
 /**
  * `repair`/`setup` can perform real installs (e.g. `mise install`, `npm ci`,
  * downloading a pinned release) that legitimately take much longer than a
  * read-only `doctor` check. The shared `AdminRunManager`'s default timeout
  * (30s, sized for fast diagnostic checks) is too short for these and was
- * observed truncating a real `prx setup` mid-install ("setup timed out").
+ * observed truncating a real `setup` mid-install ("setup timed out").
  * This override only widens the budget for `repair`/`setup`; `doctor`
  * rechecks keep the manager's own default.
  */

@@ -11,7 +11,7 @@ type NativeEntry = Record<string, unknown>
 const references = (value: string): string[] =>
   [...value.matchAll(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g)].map((match) => match[1]!)
 const active = (servers: Servers) => Object.entries(servers).filter(([, server]) => server.enabled)
-const standard = new Set(["claude", "copilot", "codex", "jcode", "grok", "pi", "nodecode"])
+const standard = new Set(["claude", "copilot", "codex", "grok", "pi"])
 const alias = (name: string, header: string): string =>
   `TRX_MCP_HEADER_${createHash("sha256")
     .update(JSON.stringify([name, header]))
@@ -22,10 +22,8 @@ const alias = (name: string, header: string): string =>
 /** No fallback to a host configuration: an unverified route is an explicit launch warning. */
 export const nativeMcpSupport = (harness: string, server: McpServer): string | undefined => {
   if (!standard.has(harness)) return "no isolated MCP configuration route has been verified for this harness"
-  if (server.type === "sse" && ["codex", "pi", "nodecode"].includes(harness))
+  if (server.type === "sse" && ["codex", "pi"].includes(harness))
     return "legacy SSE transport is not supported; use a streamable HTTP endpoint"
-  if (harness === "nodecode" && server.type === "http" && Object.keys(server.headers).length > 0)
-    return "HTTP headers require gateway-scoped authentication support; use a stdio MCP server instead"
   if (server.type !== "stdio" && references(server.url).length > 0)
     return "environment references in MCP URLs are not supported; use an authentication header instead"
   return undefined
@@ -142,8 +140,6 @@ export const writeNativeMcpFiles = async (
       entries[name] = stdioEntry(generationPath, name, server, harness)
     } else entries[name] = remoteEntry(name, server, harness)
   }
-  // Nodecode's persistent config is reconciled behind its composition guard; the specs above are immutable.
-  if (harness === "nodecode") return
   if (harness === "codex" || harness === "grok") {
     const file = path.join(stage, "config.toml")
     const previous = parseToml((await readOptional(file)) ?? "")
@@ -187,7 +183,6 @@ export const nativeMcpEnvironment = (
       }
       continue
     }
-    if (harness === "nodecode") continue
     for (const [header, template] of Object.entries(server.headers)) {
       if (!headerNeedsAlias(harness, template)) continue
       const value = expandMcpEnvironment(template, environment)

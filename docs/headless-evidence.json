@@ -19,22 +19,12 @@
       "publication": {
         "surface": "native",
         "catalog": "prototypes/trellage-copilot-profiles/catalog.json",
-        "profiles": [
-          "awesome",
-          "compound-engineering",
-          "hve",
-          "plannotator",
-          "superpowers",
-          "tufte-vdqi"
-        ]
+        "profiles": ["awesome", "compound-engineering", "hve", "plannotator", "superpowers", "tufte-vdqi"]
       },
       "capabilities": {
         "schemaVersion": 1,
         "prompt": true,
-        "outputFormats": [
-          "text",
-          "json"
-        ],
+        "outputFormats": ["text", "json"],
         "eventContract": null,
         "trellageEventContract": null,
         "sessionId": "none",
@@ -63,20 +53,13 @@
         },
         {
           "path": "prototypes/trellage-router/tests/contract.sh",
-          "cases": [
-            "schema"
-          ]
+          "cases": ["schema"]
         }
       ],
       "liveEvidence": {
         "recorded": true,
         "source": "Trellage Native Copilot 1.0.81 validation recorded before this publication gate",
-        "cases": [
-          "nonTtyCompletion",
-          "machineOnlyStdout",
-          "questionToolControl",
-          "modelOverride"
-        ]
+        "cases": ["nonTtyCompletion", "machineOnlyStdout", "questionToolControl", "modelOverride"]
       }
     },
     {
@@ -84,17 +67,12 @@
       "publication": {
         "surface": "native",
         "catalog": "prototypes/trellage-claude-profiles/catalog.json",
-        "profiles": [
-          "default"
-        ]
+        "profiles": ["default"]
       },
       "capabilities": {
         "schemaVersion": 1,
         "prompt": true,
-        "outputFormats": [
-          "text",
-          "jsonl"
-        ],
+        "outputFormats": ["text", "jsonl"],
         "eventContract": "claude-stream-json-v1",
         "trellageEventContract": null,
         "sessionId": "native",
@@ -126,9 +104,7 @@
         },
         {
           "path": "prototypes/trellage-router/tests/contract.sh",
-          "cases": [
-            "schema"
-          ]
+          "cases": ["schema"]
         }
       ],
       "liveEvidence": {
@@ -146,74 +122,16 @@
       }
     },
     {
-      "id": "native-omp-copilot-18.0.10",
-      "publication": {
-        "surface": "native",
-        "catalog": "prototypes/trellage-omp-profiles/catalog.json",
-        "profiles": [
-          "copilot"
-        ]
-      },
-      "capabilities": {
-        "schemaVersion": 1,
-        "prompt": true,
-        "outputFormats": [
-          "text"
-        ],
-        "eventContract": null,
-        "trellageEventContract": null,
-        "sessionId": "none",
-        "resume": false,
-        "resumeWithPrompt": false,
-        "questionToolControl": "prompt-only",
-        "changedFiles": "none",
-        "usage": false,
-        "cost": false,
-        "modelOverride": false,
-        "effortOverride": false,
-        "testedHarnessVersion": "18.8.5"
-      },
-      "deterministicEvidence": [
-        {
-          "path": "prototypes/trellage-omp-profiles/tests/contract.sh",
-          "cases": [
-            "nonTtyCompletion",
-            "nonZeroExit",
-            "cancellationCleanup",
-            "questionToolControl",
-            "versionGating"
-          ]
-        },
-        {
-          "path": "prototypes/trellage-router/tests/contract.sh",
-          "cases": [
-            "schema"
-          ]
-        }
-      ],
-      "liveEvidence": {
-        "recorded": true,
-        "source": "Trellage Native OMP 18.0.10 Copilot-profile validation on a fresh Azure Ubuntu 24.04 ARM64 VM on 2026-08-29",
-        "cases": [
-          "nonTtyCompletion"
-        ]
-      }
-    },
-    {
       "id": "native-pi-0.84.2",
       "publication": {
         "surface": "native",
         "catalog": "packages/trellage-runtime/src/native-run/adapters.ts",
-        "profiles": [
-          "default"
-        ]
+        "profiles": ["default"]
       },
       "capabilities": {
         "schemaVersion": 1,
         "prompt": true,
-        "outputFormats": [
-          "text"
-        ],
+        "outputFormats": ["text"],
         "eventContract": null,
         "trellageEventContract": null,
         "sessionId": "none",
@@ -230,27 +148,17 @@
       "deterministicEvidence": [
         {
           "path": "packages/trellage-runtime/test/native-run/run.test.ts",
-          "cases": [
-            "nonTtyCompletion",
-            "nonZeroExit",
-            "cancellationCleanup",
-            "questionToolControl",
-            "versionGating"
-          ]
+          "cases": ["nonTtyCompletion", "nonZeroExit", "cancellationCleanup", "questionToolControl", "versionGating"]
         },
         {
           "path": "prototypes/trellage-router/tests/contract.sh",
-          "cases": [
-            "schema"
-          ]
+          "cases": ["schema"]
         }
       ],
       "liveEvidence": {
         "recorded": true,
         "source": "Trellage Native Pi 0.84.2 validation on 2026-08-25",
-        "cases": [
-          "nonTtyCompletion"
-        ]
+        "cases": ["nonTtyCompletion"]
       }
     }
   ]

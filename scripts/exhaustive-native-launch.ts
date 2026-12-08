@@ -8,8 +8,6 @@ import { NativeRunError, nativePresetProfiles, parseRunArguments, runNative } fr
 import { assertCliSourcesUnchanged, loadCliDomains } from "./exhaustive-cli-domains.ts"
 import { createFirstmateFixture } from "./exhaustive-firstmate.ts"
 import { createGithubBridge } from "./exhaustive-github-bridge.ts"
-import { createRuntimeAdmission } from "./exhaustive-runtime-admission.ts"
-import { createHostAdmission } from "./exhaustive-host-admission.ts"
 import { createAdmissionMocks } from "./exhaustive-admission-mocks.ts"
 import { createCleanRunWorld } from "./exhaustive-clean-run-world.ts"
 
@@ -17,30 +15,14 @@ assert.equal(process.env.TRELLAGE_TEST_OFFLINE, "1", "use scripts/test-offline.s
 assert.ok(process.env.TRELLAGE_DEV_SOURCES, "local source mappings are required")
 const harness = process.argv[2]
 assert.ok(
-  harness === "codex" ||
-    harness === "agency" ||
-    harness === "jcode" ||
-    harness === "fx" ||
-    harness === "headlong" ||
-    harness === "omp" ||
-    harness === "grok" ||
-    harness === "uji" ||
-    harness === "pi" ||
-    harness === "claude" ||
-    harness === "copilot",
-  "expected codex, agency, jcode, fx, headlong, omp, grok, uji, pi, claude, or copilot",
+  harness === "codex" || harness === "grok" || harness === "pi" || harness === "claude" || harness === "copilot",
+  "expected codex, grok, pi, claude, or copilot",
 )
 assert.equal(process.argv.length, 3, "unexpected runner arguments")
-const resumeSupported = ["codex", "grok", "uji", "pi", "claude", "copilot"].includes(harness)
+const resumeSupported = ["codex", "grok", "pi", "claude", "copilot"].includes(harness)
 const homeVariable = {
   codex: "CODEX_HOME",
-  agency: "COPILOT_HOME",
-  jcode: "JCODE_HOME",
-  fx: "",
-  headlong: "",
-  omp: "",
   grok: "GROK_HOME",
-  uji: "UJI_CONFIG_DIR",
   pi: "PI_CODING_AGENT_DIR",
   claude: "CLAUDE_CONFIG_DIR",
   copilot: "COPILOT_HOME",
@@ -125,8 +107,6 @@ const hash = async (relative: string) => {
 await hash("scripts/exhaustive-native-launch.ts")
 await hash("scripts/exhaustive-clean-run-world.ts")
 await hash("scripts/exhaustive-admission-mocks.ts")
-await hash("scripts/exhaustive-host-admission.ts")
-await hash("scripts/exhaustive-runtime-admission.ts")
 await hash("scripts/exhaustive-github-bridge.ts")
 await hash("scripts/exhaustive-firstmate.ts")
 await hash("scripts/trellage-statusline.sh")
@@ -140,24 +120,15 @@ const hashTree = async (relative: string): Promise<void> => {
 }
 await hashTree("packages/trellage-runtime/src/native-run")
 const world = await createCleanRunWorld()
-const fixture = await createAdmissionMocks(world.root, world.dependencies.environment!.TRELLAGE_CODEX_BIN!)
-const hostFixture = await createHostAdmission(world.root)
-const runtimeFixture = await createRuntimeAdmission(
-  world.root,
-  world.home,
-  world.dependencies.environment!.TRELLAGE_CODEX_BIN!,
-)
+const fixture = await createAdmissionMocks(world.root)
 const githubFixture = await createGithubBridge(world.root, world.home, path.join(world.root, "bin"))
 const environment: NodeJS.ProcessEnv = {
-  ...runtimeFixture.environment,
-  ...hostFixture.environment,
   ...fixture.environment,
   ...world.dependencies.environment,
   TRELLAGE_CONFIG: configPath,
   TRELLAGE_DEV_SOURCES: process.env.TRELLAGE_DEV_SOURCES,
 }
 const firstmateFixture = await createFirstmateFixture(world.root, environment)
-if (harness === "jcode") delete environment.TRELLAGE_JCODE_BIN
 const forwarded = ["exec", "space value", "", "*"]
 const historyPath = path.join(world.paths.state, "selections.json")
 const historyText = () =>
@@ -228,8 +199,6 @@ try {
       const beforeHistory = await historyText()
       const metadataCount = (await fixture.calls()).length
       const lineCount = world.lines.length
-      const hostCallCount = (await hostFixture.calls()).length
-      const runtimeCallCount = (await runtimeFixture.calls()).length
       const githubCallCount = (await githubFixture.calls()).length
       let launchedGeneration: string | undefined
       let result: number | undefined, error: unknown
@@ -270,15 +239,7 @@ try {
       if (launched) {
         const { launch, cwd } = world.launches.at(-1)!
         assert.equal(cwd, firstmate ? firstmateFixture.directory : world.work, id)
-        assert.equal(
-          launch.command,
-          harness === "omp"
-            ? runtimeFixture.executable
-            : harness === "jcode"
-              ? fixture.executable
-              : environment[`TRELLAGE_${harness.toUpperCase()}_BIN`],
-          id,
-        )
+        assert.equal(launch.command, environment[`TRELLAGE_${harness.toUpperCase()}_BIN`], id)
         assert.deepEqual(claudeAdmission ? launch.args.slice(-5, -2) : launch.args.slice(-3), forwarded.slice(-3), id)
         if (harness === "codex") {
           const resume: string[] = selected.includes("--resume")
@@ -289,62 +250,6 @@ try {
           const exec = launch.args.indexOf("exec")
           assert(exec >= 0, id)
           assert.deepEqual(launch.args.slice(exec), ["exec", ...resume, ...forwarded.slice(1)], id)
-        } else if (harness === "agency") {
-          assert.deepEqual(
-            launch.args,
-            [
-              "copilot",
-              "--profile-only",
-              "trellage-azure",
-              "--",
-              "--model",
-              "gpt-6-astra",
-              "--effort",
-              "medium",
-              ...forwarded,
-            ],
-            id,
-          )
-          assert.equal(launch.env.AZURE_TOKEN_CREDENTIALS, "AzureCliCredential", id)
-        } else if (harness === "jcode") {
-          assert.deepEqual(launch.args, ["--no-update", ...forwarded], id)
-          assert.equal(launch.env.JCODE_PROVIDER, "trellage-copilot-proxy", id)
-          assert.equal(launch.env.JCODE_MODEL, "gpt-5.6-sol", id)
-        }
-        if (harness === "fx") {
-          assert.deepEqual(launch.args, ["--effort", selected.includes("--plan") ? "max" : "medium", ...forwarded], id)
-          assert.equal(launch.env.FX_MODEL, selected.includes("--plan") ? "gpt-6-astra" : "gpt-6.1-sol", id)
-          const settings = JSON.parse(await readFile(path.join(world.home, ".fx", "settings.json"), "utf8"))
-          assert.equal(settings.providers["trellage-copilot-proxy"].base_url, "http://127.0.0.1:8080/v1", id)
-        } else if (harness === "headlong") {
-          assert.deepEqual(launch.args, forwarded, id)
-          assert.equal(launch.env.HEADLONG_HOME, hostFixture.home, id)
-          assert.equal(launch.env.HEADLONG_APP_DIR, hostFixture.app, id)
-          assert.equal(launch.env.HEADLONG_NO_THINKERS, undefined, id)
-          for (const category of ["skills", "kernel"])
-            assert(!(await readdir(path.join(hostFixture.identity, category))).includes("i-have-adhd"), id)
-        }
-        if (harness === "omp") {
-          const content = await readFile(path.join(launchedGeneration!, "always-on.md"), "utf8").catch(
-            (cause: NodeJS.ErrnoException) => {
-              if (cause.code === "ENOENT") return undefined
-              throw cause
-            },
-          )
-          const local = resolved.includes("preset-omp-local")
-          assert.deepEqual(
-            launch.args,
-            [
-              ...(content === undefined ? [] : ["--append-system-prompt", content]),
-              ...(local ? [] : ["--model", "github-copilot/gpt-5.6-sol", "--thinking", "medium"]),
-              ...forwarded,
-            ],
-            id,
-          )
-          assert.equal(launch.env.OMP_PROFILE, local ? "trellage-qwen-local" : "trellage-copilot-native", id)
-          assert.equal(launch.env.PI_CONFIG_FILES, runtimeFixture.overlay, id)
-          assert.equal(launch.env.COPILOT_GITHUB_TOKEN, local ? undefined : "fixture-copilot-token", id)
-          await assert.rejects(access(runtimeFixture.credential), { code: "ENOENT" }, id)
         }
         if (harness === "grok") {
           const resume: string[] = selected.includes("--resume")
@@ -392,22 +297,6 @@ try {
           ) as { folders: Record<string, { trusted: boolean }> }
           assert.equal(trust.folders[await realpath(world.work)]!.trusted, true, id)
           await assert.rejects(lstat(path.join(launchedGeneration!, "auth.json")), { code: "ENOENT" }, id)
-        } else if (harness === "uji") {
-          const resume = selected.includes("--resume") || selected.includes("--continue")
-          assert.deepEqual(launch.args, [resume ? "resume" : "new", ...forwarded], id)
-          assert.equal(
-            launch.env.UJI_DB,
-            path.join(path.dirname(path.dirname(launchedGeneration!)), "sessions", "uji.db"),
-            id,
-          )
-          assert.equal(launch.env.TRX_UJI_MODEL, "copilot-proxy-rs/gpt-6-astra", id)
-          assert.equal(launch.env.TRX_UJI_EFFORT, "medium", id)
-          assert.equal(launch.env.TRX_UJI_PLAN, selected.includes("--plan") ? "1" : null, id)
-          assert.equal(
-            await readFile(path.join(launchedGeneration!, "plugin", "trellage-tools.lua"), "utf8"),
-            await readFile(path.join(root, "packages/trellage-runtime/src/native-run/uji-tools.lua"), "utf8"),
-            id,
-          )
         }
         const manifest = JSON.parse(await readFile(path.join(launchedGeneration!, "manifest.json"), "utf8"))
         if (harness === "claude" || harness === "copilot") {
@@ -617,26 +506,10 @@ try {
       )
       const metadataCalls: { role: string; args: string[] }[] = !launched
         ? []
-        : harness === "agency"
-          ? [{ role: harness, args: ["inventory", "trellage-azure", "--json"] }]
-          : harness === "jcode"
-            ? [{ role: harness, args: ["_trx-executable"] }]
-            : claudeAdmission ||
-                (harness === "copilot" && !clean && nativePresetProfiles("copilot").includes(lifecycle))
-              ? [{ role: harness, args: ["_trx-admit", lifecycle] }]
-              : []
-      assert.deepEqual((await fixture.calls()).slice(metadataCount), metadataCalls, id)
-      assert.deepEqual(
-        (await hostFixture.calls()).slice(hostCallCount),
-        launched && harness === "headlong" ? [{ operation: "initialize", args: [] }] : [],
-        id,
-      )
-      const runtimeCalls: { role: string; args: string[] }[] = !launched
-        ? []
-        : harness === "omp"
-          ? [{ role: "omp", args: ["_trx-admit", resolved.includes("preset-omp-local") ? "local" : "default"] }]
+        : claudeAdmission || (harness === "copilot" && !clean && nativePresetProfiles("copilot").includes(lifecycle))
+          ? [{ role: harness, args: ["_trx-admit", lifecycle] }]
           : []
-      assert.deepEqual((await runtimeFixture.calls()).slice(runtimeCallCount), runtimeCalls, id)
+      assert.deepEqual((await fixture.calls()).slice(metadataCount), metadataCalls, id)
       assert.deepEqual(
         (await githubFixture.calls()).slice(githubCallCount),
         launched && harness === "grok" ? [{ args: githubFixture.args }] : [],
@@ -690,8 +563,6 @@ console.log(
         "Firstmate synchronization validates the exact owned path and repository; missing prerequisite stubs reject execution",
         "refresh callback records the call without updating",
         "lifecycle executables accept only declared metadata requests; model calls fail closed",
-        "Headlong initialization creates a fixture identity only with exact paths and disabled background processes",
-        "OMP guarded metadata emits a disposable fixture credential",
         "final spawner records launch, checks active lease, calls onSpawn without a fake PID, and returns 23",
         "clean discovery executable only supports initialize/initialized/skills/list; model calls fail closed",
       ],

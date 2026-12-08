@@ -17,9 +17,9 @@ import { nativeHarnessPresets } from "../packages/trellage-runtime/src/native-ru
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const guideRoot = path.join(root, "profile-guides")
 
-const expected: ProfileGuideIdentity[] = Object.entries(nativeHarnessPresets)
-  .filter(([harness]) => harness !== "uji" && harness !== "nodecode" && harness !== "empryo")
-  .flatMap(([harness, profiles]) => profiles.map((profile) => ({ surface: "native" as const, harness, profile })))
+const expected: ProfileGuideIdentity[] = Object.entries(nativeHarnessPresets).flatMap(([harness, profiles]) =>
+  profiles.map((profile) => ({ surface: "native" as const, harness, profile })),
+)
 // The shared firstmate preset is available only on its supported harnesses.
 for (const harness of ["claude", "pi"]) expected.push({ surface: "native", harness, profile: "firstmate" })
 
@@ -140,31 +140,6 @@ for (const example of [
 }
 if (!socialGuide.guide.prerequisites.some(({ id }) => id === "voice-builder")) {
   throw new Error("claude-social-media guide must declare the voice-builder prerequisite")
-}
-
-const headlongGuide = registry.get("native:headlong/default")
-if (headlongGuide === undefined) throw new Error("headlong guide is missing")
-const persistentInvestigation = headlongGuide.guide.workflows.find(({ id }) => id === "persistent-investigation")
-if (persistentInvestigation === undefined) {
-  throw new Error("headlong guide is missing persistent-investigation")
-}
-if (
-  !persistentInvestigation.examples.includes(
-    "Investigate intermittent test failures and keep testing likely causes after I leave the terminal",
-  )
-) {
-  throw new Error("headlong persistent-investigation is missing the persistent investigation example")
-}
-for (const phrase of [
-  "Keep working between my interactions.",
-  "Maintain a durable record of hypotheses and evidence",
-  "identify root causes",
-  "test potential fixes",
-  "local dashboard",
-]) {
-  if (!persistentInvestigation.promptTemplate.includes(phrase)) {
-    throw new Error(`headlong persistent-investigation prompt is missing: ${phrase}`)
-  }
 }
 
 const councilGuide = registry.get("native:claude/council")
@@ -415,7 +390,10 @@ const hasCompoundBodyTermsNear = (anchor: string, terms: ReadonlyArray<RegExp>, 
 const compoundBodyFacts = [
   [
     "a bare interactive copilot compound-engineering launch",
-    hasCompoundBodyTermsNear("copilot compound-engineering", [/\binteractive\b/u, /\b(?:bare|without (?:a )?`?-p`?)\b/u]),
+    hasCompoundBodyTermsNear("copilot compound-engineering", [
+      /\binteractive\b/u,
+      /\b(?:bare|without (?:a )?`?-p`?)\b/u,
+    ]),
   ],
   [
     "manual first-use ce-setup",
@@ -434,7 +412,7 @@ const compoundBodyFacts = [
     "one-skill one-shot guide generation",
     hasCompoundBodyTermsNear("one-shot", [
       /\b(?:one|single)[ -]skill\b/u,
-      /\b(?:generat(?:e|ed|ion)|emit(?:s|ted)?|produc(?:e|es|ed)|command|prompt)\b/u,
+      /\b(?:generate|generated|generation|emit(?:s|ted)?|produc(?:e|es|ed)|command|prompt)\b/u,
     ]),
   ],
   [
@@ -508,7 +486,14 @@ const compoundBodyFacts = [
     "fresh ce-compound one-shot context",
     hasCompoundBodyTermsNear(
       "/ce-compound mode:non-interactive",
-      [/\bdoes not inherit\b/u, /\bcopilot\b/u, /\bconversation\b/u, /\broot cause\b/u, /\bproof\b/u, /\bcurrent tree\b/u],
+      [
+        /\bdoes not inherit\b/u,
+        /\bcopilot\b/u,
+        /\bconversation\b/u,
+        /\broot cause\b/u,
+        /\bproof\b/u,
+        /\bcurrent tree\b/u,
+      ],
       520,
     ),
   ],

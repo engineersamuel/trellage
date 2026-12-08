@@ -44,15 +44,12 @@ const native = (harness = "claude", _legacyHarness = harness, name = "a"): Compo
   harness,
   profiles: [name],
   kind: "preset",
-  canonicalHarness: harness !== "fx" && harness !== "headlong",
   description: name,
   headless,
   herdrCompatibility: { status: "untested" },
   guide,
   commandPath: "/fixture/trx",
-  lifecycle: ["codex", "fx", "grok", "headlong", "pi", "uji"].includes(harness)
-    ? null
-    : { runtime: harness, profile: name },
+  lifecycle: ["codex", "grok", "pi"].includes(harness) ? null : { runtime: harness, profile: name },
 })
 
 const catalog = (): CompositionCatalog => ({
@@ -174,12 +171,12 @@ describe("upgrade CLI discovery and authorization", () => {
   it("reports an externally managed harness once without failing dry-run", async () => {
     const { invoke, run, lines } = fixture({
       ...catalog(),
-      entries: [native("agency", "agency"), native("agency", "agency", "hve")],
+      entries: [native("codex", "codex"), native("codex", "codex", "hve")],
     })
     expect(await invoke(["all", "--dry-run"])).toBe(0)
     expect(run).not.toHaveBeenCalled()
-    expect(lines.filter((line) => line.startsWith("Externally managed agency:"))).toEqual([
-      "Externally managed agency: installed and updated outside Trellage.",
+    expect(lines.filter((line) => line.startsWith("Externally managed codex:"))).toEqual([
+      "Externally managed codex: installed and updated outside Trellage.",
     ])
   })
 
@@ -282,24 +279,24 @@ describe("upgrade CLI shared queue execution", () => {
     expect(lines.at(-1)).toBe("All catalog harness versions and skills were updated.")
   })
 
-  it("updates Oh My Pi while reporting Pi Coding Agent as externally managed", async () => {
+  it("updates Copilot while reporting Pi Coding Agent as externally managed", async () => {
     const { invoke, run, lines } = fixture({
       ...catalog(),
-      entries: [native("omp", "oh-my-pi"), native("pi", "pi")],
+      entries: [native("copilot", "copilot"), native("pi", "pi")],
     })
     expect(await invoke(["all", "--yes"])).toBe(0)
     expect(
       run.mock.calls
         .filter(([, args]) => ["update", "upgrade"].includes(args[0]!) && !args.includes("--skills-only"))
         .map(([executable, args]) => [executable, args]),
-    ).toEqual([["/fixture/trx", ["upgrade", "omp", "a"]]])
+    ).toEqual([["/fixture/trx", ["upgrade", "copilot", "a", "--harness-only"]]])
     expect(lines.join("\n")).toContain("Externally managed pi: installed and updated outside Trellage.")
   })
 
   it("continues independent failures and reports external harnesses without declaring full success", async () => {
     const { invoke, run, lines } = fixture({
       ...catalog(),
-      entries: [...catalog().entries, native("agency", "agency")],
+      entries: [...catalog().entries, native("codex", "codex")],
     })
     run.mockImplementation(async (executable, args) => {
       if (args.includes("--harness-only")) {
@@ -316,7 +313,7 @@ describe("upgrade CLI shared queue execution", () => {
     })
     expect(await invoke(["all", "--yes"])).toBe(1)
     expect(lines.join("\n")).toContain("Failed harness native:claude/b: native package fetch failed")
-    expect(lines.join("\n")).toContain("Externally managed agency:")
+    expect(lines.join("\n")).toContain("Externally managed codex:")
     expect(lines.at(-1)).toContain("did not complete successfully")
   })
 
@@ -430,11 +427,8 @@ describe("upgrade CLI Native skills phase", () => {
 
   it("refreshes shared caches once and copies every lifecycle-backed profile", async () => {
     const launchers = [
-      ["agency", "agency"],
       ["copilot", "copilot"],
       ["claude", "claude"],
-      ["jcode", "jcode"],
-      ["omp", "oh-my-pi"],
     ] as const
     const { invoke, run, lines } = fixture({
       ...catalog(),
@@ -448,8 +442,7 @@ describe("upgrade CLI Native skills phase", () => {
         .map(([executable, args]) => [executable, args])
         .sort(),
     ).toEqual(launchers.map(([launcher]) => ["/fixture/trx", ["upgrade", launcher, "a", "--skills-only"]]).sort())
-    expect(lines.join("\n")).toContain("Updated Native skills native:agency/a")
-    expect(lines.join("\n")).toContain("Externally managed agency:")
+    expect(lines.join("\n")).toContain("Updated Native skills native:copilot/a")
     expect(lines.join("\n")).toContain(`Native skills summary: ${launchers.length} updated, 0 failed, 0 not run`)
   })
 

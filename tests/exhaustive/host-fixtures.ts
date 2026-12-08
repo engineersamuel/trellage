@@ -12,12 +12,11 @@ export async function installHostFixtures(root: string, environment: NodeJS.Proc
     const file = path.join(bin, name)
     await put(
       file,
-      `#!${process.execPath}\nimport assert from 'node:assert/strict';\nimport {mkdirSync,appendFileSync,existsSync,statSync} from 'node:fs';\nconst args=process.argv.slice(2);\nconst trace=${JSON.stringify(path.join(root, "host-calls.jsonl"))};\nconst line=JSON.stringify({name:${JSON.stringify(name)},args})+'\\n';\nif((existsSync(trace)?statSync(trace).size:0)+Buffer.byteLength(line)<=65536)appendFileSync(trace,line);\n${body}\n`,
+      `#!${process.execPath}\nimport assert from 'node:assert/strict';\nimport {appendFileSync,existsSync,statSync} from 'node:fs';\nconst args=process.argv.slice(2);\nconst trace=${JSON.stringify(path.join(root, "host-calls.jsonl"))};\nconst line=JSON.stringify({name:${JSON.stringify(name)},args})+'\\n';\nif((existsSync(trace)?statSync(trace).size:0)+Buffer.byteLength(line)<=65536)appendFileSync(trace,line);\n${body}\n`,
       0o700,
     )
     return file
   }
-  const leaf = await executable("model-leaf", "throw new Error('Unexpected model execution')")
   environment.PATH = `${bin}:${environment.PATH ?? ""}`
   for (const name of ["jq", "treehouse", "gh-axi", "tasks-axi"])
     await executable(name, "throw new Error('Unexpected prerequisite execution')")
@@ -25,23 +24,9 @@ export async function installHostFixtures(root: string, environment: NodeJS.Proc
     "gh",
     "assert.deepEqual(args,['auth','token','--hostname','github.com']);console.log('fixture-github-token')",
   )
-  environment.TRELLAGE_AGENCY_LIFECYCLE_BIN = await executable(
-    "agency",
-    "assert.deepEqual(args,['inventory','trellage-azure','--json']);console.log(JSON.stringify({readiness:'healthy',authenticationMethod:'AzureCliCredential'}))",
-  )
-  environment.TRELLAGE_JCODE_LIFECYCLE_BIN = await executable(
-    "jcode",
-    `assert.deepEqual(args,['_trx-executable']);assert.equal(process.env.TRELLAGE_TRX_JCODE_ADAPTER,'1');console.log(${JSON.stringify(leaf)})`,
-  )
   environment.TRELLAGE_CLAUDE_LIFECYCLE_BIN = await executable(
     "claude",
     "assert.equal(process.env.TRELLAGE_TRX_CLAUDE_ADAPTER,'1');assert.equal(args.length,2);assert.equal(args[0],'_trx-admit');assert.ok(['default','office','office-charts'].includes(args[1]));console.log(JSON.stringify({pluginDir:null}))",
-  )
-  const overlay = path.join(root, "omp-overlay.yml")
-  await put(overlay, "setupVersion: 1\n")
-  environment.TRELLAGE_OMP_LIFECYCLE_BIN = await executable(
-    "omp",
-    `assert.equal(process.env.TRELLAGE_TRX_OMP_ADAPTER,'1');assert.equal(args.length,2);assert.equal(args[0],'_trx-admit');assert.ok(['default','local'].includes(args[1]));console.log(JSON.stringify({schemaVersion:1,executable:${JSON.stringify(leaf)},ompProfile:args[1]==='default'?'trellage-copilot-native':'trellage-qwen-local',piConfigFiles:${JSON.stringify(overlay)},version:'18.8.5',copilotCredentialFile:null}))`,
   )
   const plugins = path.join(root, "host-plugins")
   await mkdir(plugins, { recursive: true })
@@ -67,11 +52,5 @@ else if(state===2){assert.deepEqual(message,{id:2,method:'skills/list',params:{c
 else throw Error('Unexpected app-server request');state++;
 }`,
   )
-  environment.TRELLAGE_HEADLONG_HOME = path.join(root, "headlong")
-  environment.TRELLAGE_HEADLONG_APP_DIR = path.join(root, "headlong-app")
-  environment.TRELLAGE_HEADLONG_INIT_BIN = await executable(
-    "headlong-init",
-    "assert.deepEqual(args,[]);assert.ok(process.env.HEADLONG_APP_DIR);mkdirSync(process.env.HEADLONG_APP_DIR+'/.identities/ada',{recursive:true})",
-  )
-  return { bin, leaf }
+  return { bin }
 }
