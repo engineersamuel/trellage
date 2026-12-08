@@ -18,13 +18,45 @@ import { el } from "./dom"
 export type Item = (
   | { kind: "user"; text: string }
   | { kind: "assistant"; text: string }
-  | { kind: "tool"; id: string; name: string; args: any; done: boolean; ok: boolean; result: string; detail?: string; startedAt?: number; endedAt?: number }
+  | {
+      kind: "tool"
+      id: string
+      name: string
+      args: ToolArgs
+      done: boolean
+      ok: boolean
+      result: string
+      detail?: string
+      startedAt?: number
+      endedAt?: number
+    }
   | { kind: "error"; text: string }
   | { kind: "thinking"; text: string }
 ) & { seq?: number }
 
+type ToolArgs = {
+  id?: string
+  name?: string
+  title?: string
+  step?: string
+  model?: string
+  status?: string
+  wait?: boolean
+  prompt?: string
+  request?: string
+  command?: string
+  path?: string
+  pattern?: string
+  query?: string
+  url?: string
+  confidence?: number
+  criteria?: unknown[]
+  [key: string]: unknown
+}
+
 /** Wrappers the factory adds to prompts; hidden in the transcript. */
-const strip = (s: string) => s.replace(/<(ui-format|ui-context|user-instructions|disabled-tools)>[\s\S]*?<\/\1>/g, "").trim()
+const strip = (s: string) =>
+  s.replace(/<(ui-format|ui-context|user-instructions|disabled-tools)>[\s\S]*?<\/\1>/g, "").trim()
 
 /** Event time in ms; undefined when the timestamp does not parse. */
 const time = (ev: FeedEvent): number | undefined => {
@@ -72,7 +104,11 @@ export const toTranscript = (events: readonly FeedEvent[]): Item[] => {
       }
       case "assistant.message_delta": {
         let m = streams.get(d.messageId)
-        if (!m) streams.set(d.messageId, (m = { kind: "assistant", text: "" })), out.push(m)
+        if (!m) {
+          m = { kind: "assistant", text: "" }
+          streams.set(d.messageId, m)
+          out.push(m)
+        }
         m.text += d.deltaContent ?? ""
         break
       }
@@ -86,7 +122,16 @@ export const toTranscript = (events: readonly FeedEvent[]): Item[] => {
         // The model is still writing the call: show its input as it streams (an apply_patch diff grows line by line).
         let t = tools.get(d.toolCallId)
         if (!t) {
-          t = { kind: "tool" as const, id: d.toolCallId, name: d.toolName ?? "tool", args: {}, done: false, ok: true, result: "", startedAt: time(ev) }
+          t = {
+            kind: "tool" as const,
+            id: d.toolCallId,
+            name: d.toolName ?? "tool",
+            args: {},
+            done: false,
+            ok: true,
+            result: "",
+            startedAt: time(ev),
+          }
           tools.set(t.id, t)
           raw.set(t.id, "")
           out.push(t)
@@ -105,7 +150,16 @@ export const toTranscript = (events: readonly FeedEvent[]): Item[] => {
           Object.assign(streamed, { name: d.toolName, args: d.arguments ?? streamed.args, startedAt: time(ev) })
           break
         }
-        const t = { kind: "tool" as const, id: d.toolCallId, name: d.toolName, args: d.arguments ?? {}, done: false, ok: true, result: "", startedAt: time(ev) }
+        const t = {
+          kind: "tool" as const,
+          id: d.toolCallId,
+          name: d.toolName,
+          args: d.arguments ?? {},
+          done: false,
+          ok: true,
+          result: "",
+          startedAt: time(ev),
+        }
         tools.set(t.id, t)
         out.push(t)
         break
@@ -122,7 +176,12 @@ export const toTranscript = (events: readonly FeedEvent[]): Item[] => {
         const t = tools.get(d.toolCallId)
         if (!t) break
         const c = d.result?.content ?? d.error?.message ?? ""
-        Object.assign(t, { done: true, ok: d.success !== false, result: typeof c === "string" ? c : JSON.stringify(c), endedAt: time(ev) })
+        Object.assign(t, {
+          done: true,
+          ok: d.success !== false,
+          result: typeof c === "string" ? c : JSON.stringify(c),
+          endedAt: time(ev),
+        })
         // Edits carry their unified diff here (Copilot SDK; Claude via claude.ts).
         if (typeof d.result?.detailedContent === "string") t.detail = d.result.detailedContent
         break
@@ -159,7 +218,7 @@ export const activity = (events: readonly FeedEvent[]): { label: string; detail:
         working = false
         break
       case "assistant.reasoning_delta":
-        reasoning = now.label === "Thinking" ? reasoning + (d.deltaContent ?? "") : d.deltaContent ?? ""
+        reasoning = now.label === "Thinking" ? reasoning + (d.deltaContent ?? "") : (d.deltaContent ?? "")
         now = { label: "Thinking", detail: reasoning }
         break
       case "assistant.tool_call_delta":
@@ -171,7 +230,10 @@ export const activity = (events: readonly FeedEvent[]): { label: string; detail:
         now = { label: "Writing a reply", detail: "" }
         break
       case "permission.requested":
-        now = { label: `Waiting for permission (${d.permissionRequest?.kind ?? "tool"})`, detail: String(d.permissionRequest?.fullCommandText ?? "") }
+        now = {
+          label: `Waiting for permission (${d.permissionRequest?.kind ?? "tool"})`,
+          detail: String(d.permissionRequest?.fullCommandText ?? ""),
+        }
         break
       case "tool.execution_start":
         if (d.parentToolCallId) break
@@ -179,12 +241,15 @@ export const activity = (events: readonly FeedEvent[]): { label: string; detail:
         now = { label: `Running ${d.toolName}`, detail: "" }
         break
       case "tool.execution_partial_result":
-        if (running.has(d.toolCallId)) now = { label: `Running ${running.get(d.toolCallId)}`, detail: String(d.partialOutput ?? "") }
+        if (running.has(d.toolCallId))
+          now = { label: `Running ${running.get(d.toolCallId)}`, detail: String(d.partialOutput ?? "") }
         break
       case "tool.execution_complete":
         running.delete(d.toolCallId)
         reasoning = ""
-        now = running.size ? { label: `Running ${[...running.values()].join(", ")}`, detail: "" } : { label: "Thinking", detail: "" }
+        now = running.size
+          ? { label: `Running ${[...running.values()].join(", ")}`, detail: "" }
+          : { label: "Thinking", detail: "" }
         break
       case "subagent.started":
         now = { label: `Sub-agent ${d.agentDisplayName ?? d.agentName ?? ""} working`, detail: "" }
@@ -196,36 +261,73 @@ export const activity = (events: readonly FeedEvent[]): { label: string; detail:
   return { label: now.label, detail: tail.slice(-200) }
 }
 
-const parse = (s: string): any => {
+const parse = (s: string): ToolArgs | null => {
   try {
-    return JSON.parse(s)
+    return JSON.parse(s) as ToolArgs | null
   } catch {
     return null
   }
 }
 
 /** One-line summary of a tool call. `link` marks a worker or decision the line points to. */
-export const toolLine = (t: Extract<Item, { kind: "tool" }>): { icon: string; text: string; link?: { worker?: string; decision?: string; label: string } } => {
+export const toolLine = (
+  t: Extract<Item, { kind: "tool" }>,
+): { icon: string; text: string; link?: { worker?: string; decision?: string; label: string } } => {
   const a = t.args ?? {}
   const r = t.done && t.ok ? parse(t.result) : null
   switch (t.name) {
     case "spawn_worker":
-      return { icon: "▶", text: `Started worker${r?.model ? ` · ${r.model}` : ""}${a.step ? ` · step ${a.step}` : ""}`, link: { worker: r?.id, label: a.name ?? "worker" } }
+      return {
+        icon: "▶",
+        text: `Started worker${r?.model ? ` · ${r.model}` : ""}${a.step ? ` · step ${a.step}` : ""}`,
+        link: { worker: r?.id, label: a.name ?? "worker" },
+      }
     case "read_worker":
-      return { icon: "◀", text: r ? `Read worker · ${r.status}` : a.wait ? "Waiting for worker…" : "Read worker", link: { worker: a.id, label: a.id } }
+      return {
+        icon: "◀",
+        text: r ? `Read worker · ${r.status}` : a.wait ? "Waiting for worker…" : "Read worker",
+        link: { worker: a.id, label: a.id as string },
+      }
     case "message_worker":
-      return { icon: "✉", text: `Message to worker: ${String(a.prompt ?? "").slice(0, 120)}`, link: { worker: a.id, label: a.id } }
+      return {
+        icon: "✉",
+        text: `Message to worker: ${String(a.prompt ?? "").slice(0, 120)}`,
+        link: { worker: a.id, label: a.id as string },
+      }
     case "stop_worker":
-      return { icon: "■", text: "Stopped worker", link: { worker: a.id, label: a.id } }
+      return { icon: "■", text: "Stopped worker", link: { worker: a.id, label: a.id as string } }
     case "request_approval":
     case "ask_user":
-      return { icon: t.name === "ask_user" ? "?" : "✓", text: t.name === "ask_user" ? "Question for you" : "Approval requested", link: { decision: r?.id, label: a.title ?? "decision" } }
+      return {
+        icon: t.name === "ask_user" ? "?" : "✓",
+        text: t.name === "ask_user" ? "Question for you" : "Approval requested",
+        link: { decision: r?.id, label: a.title ?? "decision" },
+      }
     case "sdlc_plan":
-      return { icon: "📝", text: `Plan · ${Array.isArray(a.criteria) ? a.criteria.length : 0} acceptance criteria · ${String(a.request ?? "").split("\n")[0]!.slice(0, 100)}` }
+      return {
+        icon: "📝",
+        text: `Plan · ${Array.isArray(a.criteria) ? a.criteria.length : 0} acceptance criteria · ${String(
+          a.request ?? "",
+        )
+          .split("\n")[0]!
+          .slice(0, 100)}`,
+      }
     case "next_step":
-      return { icon: "◆", text: r?.step ? `Jev: next step ${r.step} (${Math.round((r.confidence ?? 0) * 100)}%)` : "Asking Jev for the next step" }
+      return {
+        icon: "◆",
+        text: r?.step
+          ? `Jev: next step ${r.step} (${Math.round((r.confidence ?? 0) * 100)}%)`
+          : "Asking Jev for the next step",
+      }
     default: {
-      const first = a.command ?? a.path ?? a.pattern ?? a.query ?? a.url ?? Object.values(a).find((v) => typeof v === "string") ?? ""
+      const first =
+        a.command ??
+        a.path ??
+        a.pattern ??
+        a.query ??
+        a.url ??
+        Object.values(a).find((v) => typeof v === "string") ??
+        ""
       return { icon: "⚙", text: String(first).split("\n")[0]!.slice(0, 140) }
     }
   }
@@ -286,7 +388,9 @@ const docEl = (t: Tool): HTMLElement | undefined => {
     head.append(a)
   }
   const body = el("div", "sfd-summary")
-  body.innerHTML = markdown(plan ? planMarkdown(t.args, t.done && t.ok ? parse(t.result) : null) : approvalMarkdown(t.args))
+  body.innerHTML = markdown(
+    plan ? planMarkdown(t.args, t.done && t.ok ? parse(t.result) : null) : approvalMarkdown(t.args),
+  )
   box.append(head, body)
   return box
 }
@@ -302,7 +406,12 @@ const toCard = (t: Tool, stoppedAt: number | undefined): CardInput => {
     icon: toolIcon(t.name),
     status,
     args: t.args,
-    result: status === "success" ? (t.result.length > 6000 ? `${t.result.slice(0, 6000)}\n… (${t.result.length} chars)` : t.result) : undefined,
+    result:
+      status === "success"
+        ? t.result.length > 6000
+          ? `${t.result.slice(0, 6000)}\n… (${t.result.length} chars)`
+          : t.result
+        : undefined,
     error: status === "error" ? t.result : undefined,
     startedAt: t.startedAt,
     endedAt: t.endedAt ?? (t.done ? t.startedAt : stoppedAt),
@@ -316,7 +425,11 @@ const toCard = (t: Tool, stoppedAt: number | undefined): CardInput => {
 /** Tool cards and groups that stay in the page between renders, so they keep their open state and animations. */
 const toolViews = (open: Set<string>) => {
   const touched = new Set<string>()
-  const opts = { isOpen: (id: string) => open.has(id), setOpen: (id: string, on: boolean) => void (on ? open.add(id) : open.delete(id)), touched }
+  const opts = {
+    isOpen: (id: string) => open.has(id),
+    setOpen: (id: string, on: boolean) => void (on ? open.add(id) : open.delete(id)),
+    touched,
+  }
   const cards = new Map<string, { card: ToolCard; key: string; diffs: readonly FileDiff[] }>()
   const groups = new Map<string, ToolGroup>()
   const icons = new Map<string, SVGSVGElement>()
@@ -336,7 +449,11 @@ const toolViews = (open: Set<string>) => {
       cards.set(t.id, { card: c, key, diffs: d })
       return c
     }
-    if (got.key !== key) (got.key = key), (got.diffs = diffs()), got.card.update({ ...input, diffs: got.diffs })
+    if (got.key !== key) {
+      got.key = key
+      got.diffs = diffs()
+      got.card.update({ ...input, diffs: got.diffs })
+    }
     return got.card
   }
   const group = (g: Group<Item>, stoppedAt: number | undefined): ToolGroup => {
@@ -346,7 +463,10 @@ const toolViews = (open: Set<string>) => {
     let v = groups.get(g.id)
     if (!v) groups.set(g.id, (v = new ToolGroup({ id: g.id, label: g.label, cards: [] }, opts)))
     v.update({ id: g.id, label: g.label, cards: views.map((c) => c.card) }, views)
-    reconcile(v.list, views.map((c) => c.el))
+    reconcile(
+      v.list,
+      views.map((c) => c.el),
+    )
     return v
   }
   /** Drop views whose items are gone (trimmed from the log). */
@@ -358,7 +478,11 @@ const toolViews = (open: Set<string>) => {
   const tick = () => {
     const now = Date.now()
     let live = false
-    for (const { card: c } of cards.values()) if (c.card.status === "running" && c.card.endedAt === undefined) (c.tick(now), (live = true))
+    for (const { card: c } of cards.values())
+      if (c.card.status === "running" && c.card.endedAt === undefined) {
+        c.tick(now)
+        live = true
+      }
     for (const g of groups.values()) g.tick(now)
     return live
   }
@@ -372,7 +496,8 @@ const reveal = (host: HTMLElement, seq: number): void => {
   if (!best) return
   for (let p = best.parentElement; p && p !== host; p = p.parentElement) {
     if (p instanceof HTMLDetailsElement) p.open = true
-    if (p.matches(".ui-tcc-group:not([data-open])")) p.querySelector<HTMLElement>(":scope > .ui-tcc-group__head")?.click()
+    if (p.matches(".ui-tcc-group:not([data-open])"))
+      p.querySelector<HTMLElement>(":scope > .ui-tcc-group__head")?.click()
   }
   best.classList.add("sft-focus")
   best.scrollIntoView({ block: "center" })
@@ -399,7 +524,10 @@ export const mount = (host: HTMLElement, id: string, opts: MountOptions = {}): (
   let timer = 0
   const ticking = () => {
     const live = tools.tick()
-    if (!live && timer) (clearInterval(timer), (timer = 0))
+    if (!live && timer) {
+      clearInterval(timer)
+      timer = 0
+    }
     return live
   }
   // The activity line and message bubbles stay in the page between renders: a new element would restart the
@@ -441,8 +569,10 @@ export const mount = (host: HTMLElement, id: string, opts: MountOptions = {}): (
     reconcile(host, [...nodes, ...live])
     // A 100ms timer keeps the live durations moving while any call runs.
     if (ticking() && !timer) timer = window.setInterval(ticking, 100)
-    if (focus !== undefined && ready) reveal(host, focus), (focus = undefined)
-    else if (atEnd) scroller.scrollTop = scroller.scrollHeight
+    if (focus !== undefined && ready) {
+      reveal(host, focus)
+      focus = undefined
+    } else if (atEnd) scroller.scrollTop = scroller.scrollHeight
   }
   const schedule = () => (frame ||= requestAnimationFrame(render))
   /** Events kept; raised when older events are loaded to reach a focus seq. */
@@ -451,49 +581,67 @@ export const mount = (host: HTMLElement, id: string, opts: MountOptions = {}): (
   let ready = false
   /** Focus older than the loaded window: fetch the stored events from it up to the window, then show them. */
   const loadOlder = (first: number) =>
-    runOr(json(`/api/workers/${encodeURIComponent(id)}/events?from=${focus}&before=${first}`, Schema.Array(StoredEvent)), [])
-      .then((older) => {
-        const keep: FeedEvent[] = []
-        for (const e of older) appendCompact(keep, e, Infinity)
-        events = [...keep, ...events]
-        cap = Math.max(cap, events.length + 4000)
-      })
+    runOr(
+      json(`/api/workers/${encodeURIComponent(id)}/events?from=${focus}&before=${first}`, Schema.Array(StoredEvent)),
+      [],
+    ).then((older) => {
+      const keep: FeedEvent[] = []
+      for (const event of older) appendCompact(keep, event, Infinity)
+      events = [...keep, ...events]
+      cap = Math.max(cap, events.length + 4000)
+    })
   const load = () => {
     loaded = ready = false
     pending.length = 0
     // A failed or malformed backlog keeps the transcript empty; the next feed gap reloads it.
-    void runOr(json(`/api/workers/${encodeURIComponent(id)}/events`, Schema.Array(StoredEvent)), null)
-      .then((log) => {
-        if (!log) return
-        backlogMax = log.at(-1)?.seq ?? -1
-        events = []
-        for (const e of [...log, ...pending.filter((e) => e.seq > backlogMax)]) appendCompact(events, e, cap)
-        loaded = true
-        const first = log[0]?.seq
-        if (focus === undefined || first === undefined || focus >= first) return void ((ready = true), schedule())
-        // Live events keep appending while the older part loads; it is put in front of them.
-        void loadOlder(first).then(() => ((ready = true), schedule()))
-      })
+    void runOr(json(`/api/workers/${encodeURIComponent(id)}/events`, Schema.Array(StoredEvent)), null).then((log) => {
+      if (!log) return
+      backlogMax = log.at(-1)?.seq ?? -1
+      events = []
+      for (const event of [...log, ...pending.filter((e) => e.seq > backlogMax)]) appendCompact(events, event, cap)
+      loaded = true
+      const first = log[0]?.seq
+      if (focus === undefined || first === undefined || focus >= first) return void ((ready = true), schedule())
+      // Live events keep appending while the older part loads; it is put in front of them.
+      void loadOlder(first).then(() => ((ready = true), schedule()))
+    })
   }
   const off = onFeed((ev) => {
     if (ev.type === RESYNC) return load()
     if (ev.workerId !== id) return
     if (!loaded) return void pending.push(ev)
     // A restarted coordinator numbers events from a lower start; take them anyway.
-    if (ev.seq > backlogMax || ev.seq < backlogMax - 1e9) appendCompact(events, ev, cap), schedule()
+    if (ev.seq > backlogMax || ev.seq < backlogMax - 1e9) {
+      appendCompact(events, ev, cap)
+      schedule()
+    }
   })
   load()
-  return () => (off(), cancelAnimationFrame(frame), clearInterval(timer))
+  return () => {
+    off()
+    cancelAnimationFrame(frame)
+    clearInterval(timer)
+  }
 }
 
 /** Watch the page for [data-transcript] hosts and keep each one mounted. Call once per page. */
 export const startTranscripts = (): void => {
   const live = new Map<HTMLElement, { id: string; stop: () => void }>()
   const sync = () => {
-    for (const [host, m] of live) if (!host.isConnected || host.dataset.transcript !== m.id) (m.stop(), live.delete(host))
+    for (const [host, m] of live)
+      if (!host.isConnected || host.dataset.transcript !== m.id) {
+        m.stop()
+        live.delete(host)
+      }
     for (const host of document.querySelectorAll<HTMLElement>("[data-transcript]"))
-      if (!live.has(host) && host.dataset.transcript) live.set(host, { id: host.dataset.transcript, stop: mount(host, host.dataset.transcript) })
+      if (!live.has(host) && host.dataset.transcript)
+        live.set(host, { id: host.dataset.transcript, stop: mount(host, host.dataset.transcript) })
   }
-  new MutationObserver(sync).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-transcript"] })
+  new MutationObserver(sync).observe(document.body, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ["data-transcript"],
+  })
   sync()
 }
