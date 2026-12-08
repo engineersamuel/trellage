@@ -1,8 +1,5 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "ignoreIssues": {
-    "prototypes/trellage-prime-profiles/assets/extensions/ask-user.ts": ["unlisted"]
-  },
   "workspaces": {
     ".": {
       "ignoreBinaries": ["uv", "pbcopy", "mkfifo", "icacls.exe"],

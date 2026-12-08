@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process"
 import { readFileSync, statSync, existsSync } from "node:fs"
 import path from "node:path"
+import { Effect } from "effect"
 import { defineTool, type Tool } from "@github/copilot-sdk"
 import { finishPermissions, maxFixRounds, now, type Factory, type SpawnSpec, type Worker } from "./factory.ts"
 import { SETTINGS_TOOL_DOC } from "./prompts.ts"
@@ -16,7 +17,7 @@ import {
 } from "./configChanges.ts"
 import { promptErrors, promptFile, promptNames, stalePrompts } from "./prompt.ts"
 import { evaluatePrompt } from "./promptEval.ts"
-import { ATTENTION_KINDS, type AttentionKind, type ShipGrant } from "./approvals.ts"
+import { ATTENTION_KINDS, humanShipApprovalIsCurrent, type AttentionKind, type ShipGrant } from "./approvals.ts"
 import { parseReport, type Report, type ReportInput } from "./report.ts"
 import { isAttentionHold, ledgerOf, mergeHold, mergePr, type MergeResult } from "./cos.ts"
 import { briefProblem } from "./reports.ts"
@@ -41,6 +42,7 @@ import {
 } from "./gates.ts"
 import {
   artifact,
+  diffFiles,
   prBody,
   recordLessonRunSuccess,
   recordLessons,
@@ -48,6 +50,7 @@ import {
   unprovenCriteria,
   waiveGate,
 } from "./sdlc.ts"
+import { assessMergeRisk, mergeRiskMarkdown } from "./mergeRisk.ts"
 import { fetchOrigin, upstreamState } from "./folders.ts"
 import { decideNext, selectableSteps, SkillPreflightError } from "./steps.ts"
 import { homeFor, readHome } from "./home.ts"
@@ -461,7 +464,10 @@ const waiveGateTool = (f: Factory, scope: Scope) =>
     parameters: obj(
       {
         gate: { type: "string", description: "Gate to waive; only docs is allowed." },
-        reason: { type: "string", description: "Exact scope-limiting words quoted from the request." },
+        reason: {
+          type: "string",
+          description: "Exact scope-limiting words quoted from the request.",
+        },
       },
       ["gate", "reason"],
     ),
@@ -916,6 +922,54 @@ const decisionTool = (f: Factory, scope: Scope, name: "request_approval" | "ask_
         return json({
           error: `Not ready to ship:\n- ${blockers.join("\n- ")}\nFix these (sdlc_status shows the gates), then ask again.`,
         })
+      let mergeRiskSummary = ""
+      if (shipBranch !== null) {
+        const s = f.sdlc.get(scope.id)
+        const cfg = factoryConfig()
+        if (s && cfg.merge_risk.enabled) {
+          const files = scope.base ? diffFiles(scope.workdir!, scope.base) : []
+          const headSha = gitOr(scope.workdir!, "rev-parse", "HEAD")
+          const evidencePath = artifact(scope.workdir!, "evidence.md")
+          const evidenceText = existsSync(evidencePath) ? readFileSync(evidencePath, "utf8") : null
+          const designPath = artifact(scope.workdir!, "design.md")
+          const designText = existsSync(designPath) ? readFileSync(designPath, "utf8") : null
+          const designRollback = designText?.match(/#+\s*Rollback\s*\n([\s\S]*?)(\n#|$)/i)?.[1]?.trim() ?? null
+          let diffExcerpt = ""
+          if (scope.base) {
+            try {
+              diffExcerpt = execFileSync("git", ["-C", scope.workdir!, "diff", `${scope.base}..HEAD`], {
+                encoding: "utf8",
+                maxBuffer: 2 << 20,
+              }).slice(0, 4000)
+            } catch {}
+          }
+          const assessment = await Effect.runPromise(
+            assessMergeRisk(
+              {
+                request: s.request,
+                criteria: s.criteria,
+                files,
+                risk: s.risk,
+                scopeWarning: s.scopeWarning,
+                unprovenCriteria: unprovenCriteria(s.criteria, evidenceText),
+                evaluation: lastEvaluation(f.evaluations.values(), scope.id),
+                designRollback,
+                diffExcerpt,
+                headSha,
+              },
+              cfg,
+            ),
+          )
+          f.sdlc.set(scope.id, { ...s, mergeRisk: assessment })
+          if (assessment.deriskAction && !s.deriskRequestedAt) {
+            f.sdlc.set(scope.id, { ...s, mergeRisk: assessment, deriskRequestedAt: Date.now() })
+            return json({
+              error: `Pre-ship de-risk required before shipping:\n${assessment.deriskAction}\nAddress this once, re-verify, then ask to ship again.`,
+            })
+          }
+          mergeRiskSummary = `**Merge-risk vector:**\n${mergeRiskMarkdown(assessment)}`
+        }
+      }
       const item = f.approvals.open({
         kind: name === "ask_user" ? "question" : "approval",
         threadId: scope.threadId ?? f.currentThread,
@@ -923,6 +977,7 @@ const decisionTool = (f: Factory, scope: Scope, name: "request_approval" | "ask_
         summary: [
           str(a, "summary"),
           plan?.notes.length ? `**Untestable criteria (independent evaluator):**\n- ${plan.notes.join("\n- ")}` : "",
+          mergeRiskSummary,
           shipBranch !== null ? screenshotsMarkdown(scope.workdir!) : "",
         ]
           .filter(Boolean)
@@ -1214,6 +1269,15 @@ const mergePrTool = (f: Factory, scope: Scope) =>
         })
       let r: MergeResult
       try {
+        const acceptedShips = f.approvals.acceptedShips(scope.id, branch)
+        const risk = f.sdlc.get(scope.id)?.mergeRisk ?? null
+        const latestGrant = acceptedShips.at(-1)
+        const latestApproval = latestGrant ? f.approvals.get(latestGrant.id) : undefined
+        const pendingShip = f.approvals
+          .pending()
+          .some((a) => a.topic === "ship" && f.approvals.shipScope(a.id) === scope.id)
+        const humanShipApproved =
+          !pendingShip && !!risk?.assessed && humanShipApprovalIsCurrent(latestApproval, risk.evaluatedAt)
         r = hold
           ? { merged: false, reason: hold }
           : repo
@@ -1221,7 +1285,9 @@ const mergePrTool = (f: Factory, scope: Scope) =>
                 worktree: scope.workdir!,
                 repo,
                 branch,
-                shipGranted: f.approvals.acceptedShips(scope.id, branch).length > 0,
+                shipGranted: acceptedShips.length > 0,
+                humanShipApproved,
+                mergeRisk: risk,
               })
             : { merged: false, reason: "this conversation has no registered repo folder" }
       } finally {

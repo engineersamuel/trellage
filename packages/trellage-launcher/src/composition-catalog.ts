@@ -79,7 +79,6 @@ const lifecycleCatalogPackages: Readonly<Record<string, string>> = {
   copilot: "trellage-copilot-profiles",
   jcode: "trellage-jcode-profiles",
   omp: "trellage-omp-profiles",
-  prime: "trellage-prime-profiles",
 }
 
 const builtInDescriptions: Readonly<Record<string, string>> = {
@@ -87,8 +86,10 @@ const builtInDescriptions: Readonly<Record<string, string>> = {
   "headlong/default": "Persistent Headlong agent with durable identity, memory, and background thinking on the host.",
   "uji/default":
     "Uji with generated configuration, selected skills, and keyless model routing through copilot-proxy-rs.",
-  "nodecode/default": "Nodecode with a profile-scoped home and keyless model routing through copilot-proxy-rs; no added skills.",
-  "empryo/default": "Empryo for repo-wide engineering: code-graph navigation, structural edits, and end-to-end verification; keyless gpt-6.1-sol through copilot-proxy-rs.",
+  "nodecode/default":
+    "Nodecode with a profile-scoped home and keyless model routing through copilot-proxy-rs; no added skills.",
+  "empryo/default":
+    "Empryo for repo-wide engineering: code-graph navigation, structural edits, and end-to-end verification; keyless gpt-6.1-sol through copilot-proxy-rs.",
 }
 
 const adapterHeadlessCapabilities: Readonly<Record<string, HeadlessCapabilitiesV1>> = {

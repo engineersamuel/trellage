@@ -53,7 +53,7 @@ grep -Eq "^\\.PHONY:.* native-copilot-profiles( |$)" "$repo_root/Makefile" \
   || fail "Makefile does not declare native-copilot-profiles phony"
 grep -Eq "^PARALLEL_TEST_TARGETS :=.* native-copilot-profiles( |$)" "$repo_root/Makefile" \
   || fail "Makefile test does not run native-copilot-profiles"
-for target in native-prime-profile native-agency-profile native-jcode-profile native-omp-profile; do
+for target in native-agency-profile native-jcode-profile native-omp-profile; do
   grep -Eq "^\\.PHONY:.* ${target}( |$)" "$repo_root/Makefile" \
     || fail "Makefile does not declare ${target} phony"
   grep -Eq "^PROFILE_ONLY_TEST_TARGETS :=.* ${target}( |$)" "$repo_root/Makefile" \

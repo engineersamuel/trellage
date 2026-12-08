@@ -1,6 +1,18 @@
 export const nativeHarnessPresets = {
   agency: ["azure"],
-  claude: ["blog", "council", "default", "ecc", "foldkit", "frontend-design", "office", "office-charts", "research", "six-hats", "social-media"],
+  claude: [
+    "blog",
+    "council",
+    "default",
+    "ecc",
+    "foldkit",
+    "frontend-design",
+    "office",
+    "office-charts",
+    "research",
+    "six-hats",
+    "social-media",
+  ],
   codex: ["pstack", "superpowers", "youtube"],
   copilot: ["awesome", "compound-engineering", "hve", "plannotator", "superpowers", "tufte-vdqi"],
   fx: ["default"],
@@ -8,7 +20,6 @@ export const nativeHarnessPresets = {
   jcode: ["default"],
   omp: ["default", "local"],
   pi: ["default"],
-  prime: ["default"],
   uji: ["default"],
   nodecode: ["default"],
   empryo: ["default"],
@@ -25,6 +36,4 @@ export const nativePresetProfile = (harness: string, profile: string): string | 
 }
 
 export const nativePresetProfiles = (harness: string): ReadonlyArray<string> =>
-  Object.hasOwn(nativeHarnessPresets, harness)
-    ? nativeHarnessPresets[harness as keyof typeof nativeHarnessPresets]
-    : []
+  Object.hasOwn(nativeHarnessPresets, harness) ? nativeHarnessPresets[harness as keyof typeof nativeHarnessPresets] : []

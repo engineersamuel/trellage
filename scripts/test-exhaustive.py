@@ -2,7 +2,7 @@
 """Run declared exhaustive scopes without mistaking partial coverage for completion."""
 
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import json
 import os
 from pathlib import Path
@@ -54,25 +54,58 @@ def scopes() -> dict:
             "json": True,
         },
         "clean-run": {"run": BUN + ["test", "scripts/exhaustive-clean-run-world.test.ts"], "json": False},
-        **{f"{harness}-launch": {
-            "run": BUN + ["scripts/exhaustive-native-launch.ts", harness],
-            "verify": PYTHON + ["scripts/verify-native-launch.py", "{report}"],
-            "json": True,
-        } for harness in ("codex", "agency", "jcode", "fx", "headlong", "omp", "prime", "grok", "uji", "pi", "claude", "copilot")},
-        "admission-mocks": {"run": BUN + ["test", "scripts/exhaustive-admission-mocks.test.ts", "scripts/exhaustive-host-admission.test.ts", "scripts/exhaustive-runtime-admission.test.ts", "scripts/exhaustive-github-bridge.test.ts", "scripts/exhaustive-firstmate.test.ts"], "json": False},
+        **{
+            f"{harness}-launch": {
+                "run": BUN + ["scripts/exhaustive-native-launch.ts", harness],
+                "verify": PYTHON + ["scripts/verify-native-launch.py", "{report}"],
+                "json": True,
+            }
+            for harness in (
+                "codex",
+                "agency",
+                "jcode",
+                "fx",
+                "headlong",
+                "omp",
+                "grok",
+                "uji",
+                "pi",
+                "claude",
+                "copilot",
+            )
+        },
+        "admission-mocks": {
+            "run": BUN
+            + [
+                "test",
+                "scripts/exhaustive-admission-mocks.test.ts",
+                "scripts/exhaustive-host-admission.test.ts",
+                "scripts/exhaustive-runtime-admission.test.ts",
+                "scripts/exhaustive-github-bridge.test.ts",
+                "scripts/exhaustive-firstmate.test.ts",
+            ],
+            "json": False,
+        },
         "run-launch-values": {"run": BUN + ["test", "scripts/exhaustive-run-launch.test.ts"], "json": False},
         "run-dry-command": {"run": BUN + ["test", "scripts/exhaustive-run-dry-command.test.ts"], "json": False},
         "run-selection": {"run": BUN + ["test", "scripts/exhaustive-run-selection.test.ts"], "json": False},
         "guide-request": {"run": BUN + ["test", "scripts/exhaustive-guide-request.test.ts"], "json": False},
         "guide-services": {"run": BUN + ["test", "scripts/exhaustive-guide-services.test.ts"], "json": False},
         "guide-json": {"run": BUN + ["test", "scripts/exhaustive-guide-json.test.ts"], "json": False},
-        "terminal-driver": {"run": PYTHON + ["-m", "unittest", "discover", "-s", "tests", "-p", "test_exhaustive_terminal.py"], "json": False},
+        "terminal-driver": {
+            "run": PYTHON + ["-m", "unittest", "discover", "-s", "tests", "-p", "test_exhaustive_terminal.py"],
+            "json": False,
+        },
         "run-oracle": {"run": BUN + ["test", "scripts/exhaustive-run-oracle.test.ts"], "json": False},
         "adhoc-fixtures": {"run": BUN + ["test", "scripts/exhaustive-adhoc-fixtures.test.ts"], "json": False},
         "run-valued": valued("run"),
         "guide-valued": valued("guide"),
         # No --count: each runner must execute its entire declared Cartesian product.
-        "run-behavior": {"run": BUN + ["scripts/exhaustive-run-behavior.ts"], "verify": BUN + ["scripts/verify-run-behavior.ts", "{report}"], "json": True},
+        "run-behavior": {
+            "run": BUN + ["scripts/exhaustive-run-behavior.ts"],
+            "verify": BUN + ["scripts/verify-run-behavior.ts", "{report}"],
+            "json": True,
+        },
         "run-arguments": covered("exhaustive-run-arguments.ts", "run"),
         "guide-arguments": covered("exhaustive-guide-arguments.ts", "guide"),
     }
@@ -113,8 +146,15 @@ def run_scope(name: str, scope: dict, directory: Path) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--plan", action="store_true", help="show the exact commands and current domain sizes without running tests")
-    parser.add_argument("--scope", action="append", choices=list(scopes()), help="run only named scopes; never claims whole-command completeness")
+    parser.add_argument(
+        "--plan", action="store_true", help="show the exact commands and current domain sizes without running tests"
+    )
+    parser.add_argument(
+        "--scope",
+        action="append",
+        choices=list(scopes()),
+        help="run only named scopes; never claims whole-command completeness",
+    )
     parser.add_argument("--output", type=Path, help="new evidence directory; existing directories are refused")
     args = parser.parse_args()
     selected = args.scope or list(scopes())
@@ -127,21 +167,34 @@ def main() -> int:
             subprocess.run(domain_command, cwd=ROOT, stdout=output, check=True)
             output.seek(0)
             domains = json.load(output)
-        print(json.dumps({
-            "selectedScopes": {name: scopes()[name] for name in selected},
-            "declaredCliDomains": domains, "missingCoverage": MISSING_COVERAGE,
-            "fullCompletionPossible": not MISSING_COVERAGE,
-            "execution": "fresh processes, sequential scopes, full declared products; no range limits or pairwise substitution",
-        }, indent=2))
+        print(
+            json.dumps(
+                {
+                    "selectedScopes": {name: scopes()[name] for name in selected},
+                    "declaredCliDomains": domains,
+                    "missingCoverage": MISSING_COVERAGE,
+                    "fullCompletionPossible": not MISSING_COVERAGE,
+                    "execution": "fresh processes, sequential scopes, full declared products; no range limits or pairwise substitution",
+                },
+                indent=2,
+            )
+        )
         return 0
     if os.environ.get("TRELLAGE_TEST_OFFLINE") != "1" or not os.environ.get("TRELLAGE_DEV_SOURCES"):
         parser.error("run through bash scripts/test-offline.sh --native-sources")
-    directory = (args.output or ROOT / "results" / ("exhaustive-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ"))).resolve()
+    directory = (
+        args.output or ROOT / "results" / ("exhaustive-" + datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ"))
+    ).resolve()
     directory.mkdir(parents=True, exist_ok=False)
     summary = {
-        "schema": 1, "startedAt": datetime.now(timezone.utc).isoformat(),
-        "status": "running", "complete": False, "partialSelection": args.scope is not None,
-        "selectedScopes": selected, "missingCoverage": MISSING_COVERAGE, "scopes": [],
+        "schema": 1,
+        "startedAt": datetime.now(UTC).isoformat(),
+        "status": "running",
+        "complete": False,
+        "partialSelection": args.scope is not None,
+        "selectedScopes": selected,
+        "missingCoverage": MISSING_COVERAGE,
+        "scopes": [],
     }
     write_summary(directory, summary)
     print(f"Exhaustive evidence: {directory}", flush=True)
@@ -168,7 +221,7 @@ def main() -> int:
         summary["error"] = f"{type(error).__name__}: {error}"
         raise
     finally:
-        summary["finishedAt"] = datetime.now(timezone.utc).isoformat()
+        summary["finishedAt"] = datetime.now(UTC).isoformat()
         write_summary(directory, summary)
 
 

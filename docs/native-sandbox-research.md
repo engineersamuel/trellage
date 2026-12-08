@@ -19,11 +19,11 @@ proved unreliable for some of the Grok config claims below.
 
 | Harness | Native OS-level sandbox exists? | Invocation before the original rollout | Decision |
 |---|---|---|---|
-| Codex (`trx run codex`) | **Yes** — `--sandbox {read-only,workspace-write,danger-full-access}`, enforced by Seatbelt (macOS) / Landlock+bubblewrap (Linux). Confirmed via installed `codex-cli 0.147.0 --help` and https://developers.openai.com/codex/agent-approvals-security. | The Native adapter passes `--dangerously-bypass-approvals-and-sandbox` — sandbox is disabled | Initially enabled; superseded by Full Access (section 2) |
-| Grok (`trx run grok`) | **Yes** — `--sandbox <PROFILE>` (`workspace`, `devbox`, `read-only`, `strict`), enforced by Landlock (Linux, network) / Seatbelt (macOS, filesystem). Confirmed against installed Grok CLI help and https://docs.x.ai/build/features/sandbox. | The earlier Grok route passed no sandbox-related flag | Enabled in the composed adapter |
+| Codex (`trx run codex`) | **Yes** — `--sandbox {read-only,workspace-write,danger-full-access}`, enforced by Seatbelt (macOS) / Landlock+bubblewrap (Linux). Confirmed via installed `codex-cli 0.147.0 --help` and <https://developers.openai.com/codex/agent-approvals-security>. | The Native adapter passes `--dangerously-bypass-approvals-and-sandbox` — sandbox is disabled | Initially enabled; superseded by Full Access (section 2) |
+| Grok (`trx run grok`) | **Yes** — `--sandbox <PROFILE>` (`workspace`, `devbox`, `read-only`, `strict`), enforced by Landlock (Linux, network) / Seatbelt (macOS, filesystem). Confirmed against installed Grok CLI help and <https://docs.x.ai/build/features/sandbox>. | The earlier Grok route passed no sandbox-related flag | Enabled in the composed adapter |
 | Claude Code (`trx run claude`) | **Partial** — `/sandbox` mode exists (bubblewrap/Seatbelt-backed Bash sandboxing), but requires enabling per-session and does not compose with the current bypass invocation | The Native adapter invokes Claude with permission bypass | Not flipped — see §3 |
 | Copilot CLI (`trx run copilot`) | **No** — no built-in OS-level sandbox (seatbelt/seccomp/landlock/container); only a trust-directory + tool-approval prompt layer. Real isolation requires an external container. | No sandbox flags exist to pass | Not flippable natively — see §3 |
-| JCode, oh-my-pi, Pi, Prime | No evidence of built-in OS-level sandboxing found in vendor docs or this repo's invocation code | No sandbox flags | Treated as unsandboxed/unresearched-capability |
+| JCode, oh-my-pi, Pi | No evidence of built-in OS-level sandboxing found in vendor docs or this repo's invocation code | No sandbox flags | Treated as unsandboxed/unresearched-capability |
 
 ## 2. Current defaults and the prior Codex policy
 
@@ -80,7 +80,7 @@ not the process flags.
   invokes Claude the way clawk expects to wrap it — no
   conflict, unlike trying to reconcile Claude's own `/sandbox` mode with the
   current bypass invocation.
-- **Copilot, JCode, oh-my-pi, Pi, and Prime** are not
+- **Copilot, JCode, oh-my-pi, and Pi** are not
   first-class clawk runners (only `claude`, `codex`, `opencode`, `shell`
   are). Integration would go through the generic `shell` runner, losing
   clawk's auth/state auto-wiring for these harnesses and effectively
@@ -94,10 +94,10 @@ not the process flags.
   doesn't even have first-class support.
 
 **Decision: forego clawk for now.** It only cleanly fits one harness
-(Claude), lacks first-class support for the other five single-agent
+(Claude), lacks first-class support for the other single-agent
 harnesses, and is
 pre-1.0/platform-limited. Use the comparison harness's Docker boundary when
-Claude, Copilot, JCode, oh-my-pi, Pi, or Prime need isolation. A
+Claude, Copilot, JCode, oh-my-pi, or Pi need isolation. A
 `sandbox: false` composition setting is not evidence of native isolation.
 
 A future revisit of clawk-for-Claude is reasonable once clawk reaches 1.0 and
@@ -107,8 +107,8 @@ gets non-experimental Linux support, but is not scheduled work today.
 
 The statement "Trellage Native profiles isolate agent state but are not
 containers or security boundaries" now has one exception: composed Grok enables its
-native OS-level sandbox. Codex uses Full Access by default; Claude, Copilot, JCode, oh-my-pi, Pi,
-and Prime remain unsandboxed as before.
+native OS-level sandbox. Codex uses Full Access by default; Claude, Copilot, JCode, oh-my-pi,
+and Pi remain unsandboxed as before.
 
 ## 5. Grok GitHub authentication
 

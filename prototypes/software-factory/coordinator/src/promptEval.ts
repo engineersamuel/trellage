@@ -8,8 +8,10 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs"
 import path from "node:path"
 import { choice, noul } from "@typesafe-ai/sdk"
+import { Effect } from "effect"
 import type { Approval } from "./approvals.ts"
 import { decisionsAvailable, systemOne } from "./decide.ts"
+import { listEscapes, replayPromptAgainstEscapes } from "./escapes.ts"
 import { render, configVars, loadPrompt } from "./prompt.ts"
 import { factoryConfig, type FactoryConfig } from "./config.ts"
 import { instructionsPath, readInstructions } from "./shadow.ts"
@@ -51,6 +53,7 @@ export type Evaluation =
       changed: number
       counterfactuals: CounterfactualSummary
     }
+  | { kind: "escapes"; cases: number; currentCaught: number; proposedCaught: number }
 
 /** One recorded Jev question: the prompt it used, its vars, the state Jev saw, and the answer it gave. */
 export type DecisionCase = {
@@ -349,10 +352,19 @@ export const evaluatePrompt = async (
           : `no frozen ${fixSource} fixtures recorded yet; future reviews will capture them for arm-replay eval`,
     }
   }
-  if (!name.startsWith("jev/") && !name.startsWith("gates/"))
-    return { kind: "skipped", reason: "only decision prompts (jev/, gates/) have a replay test" }
+  const isJev = name.startsWith("jev/")
+  const isGate = name.startsWith("gates/")
+  const isLens = name.startsWith("lenses/")
+  if (!isJev && !isGate && !isLens)
+    return {
+      kind: "skipped",
+      reason: "only decision and lens prompts (jev/, gates/, lenses/) have a replay test",
+    }
   if (!decisionsAvailable()) return { kind: "skipped", reason: "no decision engine available" }
   try {
+    if (isLens) return await Effect.runPromise(replayPromptAgainstEscapes(root, name, current, proposed))
+    if (isGate && factoryConfig().escapes.enabled && listEscapes(root, { limit: 1 }).length > 0)
+      return await Effect.runPromise(replayPromptAgainstEscapes(root, name, current, proposed))
     return name === "jev/shadow-pick"
       ? await shadowPick(approvals, current, proposed, c)
       : await stability(root, name, current, proposed, c)
@@ -441,5 +453,7 @@ export const describeEvaluation = (e: Evaluation): string => {
           : ""
     return `Replay test on ${e.cases} answered decisions: current ${e.current}, proposed ${e.proposed} (holdout ${e.holdout.current} → ${e.holdout.proposed}/${e.holdout.cases}, ${zText}, ${e.holdout.significant ? "significant" : "not significant"}).${warn}${cfText(e.counterfactuals)}`
   }
+  if (e.kind === "escapes")
+    return `Escape replay on ${e.cases} recorded incident(s): current text caught ${e.currentCaught}, proposed text caught ${e.proposedCaught}.${e.proposedCaught < e.currentCaught ? " ⚠ Regression on escaped bugs." : ""}`
   return `Replay test on ${e.cases} recorded decisions: the proposal flips the yes/no answer in ${e.changed}.${cfText(e.counterfactuals)}`
 }

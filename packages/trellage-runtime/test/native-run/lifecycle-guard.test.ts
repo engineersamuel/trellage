@@ -317,11 +317,10 @@ unix("live maintenance child retains ownership after the supervising process dis
   }
 })
 
-test("operation scope blocks global maintenance but permits shutdown and read-only probes", () => {
+test("operation scope blocks global maintenance but permits read-only probes", () => {
   expect(profileGuardProfiles("upgrade", "codex", ["pstack"])).toEqual(["pstack", "superpowers", "youtube"])
   expect(profileGuardProfiles("upgrade", "codex", ["pstack", "--skills-only"])).toEqual(["pstack"])
   expect(profileGuardProfiles("setup", "codex", ["--all"])).toEqual(["pstack", "superpowers", "youtube"])
-  expect(profileGuardProfiles("shutdown", "prime", ["default"])).toEqual([])
   expect(profileGuardProfiles("skills-check", "codex", ["pstack"])).toEqual([])
   expect(profileGuardProfiles("upgrade", "codex", ["--check"])).toEqual([])
 })

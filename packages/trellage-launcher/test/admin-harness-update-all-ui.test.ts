@@ -28,7 +28,8 @@ vi.mock("../src/admin-launch.ts", async (importOriginal) => ({
 
 vi.mock("../src/admin-skills-check.ts", () => ({
   checkAdminSkillsUpdates: vi.fn<typeof checkAdminSkillsUpdates>(
-    async (entries: ReadonlyArray<AdminProfileEntry>) => new Map(entries.map((entry) => [entry.ref, { kind: "current" as const }])),
+    async (entries: ReadonlyArray<AdminProfileEntry>) =>
+      new Map(entries.map((entry) => [entry.ref, { kind: "current" as const }])),
   ),
 }))
 
@@ -108,7 +109,9 @@ const versionReport = (installed = "2.1.252", latest = "3.0.0"): CommandRunResul
   stdout: JSON.stringify({ schemaVersion: 1, installed, latest, latestKnown: true }),
 })
 const isUpdate = (args: ReadonlyArray<string>) =>
-  ["harness-update", "upgrade", "update", "skills", "skills-update", "repair", "setup", "prepare", "create"].includes(args[0] ?? "")
+  ["harness-update", "upgrade", "update", "skills", "skills-update", "repair", "setup", "prepare", "create"].includes(
+    args[0] ?? "",
+  )
 const commandResult = (args: ReadonlyArray<string>): CommandRunResult => {
   if (args[0] === "--help")
     return { ...success, stdout: "usage: trx upgrade HARNESS PROFILE --harness-only --skills-only\ntrx skills update" }
@@ -160,10 +163,14 @@ const mountAdmin = async (
     cwd: "/fixture/worktree",
     routerCommandPath: "/fixture/trx",
   }
-  const app = render(
-    React.createElement(AdminApp, { ...props, entries }),
-    { stdin, stdout, stderr, debug: true, interactive: true, patchConsole: false },
-  )
+  const app = render(React.createElement(AdminApp, { ...props, entries }), {
+    stdin,
+    stdout,
+    stderr,
+    debug: true,
+    interactive: true,
+    patchConsole: false,
+  })
   // Subscribe before unmount so Ink can remove its beforeExit handler.
   const beforeExitListeners = process.listeners("beforeExit")
   const exited = app.waitUntilExit()
@@ -274,7 +281,11 @@ describe("global Admin update keyboard ownership", () => {
     expect(tui.updates()).toHaveLength(0)
     await tui.press("y")
     await vi.waitFor(() => expect(tui.screen()).toContain("Update all finished: 1 updated"))
-    expect(tui.updates().map(([, args]) => args)).toEqual([["upgrade", "claude", "default", "--harness-only"], ["skills", "update"], ["upgrade", "claude", "default", "--skills-only"]])
+    expect(tui.updates().map(([, args]) => args)).toEqual([
+      ["upgrade", "claude", "default", "--harness-only"],
+      ["skills", "update"],
+      ["upgrade", "claude", "default", "--skills-only"],
+    ])
   })
 
   it("aborts discovery on close and ignores its late results", async () => {
@@ -316,7 +327,7 @@ describe("global Admin update keyboard ownership", () => {
   })
 
   it("shows unknown checks separately without selecting or calling them current", async () => {
-    const entries = [other("available", "jcode"), other("current", "prime"), other("unknown", "omp")]
+    const entries = [other("available", "jcode"), other("current", "fx"), other("unknown", "omp")]
     vi.mocked(checkAdminSkillsUpdates).mockResolvedValueOnce(
       new Map([
         [entries[0]!.ref, { kind: "current" }],
@@ -332,7 +343,7 @@ describe("global Admin update keyboard ownership", () => {
     await vi.waitFor(() => expect(tui.screen()).toContain("[y] update selected items"))
     expect(tui.screen()).toContain("Incomplete checks")
     expect(tui.screen()).toContain("Skill source offline")
-    expect(tui.screen()).not.toContain("native:prime/current")
+    expect(tui.screen()).not.toContain("native:fx/current")
     expect(tui.screen()).not.toContain("Planned native:omp/unknown")
     expect(tui.screen()).not.toContain("Everything is up to date")
     await tui.press("y")
@@ -507,6 +518,4 @@ describe("global Admin update keyboard ownership", () => {
     expect(lines.every((line) => stringWidth(line) <= 80)).toBe(true)
     expect(tui.updates()).toHaveLength(0)
   })
-
-
 })

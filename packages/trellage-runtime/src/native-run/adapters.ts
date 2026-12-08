@@ -23,13 +23,6 @@ import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
 import { parse as parseToml, stringify as stringifyToml } from "smol-toml"
 import { NativeRunCancelledError, NativeRunError } from "./paths.ts"
-import {
-  PRIME_DEFAULT_MODEL,
-  PRIME_MANAGED_FLAGS,
-  ensurePrimeRuntime,
-  primeLaunchCommand,
-  primeRuntimePaths,
-} from "./prime-runtime.ts"
 import type { GenerationLayout, CompositionPlan } from "./compose.ts"
 import { lifecycleRuntime, lifecycleRuntimeCommand } from "./lifecycle-runtime.ts"
 import { nativePresetProfiles } from "./presets.ts"
@@ -1282,90 +1275,6 @@ export const ompAdapter: NativeAdapter = {
   },
 }
 
-export const primeAdapter: NativeAdapter = {
-  id: "prime",
-  sandbox: false,
-  label: "Prime",
-  isolation: unprovenEvidence("Prime uses the generated coding-agent directory while its kernel remains native"),
-  skillsSubdirectory: "skills",
-  instructionsFile: "AGENTS.md",
-  efforts: [],
-  policyVersion: "prime-canonical-2",
-  providerPolicy: (model) => `copilot-proxy-rs:${model ?? PRIME_DEFAULT_MODEL}`,
-  effectivePolicy: (model) => ({
-    normal: `${model ?? PRIME_DEFAULT_MODEL} · effort managed`,
-    plan: "Prime autonomous policy",
-  }),
-  managedFlags: PRIME_MANAGED_FLAGS.filter((flag) => flag !== "--single-turn"),
-  clean: {
-    supported: false,
-    reason: "Prime repairs its runtime before launch and keeps its native kernel",
-  },
-  writeAdapterFiles: async (stage, model) => {
-    await mkdir(stage, { recursive: true })
-    await writeFile(
-      path.join(stage, "models.json"),
-      `${JSON.stringify({ providers: { "copilot-proxy-rs": { baseUrl: "http://127.0.0.1:8080", api: "anthropic-messages", apiKey: "trellage-local-proxy", compat: { supportsEagerToolInputStreaming: false }, models: [{ id: model ?? PRIME_DEFAULT_MODEL }] } } }, null, 2)}\n`,
-    )
-  },
-  persistentState: ["sessions", "memory"],
-  resumeArgs: () => [],
-  launch: ({ layout, model, forwardedArgs, environment }) => ({
-    command: binary(environment, "TRELLAGE_PRIME_BIN", "prime-agent"),
-    args: [
-      "--provider",
-      "copilot-proxy-rs",
-      "--model",
-      model ?? PRIME_DEFAULT_MODEL,
-      "--offline",
-      "--autonomous",
-      ...instructionsArgument(layout),
-      ...forwardedArgs,
-    ],
-    env: {
-      PRIME_AGENT_CODING_AGENT_DIR: layout.generationPath,
-      ANTHROPIC_API_KEY: null,
-      ANTHROPIC_AUTH_TOKEN: null,
-      CLAUDE_CODE_OAUTH_TOKEN: null,
-      OPENAI_API_KEY: null,
-    },
-  }),
-  resolveLaunch: async ({ layout, model, forwardedArgs, environment }) => {
-    if (environment.TRELLAGE_PRIME_SKIP_REPAIR !== "1") {
-      const lifecycle = lifecycleBinary(environment, "TRELLAGE_PRIME_LIFECYCLE_BIN", "prx", "prx")
-      const paths = primeRuntimePaths({ environment })
-      const installed = await lstat(paths.receiptFile).then(
-        () => true,
-        (error: NodeJS.ErrnoException) => {
-          if (error.code === "ENOENT") return false
-          throw error
-        },
-      )
-      try {
-        await execFileAsync(lifecycle, [installed ? "repair" : "setup", "default"], {
-          env: environment,
-          encoding: "utf8",
-        })
-      } catch (error) {
-        const failure = error as { stderr?: string; message?: string }
-        const diagnostic = failure.stderr?.trim() || failure.message || String(error)
-        throw new NativeRunError("launch", `Prime lifecycle repair failed: ${diagnostic.trim()}`)
-      }
-    }
-    const state = await ensurePrimeRuntime({ environment })
-    const singleTurnCount = forwardedArgs.filter((argument) => argument === "--single-turn").length
-    if (singleTurnCount > 1) throw new NativeRunError("usage", "--single-turn may be specified only once")
-    const singleTurn = singleTurnCount === 1
-    const agentArgs = forwardedArgs.filter((argument) => argument !== "--single-turn")
-    return primeLaunchCommand(state, {
-      model,
-      forwardedArgs: agentArgs,
-      singleTurn,
-      codingAgentDirectory: layout.generationPath,
-    })
-  },
-}
-
 /** Always-available Pi extensions, installed unpinned (latest) into a shared directory outside any generation. */
 export const PI_EXTENSION_PACKAGES: ReadonlyArray<string> = [
   "@narumitw/pi-plan-mode",
@@ -2542,7 +2451,6 @@ export const hostDefaults = (
   if (harness === "agency") return { model: "gpt-6-astra", effort }
   if (harness === "jcode") return { model: "gpt-5.6-sol", effort }
   if (harness === "omp") return ompDefaults(plan)
-  if (harness === "prime") return { model: PRIME_DEFAULT_MODEL, effort: undefined }
   if (harness === "uji") return { model: `${UJI_PROXY_PROVIDER}/${UJI_PROXY_DEFAULT_MODEL}`, effort }
   if (harness === "empryo") return { model: EMPRYO_DEFAULT_MODEL, effort }
   if (harness === "nodecode") return { model: NODECODE_DEFAULT_MODEL, effort }
@@ -2819,7 +2727,6 @@ export const adapters: Readonly<Record<string, NativeAdapter>> = {
   codex: codexAdapter,
   jcode: jcodeAdapter,
   omp: ompAdapter,
-  prime: primeAdapter,
   grok: grokAdapter,
   fx: fxAdapter,
   headlong: headlongAdapter,

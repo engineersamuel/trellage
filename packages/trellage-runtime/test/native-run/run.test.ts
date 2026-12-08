@@ -18,7 +18,6 @@ import {
   ompAdapter,
   PI_EXTENSION_PACKAGES,
   piExtensionEntries,
-  primeAdapter,
   ujiAdapter,
   claudeProjectKey,
   type LaunchCommand,
@@ -108,30 +107,6 @@ skills = [{ source = "office-content", names = ["powerpoint", "i-have-adhd"] }]
   return { root, office, superpowers, paths, lines, dependencies, work }
 }
 
-const primeLaunchInput = (root: string, environment: NodeJS.ProcessEnv): LaunchInput => ({
-  resumeArgs: [],
-  layout: {
-    ownerHome: path.join(root, "owner"),
-    generationPath: path.join(root, "generation"),
-    sessionsPath: path.join(root, "sessions"),
-  },
-  plan: {
-    compositionId: "prime-fixture",
-    harness: "prime",
-    profiles: ["default"],
-    alwaysProfiles: [],
-    instructions: [],
-    skills: [],
-    plugins: [],
-    sources: [],
-    warnings: [],
-    generationId: "prime-fixture",
-  },
-  forwardedArgs: [],
-  environment,
-  workspace: root,
-})
-
 const base = { dryRun: false, allowUnprovenIsolation: false, forwardedArgs: [] as string[] }
 
 test.each([
@@ -207,33 +182,6 @@ test("parses harness, stacked profiles, overrides and forwarded arguments", () =
     plan: true,
     forwardedArgs: ["ask", "hello"],
   })
-})
-
-unix("Prime launch uses its managed lifecycle binary and preserves spawn diagnostics", async () => {
-  const root = await tempRoot("prime-lifecycle")
-  const lifecycle = path.join(root, ".local", "share", "trellage", "prx", "bin", "prx")
-  const marker = path.join(root, "lifecycle-args")
-  await mkdir(path.dirname(lifecycle), { recursive: true })
-  await writeFile(lifecycle, '#!/bin/sh\nprintf "%s\\n" "$@" > "$TRELLAGE_TEST_MARKER"\n', { mode: 0o755 })
-
-  const environment = {
-    HOME: root,
-    PATH: "/usr/bin:/bin",
-    TRELLAGE_TEST_MARKER: marker,
-  }
-  const input = primeLaunchInput(root, environment)
-  await expect(primeAdapter.resolveLaunch!(input, primeAdapter.launch(input))).rejects.toThrow(
-    /unsafe Prime profile root/,
-  )
-  expect(await readFile(marker, "utf8")).toBe("setup\ndefault\n")
-
-  const missingLifecycleInput = primeLaunchInput(root, {
-    ...environment,
-    TRELLAGE_PRIME_LIFECYCLE_BIN: path.join(root, "missing-prx"),
-  })
-  await expect(
-    primeAdapter.resolveLaunch!(missingLifecycleInput, primeAdapter.launch(missingLifecycleInput)),
-  ).rejects.toThrow(/ENOENT/)
 })
 
 test("Fx uses the canonical adapter with shared host context and plan defaults", async () => {
@@ -897,7 +845,6 @@ test("canonical adapters launch agent executables instead of retired profile wra
     agency: "agency",
     jcode: "jcode",
     omp: "omp",
-    prime: "prime-agent",
   }
   for (const [harness, command] of Object.entries(expected)) {
     const profile = harness === "agency" ? "azure" : "default"
@@ -2072,7 +2019,7 @@ test("parses resume requests and prints the matching resume command", () => {
   expect(grokAdapter.resumeArgs({ kind: "pick", id: "x" })).toEqual(["--resume", "x"])
 })
 
-for (const harness of ["fx", "headlong", "agency", "jcode", "omp", "prime"]) {
+for (const harness of ["fx", "headlong", "agency", "jcode", "omp"]) {
   for (const flag of ["--continue", "--resume", "--resume=fixture-session"]) {
     test(`${harness} rejects unsupported ${flag} before publishing a new session generation`, async () => {
       const fixture = await world()

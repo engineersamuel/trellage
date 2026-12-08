@@ -8,7 +8,7 @@ usage() {
 Usage: scripts/azure-fresh-install.sh <all|create|bootstrap|accept|ssh|status|down|plan>
 
 Create a fresh Azure ARM64 VM, install Trellage from a Git clone on that VM,
-install the six launch-required lifecycle backends, and live-probe eight coding
+install the five launch-required lifecycle backends, and live-probe seven coding
 harnesses through `trx run`.
 
 Commands:
@@ -41,8 +41,7 @@ Authentication:
   SSH and written only to VM tmpfs.
 
 The automated Native matrix invokes `copilot/hve`, `codex/pstack`, `claude/default`,
-composed `grok/superpowers`, `jcode/default`, `omp/default`, `pi/default`, and
-`prime/default` through `trx run`.
+composed `grok/superpowers`, `jcode/default`, `omp/default`, and `pi/default` through `trx run`.
 Bare `trx` opens the interactive run composer.
 EOF
 }
@@ -208,7 +207,7 @@ Git ref:        $git_ref
 proxy repo:     $proxy_repository
 proxy ref:      $proxy_ref
 checkout:       $checkout
-agent probes:   eight launchers through trx run
+agent probes:   seven launchers through trx run
 attempts:       $attempts
 EOF
 }
@@ -516,6 +515,7 @@ REMOTE
     printf 'azure-fresh-install: applying the complete local source workspace\n' >&2
     "$repo_root/scripts/install-source-runtime.sh" --prepare
     (
+      declare -a trellage_bun
       source "$repo_root/scripts/bun-runtime.sh"
       trellage_bun_runtime "$repo_root"
       candidate_stage="$(mktemp -d "${TMPDIR:-/tmp}/trellage-azure-source.XXXXXX")"
@@ -693,14 +693,12 @@ trx setup copilot hve
 trx setup claude
 trx setup jcode
 trx setup omp default
-trx setup prime
 
 printf 'acceptance: checking Native profiles\n'
 trx doctor copilot hve
 trx doctor claude
 trx doctor jcode
 trx doctor omp default
-trx doctor prime
 
 trx run list --json >"$log_dir/trx-list.json"
 jq -e '
@@ -711,8 +709,7 @@ jq -e '
       ["claude", "default"],
       ["jcode", "default"],
       ["omp", "default"],
-      ["pi", "default"],
-      ["prime", "default"]
+      ["pi", "default"]
     ]
   | map(. as $pair
       | any($harnesses[];
@@ -726,8 +723,7 @@ for pair in \
   'claude default' \
   'jcode default' \
   'omp default' \
-  'pi default' \
-  'prime default'; do
+  'pi default'; do
   read -r harness profile <<<"$pair"
   trx inventory "$harness" "$profile" --json \
     >"$log_dir/inventory-$harness-$profile.json"
@@ -798,11 +794,6 @@ run_text_probe native-omp \
 
 run_text_probe pi \
   trx run pi default -- -p 'Reply exactly OK. Do not use tools.'
-
-run_text_probe native-prx \
-  trx run prime default -- --single-turn -p 'Reply exactly OK. Do not use tools.'
-trx shutdown prime >"$log_dir/native-prx-shutdown.stdout" \
-  2>"$log_dir/native-prx-shutdown.stderr"
 
 docker network inspect copilot-proxy-rs_default \
   >"$log_dir/copilot-proxy.network.json"

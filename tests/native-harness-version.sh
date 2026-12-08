@@ -1,32 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
-root="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
+root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 fixture="$(mktemp -d)"
 trap 'rm -rf -- "$fixture"' EXIT
 mkdir -p "$fixture/fake-bin"
-cat > "$fixture/fake-bin/mise" <<'MISE'
-#!/usr/bin/env bash
-[[ "$1" == latest ]] || exit 99
-[[ "${TEST_LATEST_FAIL:-0}" == 0 ]] || exit 1
-printf '1.2.3\n'
-MISE
-chmod +x "$fixture/fake-bin/mise"
 export PATH="$fixture/fake-bin:$PATH"
-for spec in prime:prx; do
-  package="${spec%:*}"
-  launcher="${spec#*:}"
-  runtime="$fixture/$launcher"
-  mkdir -p "$runtime/bin"
-  cp "$root/prototypes/trellage-$package-profiles/bin/$launcher" "$runtime/bin/$launcher"
-  cp "$root/prototypes/trellage-$package-profiles/catalog.json" "$runtime/catalog.json"
-  "$runtime/bin/$launcher" harness-version > "$fixture/result.json"
-  jq -e '.installed == null and .latest == "1.2.3" and .latestKnown == true' "$fixture/result.json" >/dev/null
-  printf '1.2.2\n' > "$runtime/installed-version"
-  TEST_LATEST_FAIL=1 "$runtime/bin/$launcher" harness-version > "$fixture/result.json"
-  jq -e '.installed == "1.2.2" and .latest == null and .latestKnown == false and (.latestDiagnostic | length > 0)' "$fixture/result.json" >/dev/null
-  printf '%s version reporting: OK\n' "$launcher"
-done
-
 mkdir -p "$fixture/omp/bin" "$fixture/host-omp"
 cp "$root/prototypes/trellage-omp-profiles/bin/omp" "$fixture/omp/bin/omp"
 cp "$root/prototypes/trellage-omp-profiles/catalog.json" "$fixture/omp/catalog.json"

@@ -23,7 +23,7 @@ fi
 unset TRANSCRIPT_API_KEY
 
 readonly ownership_value='trellage-router-v3'
-
+declare -a trellage_bun trellage_launcher
 
 die() {
   printf 'trx: %s\n' "$1" >&2
@@ -313,7 +313,7 @@ case "${1-}" in
       done
     fi
     ;;
-  setup|doctor|repair|workflow-check|harness-version|shutdown|skills-update|skills-check|harness-update)
+  setup|doctor|repair|workflow-check|harness-version|skills-update|skills-check|harness-update)
     mode='lifecycle'
     lifecycle_args=("$@")
     ;;
@@ -353,13 +353,13 @@ case "${1-}" in
         mode='compose-select'
         compose_args=("$@")
         ;;
-      pi|copilot|claude|codex|grok|agency|fx|headlong|jcode|omp|prime|uji|nodecode|empryo|-h|--help|help)
+      pi|copilot|claude|codex|grok|agency|fx|headlong|jcode|omp|uji|nodecode|empryo|-h|--help|help)
         mode='compose'
         compose_args=("$@")
-        [[ "${1-}" == pi || "${1-}" == copilot || "${1-}" == claude || "${1-}" == codex || "${1-}" == grok || "${1-}" == agency || "${1-}" == fx || "${1-}" == headlong || "${1-}" == jcode || "${1-}" == omp || "${1-}" == prime || "${1-}" == uji || "${1-}" == nodecode || "${1-}" == empryo ]] \
+        [[ "${1-}" == pi || "${1-}" == copilot || "${1-}" == claude || "${1-}" == codex || "${1-}" == grok || "${1-}" == agency || "${1-}" == fx || "${1-}" == headlong || "${1-}" == jcode || "${1-}" == omp || "${1-}" == uji || "${1-}" == nodecode || "${1-}" == empryo ]] \
           || compose_args=(--help)
         ;;
-      *) die "unknown harness: $1; harnesses: agency, claude, codex, copilot, empryo, grok, jcode, omp, pi, prime, uji, nodecode (also fx, headlong); usage: trx run HARNESS [PROFILE...]" ;;
+      *) die "unknown harness: $1; harnesses: agency, claude, codex, copilot, empryo, grok, jcode, omp, pi, uji, nodecode (also fx, headlong); usage: trx run HARNESS [PROFILE...]" ;;
     esac
     ;;
   --profile|--profile=*)
@@ -383,7 +383,7 @@ case "${1-}" in
         exit 0
       fi
       case "${1-}" in
-        agency|codex|claude|copilot|empryo|fx|grok|headlong|jcode|nodecode|omp|pi|prime|uji)
+        agency|codex|claude|copilot|empryo|fx|grok|headlong|jcode|nodecode|omp|pi|uji)
           mode='lifecycle'
           lifecycle_args=(upgrade "$@")
           ;;
@@ -686,7 +686,7 @@ if [[ "$mode" == upgrade ]]; then
   require_source_runtime
   [[ -f "$picker_path" && ! -L "$picker_path" ]] || die 'harness update CLI is missing or unsafe'
   [[ -d "$guide_root" && ! -L "$guide_root" ]] || die 'profile guide registry is missing or unsafe'
-  TRELLAGE_TRX_COMMAND_PATH="$router_command_path" \
+  TRELLAGE_TRX_COMMAND_PATH="$router_command_path" TRELLAGE_TRX_GUIDE_ROOT="$guide_root" \
     exec "${trellage_launcher[@]}" "$picker_path" upgrade "${upgrade_args[@]}"
 fi
 

@@ -178,7 +178,7 @@ standalone assertion runner also executes.
 Static tools run on maintained files, not vendored Foldkit reference sources,
 verbatim shadcn components, dependencies, or generated artifacts. Knip analyzes
 the production workspace and its test/CLI entry points. Shell-launched runtime
-dependencies and Prime-provided extension modules have explicit configuration;
+dependencies have explicit configuration;
 the independently installed Playwright workspace is analyzed without executing
 its configuration. Syncpack keeps shared workspace versions consistent while
 preserving the intentional Effect 3 runtime and Effect 4 root split.

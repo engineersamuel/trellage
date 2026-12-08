@@ -2,7 +2,14 @@ import { expect, spyOn, test } from "bun:test"
 import { existsSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { answerPrompt, Approvals, classifyAttentionKind, decodeStored, judgmentLesson } from "../src/approvals.ts"
+import {
+  answerPrompt,
+  Approvals,
+  classifyAttentionKind,
+  decodeStored,
+  humanShipApprovalIsCurrent,
+  judgmentLesson,
+} from "../src/approvals.ts"
 
 test("an approval is opened, answered once with an offered option, and survives a restart", () => {
   const root = mkdtempSync(path.join(tmpdir(), "sf-appr-"))
@@ -52,6 +59,30 @@ test("option details must match the options one to one", () => {
   expect(() => s.open({ threadId: null, title: "t", summary: "", options: ["A", "B"], optionDetails: ["x"] })).toThrow(
     "one entry per option",
   )
+})
+
+test("a human ship approval only covers a risk assessment made before its answer", () => {
+  const approvals = new Approvals(mkdtempSync(path.join(tmpdir(), "sf-ship-risk-")))
+  const stale = approvals.open({
+    threadId: "t",
+    title: "Ship change",
+    summary: "risk",
+    options: ["Approve", "Reject"],
+    topic: "ship",
+  })
+  approvals.answer(stale.id, "Approve", null)
+  expect(humanShipApprovalIsCurrent(approvals.get(stale.id), stale.answeredAt! + 1)).toBe(false)
+  expect(humanShipApprovalIsCurrent(approvals.get(stale.id), stale.createdAt)).toBe(true)
+
+  const automated = approvals.open({
+    threadId: "t",
+    title: "Ship change",
+    summary: "risk",
+    options: ["Approve", "Reject"],
+    topic: "ship",
+  })
+  approvals.answer(automated.id, "Approve", null, "cos:R14")
+  expect(humanShipApprovalIsCurrent(approvals.get(automated.id), 0)).toBe(false)
 })
 
 test("an answer to a report decision tells the coordinator to relay it", () => {

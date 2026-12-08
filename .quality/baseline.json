@@ -109,8 +109,7 @@
         "public-exports-of-trellage-launcher:scripts/exhaustive-guide-services.test.ts:packages/trellage-launcher/src/guide-provider.ts",
         "public-exports-of-trellage-launcher:scripts/exhaustive-guide-world.ts:packages/trellage-launcher/src/composition-catalog.ts",
         "public-exports-of-trellage-launcher:scripts/exhaustive-preview-domains.ts:packages/trellage-launcher/src/fork-preview.tsx",
-        "public-exports-of-trellage-launcher:scripts/exhaustive-valued-arguments.ts:packages/trellage-launcher/src/guide-api.ts",
-        "public-exports-of-trellage-runtime:scripts/exhaustive-runtime-admission.ts:packages/trellage-runtime/src/native-run/prime-runtime.ts"
+        "public-exports-of-trellage-launcher:scripts/exhaustive-valued-arguments.ts:packages/trellage-launcher/src/guide-api.ts"
       ],
       "reason": "Existing graph findings at adoption; new findings fail.",
       "settings": "e20afb99060937189db52aa376497050165c2db9dc4b66d1f2d636bf6cbba3fe"
@@ -219,11 +218,6 @@
         "exports:packages/trellage-runtime/src/native-run/dev-sources.ts:snapshotDevSource",
         "exports:packages/trellage-runtime/src/native-run/mcp.ts:mcpEnvironmentNames",
         "exports:packages/trellage-runtime/src/native-run/prerequisites.ts:onPath",
-        "exports:packages/trellage-runtime/src/native-run/prime-runtime.ts:PRIME_KERNEL_SPEC_VERSION",
-        "exports:packages/trellage-runtime/src/native-run/prime-runtime.ts:PRIME_PROVIDER",
-        "exports:packages/trellage-runtime/src/native-run/prime-runtime.ts:PRIME_RUNTIME_IDENTITY_SCHEMA",
-        "exports:packages/trellage-runtime/src/native-run/prime-runtime.ts:assertPrimeForwardedArgs",
-        "exports:packages/trellage-runtime/src/native-run/prime-runtime.ts:ensurePrimeDaemonIdentity",
         "exports:packages/trellage-runtime/src/native-run/worker-handoff.ts:workerToolDirectories",
         "types:packages/trellage-launcher/src/admin-diagnosis-provider.ts:DiagnosisConfidence",
         "types:packages/trellage-launcher/src/admin-harness-update-all.ts:ExternallyManagedHarnessUpdate",
@@ -280,13 +274,10 @@
         "types:packages/trellage-launcher/src/termcn/types.ts:MotionProviderProps",
         "types:packages/trellage-launcher/src/termcn/types.ts:SpacingTokens",
         "types:packages/trellage-launcher/src/termcn/types.ts:TypographyTokens",
-        "types:packages/trellage-launcher/src/termcn/types.ts:UnicodeProviderProps",
-        "types:packages/trellage-runtime/src/native-run/prime-runtime.ts:PrimeProcessResult",
-        "types:packages/trellage-runtime/src/native-run/prime-runtime.ts:PrimeProcessRunner",
-        "types:packages/trellage-runtime/src/native-run/prime-runtime.ts:PrimeRuntimeIdentity"
+        "types:packages/trellage-launcher/src/termcn/types.ts:UnicodeProviderProps"
       ],
       "reason": "Existing graph findings at adoption; new findings fail.",
-      "settings": "a5aa291add7b29119b3412a2e139d8871168ecd7f5c002fb862b59b7e284b6e5"
+      "settings": "3a32df321cae039b6ab647245161f68db1817946d70911eeccaae63810d34099"
     },
     "oxfmt": {
       "files": {
@@ -2458,14 +2449,6 @@
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
           "sha256": "3fc8d9f887cc0b72056ab0f83a7ff5aaedddb380737a6ae503ceafbd5c9c6021"
         },
-        "prototypes/trellage-prime-profiles/assets/extensions/ask-user.ts": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "sha256": "c02e1ed58195ee6e4793c6e51ed8c9592141ab7cfd654347b1025dd6c9c6dbe2"
-        },
-        "prototypes/trellage-prime-profiles/catalog.json": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "sha256": "77f3a93bce22fd4e0ef6832fa8aa44b63529d4575c66a9c1f7dc60cacadee685"
-        },
         "scripts/evaluate-profile-guides.ts": {
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
           "sha256": "35fb1bbef7dd5af2566fa15da0f04c12867f11852339da40b06b53bfa299d706"
@@ -4209,26 +4192,6 @@
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
           "reviewBy": "2027-02-07",
           "sha256": "165c7835f060e4820709825ff346daea01c2d57d844ef3bbca8162b6d0e9f0c7"
-        },
-        "prototypes/trellage-prime-profiles/bin/prx": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "reviewBy": "2027-02-07",
-          "sha256": "9a0a454ad204b6f3eb39b13c05c76be1bd2a0e6081a44eec503a8a067928c8f7"
-        },
-        "prototypes/trellage-prime-profiles/install.sh": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "reviewBy": "2027-02-07",
-          "sha256": "23cf217be59e10595091c2b7fd1fedc6459d7c6d4401b57f2edd89bae61eec26"
-        },
-        "prototypes/trellage-prime-profiles/tests/contract.sh": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "reviewBy": "2027-02-07",
-          "sha256": "ccad1392bb9e20aa00fb7edc5f838162f632d234feaaaaf27195c9564ce5bd50"
-        },
-        "prototypes/trellage-prime-profiles/uninstall.sh": {
-          "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",
-          "reviewBy": "2027-02-07",
-          "sha256": "7eff934b3a12485d5b851c1013ba310342c9b459ed47d0ba5ad07303150eea55"
         },
         "prototypes/trellage-router/bin/trx": {
           "reason": "Existing findings at quality-gate adoption; changes to this file must pass.",

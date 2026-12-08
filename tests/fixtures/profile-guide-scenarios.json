@@ -5,7 +5,7 @@
       "id": "office-document-editing",
       "intent": "Create and edit Word documents and Excel workbooks with the Anthropic document skills in an isolated Claude office profile.",
       "expectedProfiles": ["native:claude/office"],
-      "expectedWorkflows": {"native:claude/office": "office-documents"},
+      "expectedWorkflows": { "native:claude/office": "office-documents" },
       "maxRank": 3,
       "excludedProfiles": []
     },
@@ -13,7 +13,7 @@
       "id": "office-chart-heavy-deck",
       "intent": "Build a chart-heavy presentation with many charts and data-heavy slide layouts using the optional slide-maker builder.",
       "expectedProfiles": ["native:claude/office-charts"],
-      "expectedWorkflows": {"native:claude/office-charts": "chart-heavy-presentations"},
+      "expectedWorkflows": { "native:claude/office-charts": "chart-heavy-presentations" },
       "maxRank": 3,
       "excludedProfiles": []
     },
@@ -21,7 +21,7 @@
       "id": "foldkit-program-generation",
       "intent": "Build a new Foldkit app with the Model, Message, update, and view architecture. Generate a Foldkit program from this feature description.",
       "expectedProfiles": ["native:claude/foldkit"],
-      "expectedWorkflows": {"native:claude/foldkit": "build-foldkit-program"},
+      "expectedWorkflows": { "native:claude/foldkit": "build-foldkit-program" },
       "maxRank": 3,
       "excludedProfiles": []
     },
@@ -37,14 +37,7 @@
       "intent": "Investigate an intermittent production reliability problem for several days, keep thinking after I disconnect, preserve hypotheses and evidence, and show progress in a dashboard.",
       "expectedProfiles": ["native:headlong/default"],
       "maxRank": 3,
-      "excludedProfiles": ["native:prime/default"]
-    },
-    {
-      "id": "persistent-ipython-exploration",
-      "intent": "Use a persistent IPython control loop and delegated subagents to explore a prompt-compression experiment that I can detach and resume.",
-      "expectedProfiles": ["native:prime/default"],
-      "maxRank": 3,
-      "excludedProfiles": ["native:headlong/default"]
+      "excludedProfiles": []
     },
     {
       "id": "visual-html-prototype",
@@ -251,7 +244,7 @@
       "id": "fx-shared-host-context",
       "intent": "Use Fx with my existing GitHub CLI login, SSH keys, Git configuration, shell setup, and current ~/.fx sessions instead of an isolated profile home.",
       "expectedProfiles": ["native:fx/default"],
-      "expectedWorkflows": {"native:fx/default": "interactive"},
+      "expectedWorkflows": { "native:fx/default": "interactive" },
       "maxRank": 3,
       "excludedProfiles": []
     },
@@ -259,13 +252,6 @@
       "id": "pi-extension-guided-coding",
       "intent": "Use Pi's goal tracking, plan annotation, fast context tools, and dynamic subagents to coordinate this daily coding task.",
       "expectedProfiles": ["native:pi/default"],
-      "maxRank": 3,
-      "excludedProfiles": []
-    },
-    {
-      "id": "native-prime-clarifying-analysis",
-      "intent": "Run Prime Agent directly on the host, ask me questions instead of guessing, and keep a persistent IPython RLM analysis session across turns.",
-      "expectedProfiles": ["native:prime/default"],
       "maxRank": 3,
       "excludedProfiles": []
     },
@@ -290,10 +276,42 @@
       "maxRank": 3,
       "excludedProfiles": []
     },
-    {"id": "claude-firstmate-fleet", "intent": "Use trx run claude firstmate to split a goal on my GitHub project into parallel scout and ship tasks that come back as pull requests.", "expectedProfiles": ["native:claude/firstmate"], "expectedWorkflows": {"native:claude/firstmate": "fleet-delivery"}, "maxRank": 1, "excludedProfiles": []},
-    {"id": "pi-firstmate-fleet", "intent": "Use trx run pi firstmate so Pi supervises a fleet of read-only scouts that report why the test suite is slow.", "expectedProfiles": ["native:pi/firstmate"], "expectedWorkflows": {"native:pi/firstmate": "fleet-investigation"}, "maxRank": 1, "excludedProfiles": []},
-    {"id": "autonomous-fuzzy-feature-handoff", "intent": "Hand off this big, fuzzy feature: brainstorm the design, plan bite-sized tasks, give each task a fresh subagent with spec and code-quality review, and come back to a reviewed branch.", "expectedProfiles": ["native:codex/superpowers"], "maxRank": 3, "excludedProfiles": ["native:codex/pstack"]},
-    {"id": "phase-gated-lifecycle-delivery", "intent": "Take this feature from spec through planning, implementation, security and accessibility review, and a pull request, with a gate between each phase.", "expectedProfiles": ["native:copilot/hve"], "maxRank": 3, "excludedProfiles": ["native:codex/superpowers", "native:copilot/superpowers"]},
-    {"id": "small-clear-fix-without-framework", "intent": "Fix one well-understood off-by-one bug in a single function quickly, without planning, subagents, or process overhead.", "expectedProfiles": ["native:claude/default"], "maxRank": 3, "excludedProfiles": ["native:codex/superpowers", "native:copilot/superpowers"]}
+    {
+      "id": "claude-firstmate-fleet",
+      "intent": "Use trx run claude firstmate to split a goal on my GitHub project into parallel scout and ship tasks that come back as pull requests.",
+      "expectedProfiles": ["native:claude/firstmate"],
+      "expectedWorkflows": { "native:claude/firstmate": "fleet-delivery" },
+      "maxRank": 1,
+      "excludedProfiles": []
+    },
+    {
+      "id": "pi-firstmate-fleet",
+      "intent": "Use trx run pi firstmate so Pi supervises a fleet of read-only scouts that report why the test suite is slow.",
+      "expectedProfiles": ["native:pi/firstmate"],
+      "expectedWorkflows": { "native:pi/firstmate": "fleet-investigation" },
+      "maxRank": 1,
+      "excludedProfiles": []
+    },
+    {
+      "id": "autonomous-fuzzy-feature-handoff",
+      "intent": "Hand off this big, fuzzy feature: brainstorm the design, plan bite-sized tasks, give each task a fresh subagent with spec and code-quality review, and come back to a reviewed branch.",
+      "expectedProfiles": ["native:codex/superpowers"],
+      "maxRank": 3,
+      "excludedProfiles": ["native:codex/pstack"]
+    },
+    {
+      "id": "phase-gated-lifecycle-delivery",
+      "intent": "Take this feature from spec through planning, implementation, security and accessibility review, and a pull request, with a gate between each phase.",
+      "expectedProfiles": ["native:copilot/hve"],
+      "maxRank": 3,
+      "excludedProfiles": ["native:codex/superpowers", "native:copilot/superpowers"]
+    },
+    {
+      "id": "small-clear-fix-without-framework",
+      "intent": "Fix one well-understood off-by-one bug in a single function quickly, without planning, subagents, or process overhead.",
+      "expectedProfiles": ["native:claude/default"],
+      "maxRank": 3,
+      "excludedProfiles": ["native:codex/superpowers", "native:copilot/superpowers"]
+    }
   ]
 }

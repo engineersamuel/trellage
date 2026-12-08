@@ -78,7 +78,6 @@ const launchers: LauncherDescriptor[] = [
   { alias: "cldx", package: "claude", marker: "claude", owner: "trellage-claude-profile-v1" },
   { alias: "jcx", package: "jcode", marker: "jcode", owner: "trellage-jcode-profile-v1" },
   { alias: "omp", package: "omp", marker: "omp", owner: "trellage-omp-profile-v1", leaf: "agent" },
-  { alias: "prx", package: "prime", marker: "prime", owner: "trellage-prime-profile-v1" },
 ]
 
 const write = async (file: string, content: string, mode = 0o600) => {
@@ -114,8 +113,6 @@ const installFakes = async (fixture: Fixture) => {
     "jcode",
     "omp",
     "pi",
-    "prime",
-    "prime-agent",
     "copilot-proxy-rs",
     "curl",
     "git",

@@ -111,7 +111,7 @@ const evaluation = (over: Partial<Evaluation> = {}): Evaluation => ({
 })
 
 test("R14 grants only a finished evaluation that passed every criterion", () => {
-  expect(r14Blocker(evaluation())).toBeNull()
+  expect(r14Blocker(evaluation())).toContain("merge-risk vector is unassessed")
   expect(r14Blocker(undefined)).toBe("no independent evaluation")
   expect(r14Blocker(evaluation({ status: "fixing" }))).toBe("independent evaluation is fixing")
   expect(r14Blocker(evaluation({ verdicts: [] }))).toBe("independent evaluation has no verdicts")

@@ -8,7 +8,12 @@ import {
 } from "./admin-harness-version-scheduler.ts"
 import { harnessVersionOperationKeyFor, type AdminHarnessVersionResult } from "./admin-harness-version.ts"
 import type { CommandRunner, CommandSpec } from "./guide-launch.ts"
-import { runProfileUpdateStep, updateDiagnostic, type ProfileUpdateResult, type ProfileUpdateStep } from "./admin-update-command.ts"
+import {
+  runProfileUpdateStep,
+  updateDiagnostic,
+  type ProfileUpdateResult,
+  type ProfileUpdateStep,
+} from "./admin-update-command.ts"
 import {
   runNativeSkillsUpdate,
   type NativeSkillsUpdateEvent,
@@ -22,7 +27,6 @@ const nativeHarnessUpdates: ReadonlyMap<string, "update" | "harness-update"> = n
   ["claude", "harness-update"],
   ["jcode", "update"],
   ["omp", "update"],
-  ["prime", "update"],
   ["nodecode", "update"],
 ])
 
@@ -62,7 +66,12 @@ export type HarnessUpdateQueueEvent =
       readonly step: HarnessUpdateStep
       readonly results: ReadonlyArray<HarnessUpdateResult>
     }
-  | { readonly kind: "completed"; readonly report: HarnessUpdateGroupReport; readonly index: number; readonly total: number }
+  | {
+      readonly kind: "completed"
+      readonly report: HarnessUpdateGroupReport
+      readonly index: number
+      readonly total: number
+    }
 
 export interface HarnessUpdateQueueOptions {
   readonly refresh: (plan: HarnessUpdatePlan) => Promise<void>
@@ -175,9 +184,7 @@ const queueScopeKey = (plans: ReadonlyArray<HarnessUpdatePlan>, skills: NativeSk
         ? undefined
         : {
             refresh: skills.refresh,
-            targets: skills.targets.map((entry) => [
-              entry.ref, entry.launcher, entry.name, entry.commandPath,
-            ]),
+            targets: skills.targets.map((entry) => [entry.ref, entry.launcher, entry.name, entry.commandPath]),
           },
   })
 
@@ -201,11 +208,15 @@ export class HarnessUpdateManager {
   }
 
   run(plan: HarnessUpdatePlan, refresh: () => Promise<void>): Promise<HarnessUpdateOutcome> {
-    if (this.allRun !== undefined) return Promise.reject(new Error("Update all is running. Wait for it to finish before using U."))
+    if (this.allRun !== undefined)
+      return Promise.reject(new Error("Update all is running. Wait for it to finish before using U."))
     return this.start(plan, refresh)
   }
 
-  runAll(plans: ReadonlyArray<HarnessUpdatePlan>, options: HarnessUpdateQueueOptions): Promise<HarnessUpdateQueueOutcome> {
+  runAll(
+    plans: ReadonlyArray<HarnessUpdatePlan>,
+    options: HarnessUpdateQueueOptions,
+  ): Promise<HarnessUpdateQueueOutcome> {
     const scopeKey = queueScopeKey(plans, options.skills)
     if (this.allRun !== undefined) {
       return this.allScopeKey === scopeKey
@@ -213,7 +224,9 @@ export class HarnessUpdateManager {
         : Promise.reject(new Error("An update-all operation with a different scope is running. Wait for it to finish."))
     }
     if (this.inFlight.size > 0)
-      return Promise.reject(new Error("A harness update is already running. Wait for it to finish before updating all."))
+      return Promise.reject(
+        new Error("A harness update is already running. Wait for it to finish before updating all."),
+      )
     const run = Promise.resolve()
       .then(() => this.runQueue(plans, options))
       .finally(() => {
@@ -225,7 +238,10 @@ export class HarnessUpdateManager {
     return run
   }
 
-  private async runQueue(plans: ReadonlyArray<HarnessUpdatePlan>, options: HarnessUpdateQueueOptions): Promise<HarnessUpdateQueueOutcome> {
+  private async runQueue(
+    plans: ReadonlyArray<HarnessUpdatePlan>,
+    options: HarnessUpdateQueueOptions,
+  ): Promise<HarnessUpdateQueueOutcome> {
     const nativeReports = await this.runGroupPhase(plans, options, 0, plans.length)
     // Native harness updaters can rewrite skills; publish the final skill copies afterward.
     const skills =
@@ -255,7 +271,10 @@ export class HarnessUpdateManager {
     return reports
   }
 
-  private async runQueuedGroup(plan: HarnessUpdatePlan, options: HarnessUpdateQueueOptions): Promise<HarnessUpdateGroupReport> {
+  private async runQueuedGroup(
+    plan: HarnessUpdatePlan,
+    options: HarnessUpdateQueueOptions,
+  ): Promise<HarnessUpdateGroupReport> {
     let refreshError: string | undefined
     const refresh = async () => {
       if (options.signal?.aborted === true) {

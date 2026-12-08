@@ -93,6 +93,16 @@ export const decodeStored = (rows: unknown): Approval[] => {
 /** An accepted ship approval: the branch a finish worker may push, and the pushes made under it so far. */
 export type ShipGrant = { id: string; scopeId: string; branch: string; pushes: number }
 
+/** A human ship decision only covers the exact risk assessment shown before that decision. */
+export const humanShipApprovalIsCurrent = (approval: Approval | undefined, evaluatedAt: number): boolean =>
+  approval !== undefined &&
+  approval.topic === "ship" &&
+  approval.status === "answered" &&
+  approval.answer === approval.options[0] &&
+  approval.answeredBy === null &&
+  approval.answeredAt !== null &&
+  approval.answeredAt >= evaluatedAt
+
 const KEEP = 200
 
 /** Decisions and ship grants in SQLite (approvals.db), so both survive a restart. */

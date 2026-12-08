@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
+import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 
@@ -48,21 +49,42 @@ describe("Native argument boundary", () => {
     const base = ["run", "copilot", "hve"]
     expect(appendNativeArguments(base, [])).toEqual(base)
     expect(appendNativeArguments(base, ["--agent", "hve-core:rpi-agent"])).toEqual([
-      "run", "copilot", "hve", "--", "--agent", "hve-core:rpi-agent",
+      "run",
+      "copilot",
+      "hve",
+      "--",
+      "--agent",
+      "hve-core:rpi-agent",
     ])
     expect(appendNativeArguments([...base, "--", "--agent", "hve-core:rpi-agent"], ["-i", "--"])).toEqual([
-      "run", "copilot", "hve", "--", "--agent", "hve-core:rpi-agent", "-i", "--",
+      "run",
+      "copilot",
+      "hve",
+      "--",
+      "--agent",
+      "hve-core:rpi-agent",
+      "-i",
+      "--",
     ])
   })
 
-  it.each(["agency", "copilot", "jcode", "omp", "pi", "prime", "grok", "uji"])(
+  it.each(["agency", "copilot", "jcode", "omp", "pi", "grok", "uji"])(
     "separates %s prompt flags from router options",
     (launcher) => {
       const selected = parseSelectedProfile({
-        surface: "native", harness: launcher, commandPath: "/fixture/trx", profiles: ["default"], headlessPrompt: true,
+        surface: "native",
+        harness: launcher,
+        commandPath: "/fixture/trx",
+        profiles: ["default"],
+        headlessPrompt: true,
       })
       expect(buildGuideLaunchCommand(selected, { mode: "argv", prompt: "- literal prompt" }).command.args).toEqual([
-        "run", launcher, "default", "--", launcher === "copilot" ? "-i" : "-p", "- literal prompt",
+        "run",
+        launcher,
+        "default",
+        "--",
+        launcher === "copilot" ? "-i" : "-p",
+        "- literal prompt",
       ])
     },
   )
@@ -90,7 +112,7 @@ describe("profile worktree suggestions", () => {
       expect(branch).toHaveLength(40)
       expect(execFileSync("git", ["check-ref-format", "--branch", branch], { encoding: "utf8" }).trim()).toBe(branch)
       expect(branch).toMatch(/^wt\/copilot-abcdefg-[a-f0-9]{6}-[a-z]+(?:-\d+)?$/u)
-      if (i > 1) expect(branch.endsWith(`-${i}`)).toBe(true)
+      expect(branch.endsWith(`-${i}`)).toBe(i > 1)
       reserved.push(branch)
     }
     expect(
@@ -145,16 +167,19 @@ class FakeRunner implements CommandRunner {
     this.calls.push({ executable, args: [...args], ...(options === undefined ? {} : { options }) })
     const next = this.plan.shift()
     if (next === undefined) throw new Error(`unexpected command: ${executable} ${args.join(" ")}`)
-    expect({ executable, args: [...args] }).toEqual({
-      executable: next.executable,
-      args: [...next.args],
-    })
+    assert.deepEqual(
+      { executable, args: [...args] },
+      {
+        executable: next.executable,
+        args: [...next.args],
+      },
+    )
     if (next.error !== undefined) throw next.error
     return next.result ?? { stdout: "", stderr: "", exitCode: 0 }
   }
 
   expectComplete(): void {
-    expect(this.plan).toHaveLength(0)
+    assert.equal(this.plan.length, 0)
   }
 }
 
@@ -211,7 +236,6 @@ const codexProfile = parseSelectedProfile({
   headlessPrompt: true,
 })
 
-
 const bareCommand: CommandSpec = {
   executable: "/opt/trellage/bin/trx",
   args: ["run", "copilot", "hve-core"],
@@ -224,7 +248,9 @@ const primaryHead = "2222222222222222222222222222222222222222"
 describe("guide launch command building", () => {
   it("keeps Codex goal text out of both interactive startup and exec argv", () => {
     const { profile, candidate } = goalTransportFixture()
-    expect(buildGuideLaunchCommand(profile, { mode: "argv", prompt: candidate.prompt }, candidate.goalExecution)).toEqual({
+    expect(
+      buildGuideLaunchCommand(profile, { mode: "argv", prompt: candidate.prompt }, candidate.goalExecution),
+    ).toEqual({
       command: { executable: profile.commandPath, args: ["run", "codex", "superpowers"] },
       promptHandling: "manual-paste",
     })
@@ -236,7 +262,9 @@ describe("guide launch command building", () => {
 
   it("uses Claude print goal dispatch but does not change an interactive Herdr session to print mode", () => {
     const { profile, candidate } = goalTransportFixture("claude-goal")
-    expect(buildGuideLaunchCommand(profile, { mode: "argv", prompt: candidate.prompt }, candidate.goalExecution)).toEqual({
+    expect(
+      buildGuideLaunchCommand(profile, { mode: "argv", prompt: candidate.prompt }, candidate.goalExecution),
+    ).toEqual({
       command: { executable: profile.commandPath, args: ["run", "claude", "default", "--", "-p", candidate.prompt] },
       promptHandling: "argv",
     })
@@ -250,7 +278,10 @@ describe("guide launch command building", () => {
       promptDelivery: "manual",
     })
     const interactive = { ...profile, headlessPrompt: false }
-    expect(buildGuideLaunchCommand(interactive, { mode: "argv", prompt: candidate.prompt }, candidate.goalExecution).promptHandling).toBe("manual-paste")
+    expect(
+      buildGuideLaunchCommand(interactive, { mode: "argv", prompt: candidate.prompt }, candidate.goalExecution)
+        .promptHandling,
+    ).toBe("manual-paste")
   })
 
   it("enforces Claude's condition bound even when delivery is manual", () => {
@@ -258,18 +289,31 @@ describe("guide launch command building", () => {
     const budget = guideGoalApproachBudget(execution)
     const atLimit = goalTransportFixture("claude-goal", { approach: "\u{1f333}".repeat(budget) })
     expect([...guideGoalActivationInput(atLimit.execution, atLimit.candidate.prompt).body]).toHaveLength(4000)
-    expect(buildHerdrGuideLaunch(atLimit.profile, atLimit.candidate.prompt, atLimit.candidate.goalExecution).promptDelivery).toBe("manual")
+    expect(
+      buildHerdrGuideLaunch(atLimit.profile, atLimit.candidate.prompt, atLimit.candidate.goalExecution).promptDelivery,
+    ).toBe("manual")
     expect(() => goalTransportFixture("claude-goal", { approach: "\u{1f333}".repeat(budget + 1) })).toThrow(/at most/u)
   })
 
   it("rejects changed goal composition, undeclared workflows, and unsupported profile/controller pairings", () => {
     const { profile, candidate } = goalTransportFixture()
-    expect(() => buildHerdrGuideLaunch(profile, "Unprotected approach", candidate.goalExecution)).toThrow(/no longer matches/u)
-    expect(() => buildHerdrGuideLaunch({ ...profile, goalExecutionPolicy: { controller: "codex-goal", workflowIds: ["other"] } }, candidate.prompt, candidate.goalExecution)).toThrow(/does not declare/u)
-    expect(() => buildHerdrGuideLaunch(
-      parseSelectedProfile({ ...profile, harness: "copilot", commandPath: "/opt/trellage/bin/trx" }),
-      candidate.prompt, candidate.goalExecution,
-    )).toThrow(/supported launch path/u)
+    expect(() => buildHerdrGuideLaunch(profile, "Unprotected approach", candidate.goalExecution)).toThrow(
+      /no longer matches/u,
+    )
+    expect(() =>
+      buildHerdrGuideLaunch(
+        { ...profile, goalExecutionPolicy: { controller: "codex-goal", workflowIds: ["other"] } },
+        candidate.prompt,
+        candidate.goalExecution,
+      ),
+    ).toThrow(/does not declare/u)
+    expect(() =>
+      buildHerdrGuideLaunch(
+        parseSelectedProfile({ ...profile, harness: "copilot", commandPath: "/opt/trellage/bin/trx" }),
+        candidate.prompt,
+        candidate.goalExecution,
+      ),
+    ).toThrow(/supported launch path/u)
   })
 
   it("builds native argv without command text injection", () => {
@@ -281,7 +325,10 @@ describe("guide launch command building", () => {
 
   it("builds trusted Herdr prompt delivery for native profiles", () => {
     expect(buildHerdrGuideLaunch(nativeProfile, "Run /council now")).toEqual({
-      command: { executable: "/opt/trellage/bin/trx", args: ["run", "copilot", "hve-core", "--", "-i", "Run /council now"] },
+      command: {
+        executable: "/opt/trellage/bin/trx",
+        args: ["run", "copilot", "hve-core", "--", "-i", "Run /council now"],
+      },
       promptDelivery: "command",
     })
   })
@@ -323,13 +370,7 @@ describe("guide launch command building", () => {
         prompt,
       )
 
-    for (const launcher of ["claude", "omp"]) {
-      expect(launch(launcher, "/opt/trellage/bin/trx")).toEqual({
-        command: { executable: "/opt/trellage/bin/trx", args: ["run", launcher, "default", "--", prompt] },
-        promptDelivery: "command",
-      })
-    }
-    for (const launcher of ["pi", "prime"]) {
+    for (const launcher of ["claude", "omp", "pi"]) {
       expect(launch(launcher, "/opt/trellage/bin/trx")).toEqual({
         command: { executable: "/opt/trellage/bin/trx", args: ["run", launcher, "default", "--", prompt] },
         promptDelivery: "command",
@@ -354,8 +395,11 @@ describe("guide launch command building", () => {
 
     expect(result.promptHandling).toBe("argv")
     expect(result.command.args).toEqual([
-      "run", "copilot", "hve",
-      "--", "--agent",
+      "run",
+      "copilot",
+      "hve",
+      "--",
+      "--agent",
       "hve-core:rpi-agent",
       "-i",
       "Run the complete RPI cycle.",
@@ -433,7 +477,7 @@ describe("Herdr typed commands", () => {
     expect(typed).toMatch(/^sh \S+launch\.sh$/u)
     const script = typed.slice(3)
     expect(execFileSync("sh", [script], { encoding: "utf8" })).toBe(prompt)
-    expect(() => execFileSync("test", ["-e", path.dirname(script)])).toThrow()
+    expect(existsSync(path.dirname(script))).toBe(false)
   })
 })
 
@@ -443,9 +487,13 @@ describe("shell preview escaping", () => {
     const sourceRoot = path.join(directory, "worktree ' $() `literal`", "trellage-router")
     mkdirSync(path.join(sourceRoot, "bin"), { recursive: true })
     const executable = path.join(sourceRoot, "bin", "trx")
-    writeFileSync(executable, `#!/bin/sh
+    writeFileSync(
+      executable,
+      `#!/bin/sh
 printf '%s\\0' "$TRELLAGE_TRX_SOURCE_ROOT" "$TRELLAGE_TRX_NATIVE_SOURCE" "$TRELLAGE_TRX_GUIDE_ROOT" "$TRELLAGE_DEV_SOURCES" "$UNRELATED_SECRET" "$@"
-`, { mode: 0o755 })
+`,
+      { mode: 0o755 },
+    )
     const settings = {
       TRELLAGE_TRX_SOURCE_ROOT: sourceRoot,
       TRELLAGE_TRX_NATIVE_SOURCE: "1",
@@ -456,16 +504,20 @@ printf '%s\\0' "$TRELLAGE_TRX_SOURCE_ROOT" "$TRELLAGE_TRX_NATIVE_SOURCE" "$TRELL
     try {
       const args = ["run", "codex", "superpowers"]
       const preview = renderCommandPreview({ executable, args }, settings)
-      expect(execFileSync("sh", ["-c", `env TRELLAGE_AUTOMATION=1 ${preview}`], {
-        encoding: "utf8",
-        env: { PATH: process.env.PATH },
-      })).toBe([
-        sourceRoot, "1", settings.TRELLAGE_TRX_GUIDE_ROOT, settings.TRELLAGE_DEV_SOURCES, "", ...args,
-      ].map((value) => `${value}\0`).join(""))
-      expect(renderCommandPreview({ executable: "/installed/bin/trx", args }, settings))
-        .toBe("/installed/bin/trx run codex superpowers")
-      expect(renderCommandPreview({ executable, args }, {}))
-        .toBe([executable, ...args].map(posixShellEscape).join(" "))
+      expect(
+        execFileSync("sh", ["-c", `env TRELLAGE_AUTOMATION=1 ${preview}`], {
+          encoding: "utf8",
+          env: { PATH: process.env.PATH },
+        }),
+      ).toBe(
+        [sourceRoot, "1", settings.TRELLAGE_TRX_GUIDE_ROOT, settings.TRELLAGE_DEV_SOURCES, "", ...args]
+          .map((value) => `${value}\0`)
+          .join(""),
+      )
+      expect(renderCommandPreview({ executable: "/installed/bin/trx", args }, settings)).toBe(
+        "/installed/bin/trx run codex superpowers",
+      )
+      expect(renderCommandPreview({ executable, args }, {})).toBe([executable, ...args].map(posixShellEscape).join(" "))
     } finally {
       rmSync(directory, { recursive: true, force: true })
     }
@@ -525,7 +577,8 @@ describe("node command runner regression coverage", () => {
   it("writes exact bounded stdin without placing request text in argv or a shell", async () => {
     const runner = createNodeCommandRunner()
     const stdin = JSON.stringify({ intent: "  Keep quotes, $(literal text), and Unicode: \u00e9.\n  " })
-    const script = 'process.stdin.setEncoding("utf8"); let data = ""; process.stdin.on("data", value => data += value); process.stdin.on("end", () => process.stdout.write(data))'
+    const script =
+      'process.stdin.setEncoding("utf8"); let data = ""; process.stdin.on("data", value => data += value); process.stdin.on("end", () => process.stdout.write(data))'
     const result = await runner.run(process.execPath, ["-e", script], { stdin, timeoutMs: 5000 })
     expect(result.stdout).toBe(stdin)
     expect(result.stderr).toBe("")
@@ -533,19 +586,27 @@ describe("node command runner regression coverage", () => {
 
   it("preserves structured stdout after stdin delivery and a nonzero child exit", async () => {
     const runner = createNodeCommandRunner()
-    const script = 'process.stdin.resume(); process.stdin.on("end", () => { process.stdout.write(\'{"state":"saved"}\'); process.stderr.write("wake failed"); process.exitCode = 23 })'
-    await expect(runner.run(process.execPath, ["-e", script], { stdin: "private request", timeoutMs: 5000 }))
-      .rejects.toMatchObject({
-        kind: "exited", exitCode: 23, stdout: '{"state":"saved"}', stderr: "wake failed",
-        args: ["-e", script],
-      })
+    const script =
+      'process.stdin.resume(); process.stdin.on("end", () => { process.stdout.write(\'{"state":"saved"}\'); process.stderr.write("wake failed"); process.exitCode = 23 })'
+    await expect(
+      runner.run(process.execPath, ["-e", script], { stdin: "private request", timeoutMs: 5000 }),
+    ).rejects.toMatchObject({
+      kind: "exited",
+      exitCode: 23,
+      stdout: '{"state":"saved"}',
+      stderr: "wake failed",
+      args: ["-e", script],
+    })
   })
 
   it("rejects over-limit UTF-8 stdin before starting the child", async () => {
     const runner = createNodeCommandRunner()
-    await expect(runner.run(process.execPath, ["-e", 'process.stdout.write("must not run")'], {
-      stdin: "\u00e9".repeat(262145), timeoutMs: 5000,
-    })).rejects.toMatchObject({ stdout: "", message: expect.stringContaining("not started") })
+    await expect(
+      runner.run(process.execPath, ["-e", 'process.stdout.write("must not run")'], {
+        stdin: "\u00e9".repeat(262145),
+        timeoutMs: 5000,
+      }),
+    ).rejects.toMatchObject({ stdout: "", message: expect.stringContaining("not started") })
   })
 
   it("rejects timed-out children that ignore SIGTERM without hanging", async () => {
@@ -589,9 +650,7 @@ describe("node command runner regression coverage", () => {
     )
 
     expect(error).toBeInstanceOf(CommandRunnerError)
-    expect(error, error instanceof CommandRunnerError ? JSON.stringify({
-      exitCode: error.exitCode, signal: error.signal, stderr: error.stderr,
-    }) : undefined).toMatchObject({
+    expect(error).toMatchObject({
       kind: "output-limit",
       executable: process.execPath,
     })
@@ -618,11 +677,14 @@ describe("node command runner regression coverage", () => {
     const runner = createNodeCommandRunner()
     const args = ["-e", 'process.stdout.write("x".repeat(1_100_000))']
     expect((await runner.run(process.execPath, args, { outputLimitBytes: 1_200_000 })).stdout.length).toBe(1_100_000)
-    await expect(runner.run(process.execPath, args, { outputLimitBytes: 1000 })).rejects.toMatchObject({ kind: "output-limit" })
+    await expect(runner.run(process.execPath, args, { outputLimitBytes: 1000 })).rejects.toMatchObject({
+      kind: "output-limit",
+    })
     for (const outputLimitBytes of [0, -1, 1.5, 32_000_001, Infinity])
       await expect(runner.run("must-not-start", [], { outputLimitBytes })).rejects.toBeInstanceOf(CommandRunnerError)
     const result = await runner.run(process.execPath, ["-e", 'process.stdout.write("x".repeat(20_000) + "END")'], {
-      outputOverflow: "truncate", outputLimitBytes: 1000,
+      outputOverflow: "truncate",
+      outputLimitBytes: 1000,
     })
     expect(result.stdout.length).toBeLessThanOrEqual(1000)
     expect(result.stdout.endsWith("END")).toBe(true)
@@ -960,10 +1022,17 @@ describe("direct pane prompt delivery", () => {
     const preview = "env TRELLAGE_AUTOMATION=1 /opt/trellage/bin/trx run codex superpowers"
     const runner = new FakeRunner([{ executable: "herdr", args: ["pane", "run", "w1:p2", preview] }])
     const phases: string[] = []
-    await expect(launchInHerdrPaneAndPrompt(runner, {
-      paneId: "w1:p2", cwd: "/repo", command: built.command, prompt: candidate.prompt,
-      promptDelivery: built.promptDelivery, promptTimeoutMs: 1000, onPhase: (phase) => phases.push(phase),
-    })).resolves.toEqual({ paneId: "w1:p2", commandPreview: preview, status: "needs-input" })
+    await expect(
+      launchInHerdrPaneAndPrompt(runner, {
+        paneId: "w1:p2",
+        cwd: "/repo",
+        command: built.command,
+        prompt: candidate.prompt,
+        promptDelivery: built.promptDelivery,
+        promptTimeoutMs: 1000,
+        onPhase: (phase) => phases.push(phase),
+      }),
+    ).resolves.toEqual({ paneId: "w1:p2", commandPreview: preview, status: "needs-input" })
     expect(phases).toEqual(["starting"])
     runner.expectComplete()
   })

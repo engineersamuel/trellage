@@ -56,8 +56,8 @@ export const ignoredInstructionProposalRules = (root: string): string[] =>
     ...Object.values(readAll(root)).flatMap((proposal) => (proposal.kind === "instructions" ? proposal.additions : [])),
   ])
 
-/** A prompt name the factory ships: letters, digits, dashes, at most one folder level. */
-const PROMPT_NAME = /^([a-z0-9-]+\/)?[a-z0-9-]+$/
+/** A prompt name the factory ships: letters, digits, dashes, up to two folder levels. */
+const PROMPT_NAME = /^([a-z0-9-]+\/){0,2}[a-z0-9-]+$/
 
 /** Check a proposal before it reaches the human. Throws a message the agent can act on. */
 export const checkProposal = (p: Proposal): void => {

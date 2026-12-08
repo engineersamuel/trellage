@@ -36,7 +36,7 @@ const renderEntry = (_surface: "native", harness: string, launcher: string, name
     updateCheckStale: false,
   }
   const run = vi.fn<CommandRunner["run"]>().mockResolvedValue({ stdout: "healthy", stderr: "", exitCode: 0 })
-  const clientFactory = vi.fn(() => {
+  const clientFactory = vi.fn<() => never>(() => {
     throw new Error("Model calls are not allowed")
   })
   const output = renderToString(
@@ -62,11 +62,13 @@ describe("Admin harness update control", () => {
     ["native", "claude", "claude"],
     ["native", "omp", "omp"],
     ["native", "jcode", "jcode"],
-    ["native", "prime", "prime"],
     ["native", "nodecode", "nodecode"],
-  ] as const)("shows U for %s %s before version data is available, without starting an update", (surface, harness, launcher) => {
-    expect(renderEntry(surface, harness, launcher)).toContain("[U] update harness")
-  })
+  ] as const)(
+    "shows U for %s %s before version data is available, without starting an update",
+    (surface, harness, launcher) => {
+      expect(renderEntry(surface, harness, launcher)).toContain("[U] update harness")
+    },
+  )
 
   it.each([
     ["pi", "default", "pi"],
@@ -79,5 +81,4 @@ describe("Admin harness update control", () => {
   it("does not offer harness updates for unsupported native launchers", () => {
     expect(renderEntry("native", "unknown", "unknown")).not.toContain("[U]")
   })
-
 })

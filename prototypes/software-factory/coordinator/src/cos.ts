@@ -11,6 +11,7 @@ import { factoryConfig, type FactoryConfig } from "./config.ts"
 import type { Evaluation } from "./evaluate.ts"
 import { GENERAL } from "./folders.ts"
 import { loadPrompt } from "./prompt.ts"
+import { mergeRiskMatchesHead, nonLowAxes, type MergeRiskAssessment } from "./mergeRisk.ts"
 import { checksState, type Check } from "./run.ts"
 import { addLessons } from "./sdlc.ts"
 import { readInstructions } from "./shadow.ts"
@@ -301,12 +302,22 @@ export const isAttentionHold = (reason: string | null): boolean => reason !== nu
  * security review and every SDLC gate were done (request_approval); R14 adds: the independent evaluator finished and
  * passed every acceptance criterion.
  */
-export const r14Blocker = (ev: Evaluation | undefined): string | null => {
+export const r14Blocker = (
+  ev: Evaluation | undefined,
+  mergeRisk?: MergeRiskAssessment | null,
+  c: FactoryConfig = factoryConfig(),
+): string | null => {
   if (!ev) return "no independent evaluation"
   if (ev.status !== "done") return `independent evaluation is ${ev.status}`
   if (!ev.verdicts.length) return "independent evaluation has no verdicts"
   const failed = ev.verdicts.filter((v) => v.verdict !== "pass").map((v) => v.id)
-  return failed.length ? `acceptance criteria failed: ${failed.join(", ")}` : null
+  if (failed.length) return `acceptance criteria failed: ${failed.join(", ")}`
+  if (c.merge_risk.enabled && c.merge_risk.gate_r14) {
+    if (!mergeRisk) return "merge-risk vector is unassessed: no current assessment"
+    if (!mergeRisk.assessed || !mergeRisk.autoMergeAllowed)
+      return `merge-risk vector requires human review: ${nonLowAxes(mergeRisk).join("; ")}`
+  }
+  return null
 }
 
 // ---------- R3: merge, then pull the main checkout ----------
@@ -390,6 +401,10 @@ export type MergeInput = {
   branch: string
   /** The branch has a ship grant (the human's or R14's). */
   shipGranted: boolean
+  /** True when a human explicitly granted the ship approval (not autonomous R14). */
+  humanShipApproved?: boolean
+  /** 5-axis merge-risk assessment for R3 autonomous-merge gating. */
+  mergeRisk?: MergeRiskAssessment | null
 }
 
 export type MergeResult = {
@@ -406,11 +421,30 @@ export const mergePr = async (m: MergeInput): Promise<MergeResult> => {
   if (!m.branch.startsWith("factory/"))
     return { merged: false, reason: `only factory/* branches merge; on ${m.branch}` }
   if (!m.shipGranted) return { merged: false, reason: `no accepted ship approval for ${m.branch}` }
+  const cfg = factoryConfig()
+  const riskGate = cfg.merge_risk.enabled && cfg.merge_risk.gate_r3
+  if (riskGate && (!m.mergeRisk || !m.mergeRisk.assessed))
+    return {
+      merged: false,
+      reason: `merge-risk vector is unassessed: ${m.mergeRisk?.assessmentError ?? "no current assessment"}`,
+    }
+  if (riskGate && m.mergeRisk && !m.mergeRisk.autoMergeAllowed && !m.humanShipApproved) {
+    return {
+      merged: false,
+      reason: `merge-risk vector requires human ship approval: ${nonLowAxes(m.mergeRisk).join("; ")}`,
+    }
+  }
   const fields =
     "number,url,state,isDraft,headRefName,headRefOid,baseRefName,reviewDecision,mergeable,mergeStateStatus,statusCheckRollup"
   const view = await run("gh", ["pr", "view", m.branch, "--json", fields], m.worktree)
   if (!view.ok) return { merged: false, reason: `gh pr view failed: ${view.out.split("\n")[0]}` }
   const pr = JSON.parse(view.out) as PrView
+  if (riskGate && m.mergeRisk && !mergeRiskMatchesHead(m.mergeRisk, pr.headRefOid ?? ""))
+    return {
+      merged: false,
+      pr: pr.url,
+      reason: `merge-risk assessment is stale for PR head ${pr.headRefOid ?? "unknown"}; request a new ship approval`,
+    }
   const blockers = r3Blockers(pr, m.branch, await defaultBranch(m.repo))
   if (blockers.length) return { merged: false, pr: pr.url, reason: blockers.join("; ") }
   // Pin the checked commit: a push after the check makes the merge fail instead of merging unchecked code.

@@ -10,6 +10,7 @@ import { decisionLabel, decisionsAvailable, systemOne } from "./decide.ts"
 import { loadPrompt } from "./prompt.ts"
 import { factoryConfig, type FactoryConfig } from "./config.ts"
 import { recordCase } from "./promptEval.ts"
+import { mergeRiskMarkdown, type MergeRiskAssessment } from "./mergeRisk.ts"
 import type { Verdict } from "../../shared/goal.ts"
 
 // ---------- Artifacts ----------
@@ -516,6 +517,10 @@ export type Sdlc = {
   contractRounds?: number
   /** The contract job of the newest sdlc_plan call: it runs in the background; the plan approval waits for it. */
   contractState?: ContractState
+  /** 5-axis merge-risk assessment computed before shipping. */
+  mergeRisk?: MergeRiskAssessment | null
+  /** Timestamp when a one-shot pre-ship de-risk loop was triggered for high Alignment or Error detection risk. */
+  deriskRequestedAt?: number | null
 }
 
 /** Untestable criteria the evaluator found: `open` go back to the sub-coordinator; `locked` are the human's (notes). */
@@ -690,12 +695,15 @@ export const prBody = (
   const evidence = readOr(artifact(workdir, "evidence.md")) ?? ""
   const design = readOr(artifact(workdir, "design.md"))
   const unproven = new Set(unprovenCriteria(s.criteria, evidence))
-  const rollback =
-    design?.match(/#+\s*Rollback\s*\n([\s\S]*?)(\n#|$)/i)?.[1]?.trim() ?? "Revert this PR's merge commit."
+  const designRollback = design?.match(/#+\s*Rollback\s*\n([\s\S]*?)(\n#|$)/i)?.[1]?.trim() ?? null
+  const rollback = s.mergeRisk?.rollbackRunbook ?? designRollback ?? "Revert this PR's merge commit."
+  const riskSection = s.mergeRisk
+    ? `## Risk\nTier ${s.risk?.tier ?? "?"}${s.risk?.reasons.length ? `: ${s.risk.reasons.join("; ")}` : ""}\n\n${mergeRiskMarkdown(s.mergeRisk)}`
+    : `## Risk\nTier ${s.risk?.tier ?? "?"}${s.risk?.reasons.length ? `: ${s.risk.reasons.join("; ")}` : ""}`
   return [
     `## Summary\n${summary.trim()}`,
     `## Acceptance criteria\n${s.criteria.map((c, i) => `- [${unproven.has(`AC-${i + 1}`) ? " " : "x"}] AC-${i + 1}: ${c}`).join("\n")}`,
-    `## Risk\nTier ${s.risk?.tier ?? "?"}${s.risk?.reasons.length ? `: ${s.risk.reasons.join("; ")}` : ""}`,
+    riskSection,
     ...(s.topology ? [`## Topology\n${s.topology.kind} (${s.topology.reason})`] : []),
     `## Gates\n${s.gates.map((g) => `- ${g.id}: ${g.chosen ? g.status : "skipped"} (${g.reason})${g.detail ? ` — ${g.detail}` : ""}`).join("\n")}`,
     ...(evaluation ? [`## Independent evaluation\n${evaluation}`] : []),

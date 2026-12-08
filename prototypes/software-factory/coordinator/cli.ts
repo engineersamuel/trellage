@@ -28,6 +28,7 @@ import { Console, Effect, Stream } from "effect"
 import { goalCommand } from "./goal-cli.ts"
 import { evalCommand } from "./eval-cli.ts"
 import { epicCommand } from "./epic-cli.ts"
+import { benchCommand } from "./bench-cli.ts"
 import { tournamentCommand } from "./tournament-cli.ts"
 import { syncUserConfig } from "./src/configSync.ts"
 import { accountabilityCommand } from "./accountability-cli.ts"
@@ -41,7 +42,10 @@ const keep = (e: unknown) => (e instanceof Error ? e : new Error(String(e)))
 const request = (path: string, init?: RequestInit) =>
   Effect.tryPromise({
     try: async () => {
-      const r = await fetch(`${base}${path}`, { ...init, headers: { "content-type": "application/json" } })
+      const r = await fetch(`${base}${path}`, {
+        ...init,
+        headers: { "content-type": "application/json" },
+      })
       if (!r.ok) throw new Error(`${r.status} ${await r.text()}`)
       return r
     },
@@ -173,7 +177,7 @@ const program = (() => {
     case "-h":
     case "--help":
       return Console.log(
-        'usage: sf "prompt" | sf -t THREAD "prompt" | sf -f FOLDER [-b BASE] "prompt" | sf folders [PATH] | sf status | sf workers | sf threads | sf settings [PATCH_JSON] | sf run THREAD | sf cost [THREAD] [--json] | sf accountability [backfill [--since DATE] [--limit N]|label WORKER CONTROL pass|fail|budgets] | sf config sync [--dry-run] | sf goal [list|show ID|new|save FILE|run ID [--thread T]|check ID THREAD|history ID] | sf tournament [list|new FILE|show ID|resume ID|stop ID] | sf approvals | sf approve ID "Option" [note] | sf draft FOLDER "prompt" | sf draft ID [enhance|council|debate|research|hyperresearch|dismiss|run|pick N|use VERSION|edit "prompt"|rm]',
+        'usage: sf "prompt" | sf -t THREAD "prompt" | sf -f FOLDER [-b BASE] "prompt" | sf folders [PATH] | sf status | sf workers | sf threads | sf settings [PATCH_JSON] | sf run THREAD | sf cost [THREAD] [--json] | sf bench [tasks|capture THREAD|run [TASK...]|runs] | sf accountability [backfill [--since DATE] [--limit N]|label WORKER CONTROL pass|fail|budgets] | sf config sync [--dry-run] | sf goal [list|show ID|new|save FILE|run ID [--thread T]|check ID THREAD|history ID] | sf tournament [list|new FILE|show ID|resume ID|stop ID] | sf approvals | sf approve ID "Option" [note] | sf draft FOLDER "prompt" | sf draft ID [enhance|council|debate|research|hyperresearch|dismiss|run|pick N|use VERSION|edit "prompt"|rm]',
       )
     case "run":
       return json(`/api/runs/${encodeURIComponent(rest[0] ?? "")}`).pipe(Effect.flatMap(print))
@@ -206,6 +210,18 @@ const program = (() => {
         (prompt, folderId, baseBranch, goalId) => ask(prompt, undefined, folderId, baseBranch, process.stderr, goalId),
         rest,
       )
+    case "bench":
+      return benchCommand(json, rest)
+    case "metrics":
+      return json("/api/metrics/outcomes").pipe(Effect.flatMap(print))
+    case "escapes":
+      return json("/api/escapes").pipe(Effect.flatMap(print))
+    case "risk":
+      return rest[0]
+        ? json(`/api/merge-risk/${encodeURIComponent(rest[0])}`).pipe(Effect.flatMap(print))
+        : Effect.fail(new Error("usage: sf risk <threadId>"))
+    case "snapshots":
+      return json("/api/r31/snapshots").pipe(Effect.flatMap(print))
     case "tournament":
       return tournamentCommand(json, rest)
     case "eval":

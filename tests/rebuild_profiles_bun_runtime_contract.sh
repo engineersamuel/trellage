@@ -124,7 +124,7 @@ printf '#!/bin/sh\nexit 0\n' >"$native_bin/trx"
 printf '#!/bin/sh\necho Linux\n' >"$native_bin/uname"
 chmod +x "$workspace/prototypes/trellage-router/install.sh" "$native_bin/trx" "$native_bin/uname"
 for record in 'cpx copilot v1' 'agx agency v1' 'cldx claude v1' \
-  'jcx jcode v1' 'omp omp v2' 'prx prime v1'; do
+  'jcx jcode v1' 'omp omp v2'; do
   read -r backend package version <<<"$record"
   package_root="$workspace/prototypes/trellage-$package-profiles"
   runtime_root="$native_home/.local/share/trellage/$backend"
@@ -140,16 +140,16 @@ native_rebuild() {
   HOME="$native_home" PATH="$native_bin:/usr/bin:/bin" bash "$workspace/scripts/rebuild-profile-images.sh"
 }
 output="$(native_rebuild 2>&1)" || fail "native rebuild required retired public aliases: $output"
-[[ "$output" == *'trx --help ok'* && "$output" == *'private backend prx'* ]] \
+[[ "$output" == *'trx --help ok'* && "$output" == *'private backend jcx'* ]] \
   || fail 'native rebuild did not verify public router and private backends'
 
-rm "$native_home/.local/share/trellage/prx/bin/prx"
+rm "$native_home/.local/share/trellage/jcx/bin/jcx"
 if output="$(native_rebuild 2>&1)"; then fail 'missing private backend was accepted'; fi
-[[ "$output" == *'missing or unsafe private backend: prx'* ]] || fail 'missing backend diagnostic was lost'
-printf '#!/bin/sh\nexit 0\n' >"$native_home/.local/share/trellage/prx/bin/prx"
-chmod +x "$native_home/.local/share/trellage/prx/bin/prx"
-printf 'unowned\n' >"$native_home/.local/share/trellage/prx/.managed-by-trellage-prime-profiles"
+[[ "$output" == *'missing or unsafe private backend: jcx'* ]] || fail 'missing backend diagnostic was lost'
+printf '#!/bin/sh\nexit 0\n' >"$native_home/.local/share/trellage/jcx/bin/jcx"
+chmod +x "$native_home/.local/share/trellage/jcx/bin/jcx"
+printf 'unowned\n' >"$native_home/.local/share/trellage/jcx/.managed-by-trellage-jcode-profiles"
 if output="$(native_rebuild 2>&1)"; then fail 'unowned private backend was accepted'; fi
-[[ "$output" == *'invalid private backend ownership: prx'* ]] || fail 'ownership diagnostic was lost'
+[[ "$output" == *'invalid private backend ownership: jcx'* ]] || fail 'ownership diagnostic was lost'
 
 printf 'rebuild profiles Bun runtime contract: PASS\n'
