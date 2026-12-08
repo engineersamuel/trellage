@@ -32,6 +32,14 @@ test("enhanceTask embeds the prompt as data and asks for exactly 3", () => {
   expect(t).toContain("exactly 3")
 })
 
+test("enhanceTask asks for Faithful, Depth and Altitude, each with an outside check, deeper not bigger", () => {
+  const t = enhanceTask("x")
+  expect(t.indexOf("1. Faithful")).toBeLessThan(t.indexOf("2. Depth"))
+  expect(t.indexOf("2. Depth")).toBeLessThan(t.indexOf("3. Altitude"))
+  expect(t).toContain("Every candidate names its outside check")
+  expect(t).toContain("Never add new deliverables, features, or categories to report.")
+})
+
 test("enhance-prompt is factory-only and loads only prompt-master", () => {
   expect(stepById("enhance-prompt")).toMatchObject({ factoryOnly: true, skills: ["prompt-master"] })
   expect(stepSetup(stepById("enhance-prompt"), "/s", "/t")).toEqual({
