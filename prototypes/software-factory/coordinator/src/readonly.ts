@@ -6,7 +6,7 @@ import { loadPrompt } from "./prompt.ts"
 const SEPARATORS = new Set([";", "&", "|", "\n", "(", ")"])
 
 /** Words of each simple command, and whether the line writes a file with `>` (fd dups and /dev/null are fine). */
-export const splitLine = (line: string): { cmds: string[][]; writes: boolean; substitution: boolean } => {
+const splitLine = (line: string): { cmds: string[][]; writes: boolean; substitution: boolean } => {
   const cmds: string[][] = [[]]
   let word: string | null = null
   let quote: string | null = null

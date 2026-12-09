@@ -6,7 +6,7 @@ export const TEST_PORT_BLOCK = 10
 const LOW = 30_000
 const HIGH = 60_000
 
-export const portFree = (port: number): Promise<boolean> =>
+const portFree = (port: number): Promise<boolean> =>
   new Promise((resolve) => {
     const s = createServer()
     s.once("error", () => resolve(false))

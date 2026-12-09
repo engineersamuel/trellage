@@ -31,7 +31,7 @@ export type Row = {
 }
 
 /** The query split into its `@list` part and its words. */
-export const parseQuery = (query: string): { readonly at: string; readonly words: readonly string[] } => {
+const parseQuery = (query: string): { readonly at: string; readonly words: readonly string[] } => {
   const at = /@(\S+)/.exec(query)?.[1]?.toLowerCase() ?? ""
   const words = query.replace(/@\S*/g, "").toLowerCase().split(/\s+/).filter(Boolean)
   return { at, words }

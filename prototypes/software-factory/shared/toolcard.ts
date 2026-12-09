@@ -7,7 +7,7 @@ import { path, toolGlyph, type Shape } from "./toolglyphs"
 // without React: a card is built once and then patched, so its CSS animations play only when
 // its state changes. One shared timer updates the live durations of running calls.
 
-export type CardStatus = "running" | "success" | "error"
+type CardStatus = "running" | "success" | "error"
 
 export type CardInput = {
   id: string
@@ -100,7 +100,7 @@ export const imagePreviews = (paths: readonly string[]): HTMLElement[] =>
 export const toolIcon = (name: string): SVGSVGElement => svg("", "0 0 16 16", toolGlyph(name))
 
 /** 0.4s, 12.3s, 2m 05s, 3h 12m, 2d 4h – the live timer always shows tenths below a minute */
-export const formatMs = (ms: number, live: boolean): string => {
+const formatMs = (ms: number, live: boolean): string => {
   if (!live && ms < 1000) return `${Math.max(1, Math.round(ms))}ms`
   if (ms < 60_000) return `${(Math.floor(ms / 100) / 10).toFixed(1)}s`
   const s = Math.floor(ms / 1000)
@@ -111,7 +111,7 @@ export const formatMs = (ms: number, live: boolean): string => {
 }
 
 /** Objects are pretty-printed, JSON strings parsed, other text shown as is. */
-export const toText = (value: unknown): { text: string; json: boolean } => {
+const toText = (value: unknown): { text: string; json: boolean } => {
   if (typeof value === "string") {
     const t = value.trim()
     if (t.startsWith("{") || t.startsWith("[")) {
@@ -135,7 +135,7 @@ export const toText = (value: unknown): { text: string; json: boolean } => {
 const TOKEN = /("(?:[^"\\]|\\.)*")(\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g
 
 /** JSON text as text nodes and token spans. */
-export const highlight = (text: string): Node[] => {
+const highlight = (text: string): Node[] => {
   const out: Node[] = []
   const re = new RegExp(TOKEN.source, "g")
   let last = 0

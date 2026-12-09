@@ -16,8 +16,10 @@ const call = (url: string, init?: RequestInit) =>
   })
 
 /** Decode an unknown value; a mismatch becomes an HttpError for `url`. */
-export const decodeAt = <S extends Schema.Top & { readonly DecodingServices: never }>(url: string, schema: S) => (u: unknown) =>
-  Schema.decodeUnknownEffect(schema)(u).pipe(Effect.mapError((e) => new HttpError({ url, reason: e.message })))
+const decodeAt =
+  <S extends Schema.Top & { readonly DecodingServices: never }>(url: string, schema: S) =>
+  (u: unknown) =>
+    Schema.decodeUnknownEffect(schema)(u).pipe(Effect.mapError((e) => new HttpError({ url, reason: e.message })))
 
 /** GET (or any method) and decode the JSON body. */
 export const json = <S extends Schema.Top & { readonly DecodingServices: never }>(
@@ -26,7 +28,12 @@ export const json = <S extends Schema.Top & { readonly DecodingServices: never }
   init?: RequestInit,
 ): Effect.Effect<S["Type"], HttpError> =>
   call(url, init).pipe(
-    Effect.flatMap((res) => Effect.tryPromise({ try: () => res.json() as Promise<unknown>, catch: (e) => new HttpError({ url, reason: String(e) }) })),
+    Effect.flatMap((res) =>
+      Effect.tryPromise({
+        try: () => res.json() as Promise<unknown>,
+        catch: (e) => new HttpError({ url, reason: String(e) }),
+      }),
+    ),
     Effect.flatMap(decodeAt(url, schema)),
   )
 

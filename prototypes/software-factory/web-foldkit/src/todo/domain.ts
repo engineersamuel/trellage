@@ -11,7 +11,7 @@ export const Status = Schema.Struct({
 })
 export const TodoList = Schema.Struct({ id: Schema.String, name: Schema.String })
 export type TodoList = typeof TodoList.Type
-export const Item = Schema.Struct({
+const Item = Schema.Struct({
   id: Schema.optionalKey(Schema.String),
   title: Schema.optionalKey(Schema.String),
   content: Schema.optionalKey(Schema.String),
@@ -45,6 +45,5 @@ export type Task = typeof Task.Type
 export type Detail = typeof Detail.Type
 export const AsyncStatus = AsyncData.Schema(Status, Schema.String)
 export const AsyncLists = AsyncData.Schema(Lists, Schema.String)
-export const AsyncTasks = AsyncData.Schema(Tasks, Schema.String)
 export const AsyncDetail = AsyncData.Schema(Detail, Schema.String)
 export const AsyncFolders = AsyncData.Schema(Folders, Schema.String)

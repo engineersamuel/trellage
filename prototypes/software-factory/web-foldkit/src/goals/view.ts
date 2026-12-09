@@ -112,7 +112,7 @@ const chartY = (rate: number) => CHART.height - CHART.pad - rate * (CHART.height
 const pct = (rate: number | null) => (rate === null ? "-" : `${Math.round(rate * 100)}%`)
 
 /** The chart's text equivalent: counts by status and the latest criteria pass rate. */
-export const gradeSummary = ({ goalId, gradingVersion, points }: GradeGroup): string => {
+const gradeSummary = ({ goalId, gradingVersion, points }: GradeGroup): string => {
   const count = (s: GradeStatus) => points.filter((p) => p.status === s).length
   const n = points.length
   return `${goalId} · ${gradingVersion}: ${n} grade${n === 1 ? "" : "s"} · ${count("pass")} pass, ${count("fail")} fail, ${count("unknown")} unknown, ${count("error")} error · last criteria rate ${pct(points.at(-1)?.criteria.rate ?? null)}`
@@ -179,7 +179,7 @@ const gradeHistory = (goals: GoalList["goals"], h: HtmlBuilder<Message>): Html =
       ),
   })
 /** New goals start on the guided page: Jev reads the repo, interviews, scores readiness, then saves and runs. */
-export const GOAL_PAGE = "/goal-page/index.html"
+const GOAL_PAGE = "/goal-page/index.html"
 const newGoalLink = (h: HtmlBuilder<Message>): Html =>
   h.a([h.Href(GOAL_PAGE), h.Class("fk-goal-new")], ["＋ New goal (guided)"])
 

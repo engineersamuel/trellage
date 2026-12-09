@@ -6,7 +6,7 @@
 import "./core.css"
 import { appendCompact, onFeed, RESYNC, type FeedEvent } from "../feed"
 import { activity, mount as mountTranscriptRaw, type MountOptions } from "../transcript"
-import { agentLabel, workerTree } from "../tree"
+import { workerTree } from "../tree"
 import { subscribeApprovals, type Decision } from "../approvals"
 import { Effect, Schema } from "effect"
 import { json, runOr, send } from "../http"
@@ -16,9 +16,9 @@ export type Agent = Worker
 export type { Thread, Folder }
 export type { Decision }
 export type Review = SecurityReview
-export type Activity = { label: string; detail: string } | null
+type Activity = { label: string; detail: string } | null
 /** One line of the global event stream, for timeline-like prototypes. */
-export type Pulse = { seq: number; agentId: string; type: string; text: string; at: number; threadId?: string }
+type Pulse = { seq: number; agentId: string; type: string; text: string; at: number; threadId?: string }
 
 export type State = {
   agents: ReadonlyArray<Agent>
@@ -36,8 +36,6 @@ export type State = {
   /** True once the first thread list arrived (it may be empty). */
   threadsLoaded: boolean
 }
-
-export { agentLabel }
 
 // ---------- store ----------
 
@@ -156,33 +154,12 @@ export const subscribe = (cb: (s: State) => void): (() => void) => {
 
 // ---------- actions ----------
 
-/** Thread of a sub-coordinator ("sub-<first 8 of thread id>"). */
-export const threadOf = (agentId: string): Thread | undefined =>
-  agentId === "coordinator"
-    ? state.threads.find((t) => t.desk)
-    : state.threads.find((t) => `${t.worktree || t.tournamentId ? "sub" : "gen"}-${t.id.slice(0, 8)}` === agentId)
 /** Sub-coordinator id of a thread, if it is a repo conversation. */
 export const agentOfThread = (t: Thread): string | null => (t.worktree ? `sub-${t.id.slice(0, 8)}` : null)
-export const pendingFor = (threadId: string | null) =>
-  state.decisions.filter((d) => d.status === "pending" && d.threadId === threadId)
 
 /** Show a conversation in the host's native chat. */
 export const openThread = (threadId: string) =>
   window.dispatchEvent(new CustomEvent("sf:open-thread", { detail: threadId }))
-/** Start a new conversation in a folder in the host's native chat. The General folder has one: the Chief of Staff. */
-export const newThread = (folderId = "general") => {
-  document.cookie = `sf_folder=${folderId}; path=/; max-age=31536000; samesite=lax`
-  const cos = folderId === "general" ? state.threads.find((t) => t.desk) : undefined
-  if (cos) return openThread(cos.id)
-  window.dispatchEvent(new CustomEvent("sf:new-thread", { detail: folderId }))
-}
-/** Open the conversation behind an agent in the native chat: the Chief of Staff for the global coordinator, the repo thread for a sub-coordinator. Returns false for workers (no conversation). */
-export const openAgentChat = (agentId: string): boolean => {
-  if (agentId === "general") return (newThread("general"), true)
-  const t = threadOf(agentId)
-  if (t) return (openThread(t.id), true)
-  return false
-}
 /** threadId: the conversation the prompt belongs to (a coordinator serves several); the server checks it. */
 /** Resolves to null when sent, else the error text. */
 export const messageAgent = (agentId: string, prompt: string, threadId?: string): Promise<string | null> =>
@@ -218,7 +195,7 @@ export const statusColor = (s: string) =>
 export const isOpenUi = (text: string) => /^\s*root\s*=/.test(text)
 /** Renders an OpenUI Lang program into el; returns the unmount. The host sets it (shared code has no React). */
 /** A button press inside a card (OpenUI ActionEvent: type continue_conversation | open_url, params, humanFriendlyMessage). */
-export type OpenUiAction = { type: string; params: Record<string, unknown>; humanFriendlyMessage: string }
+type OpenUiAction = { type: string; params: Record<string, unknown>; humanFriendlyMessage: string }
 type OpenUiRenderer = (el: HTMLElement, program: string, onAction: (a: OpenUiAction) => void) => () => void
 let openUiRenderer: OpenUiRenderer | null = null
 export const setOpenUiRenderer = (r: OpenUiRenderer) => void (openUiRenderer = r)

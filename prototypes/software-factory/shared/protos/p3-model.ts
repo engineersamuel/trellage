@@ -6,8 +6,8 @@
 // coordinator. Gates and subagents are display nodes: they have no agent of their own and are left out of the counts.
 import type { Agent, Decision, Thread } from "./core"
 
-export type Kind = "desk" | "chat" | "sub" | "worker" | "draft" | "gate" | "subagent"
-export type Status = "running" | "idle" | "error" | "needs" | "dormant" | "draft" | "stopped"
+type Kind = "desk" | "chat" | "sub" | "worker" | "draft" | "gate" | "subagent"
+type Status = "running" | "idle" | "error" | "needs" | "dormant" | "draft" | "stopped"
 export type Node = {
   id: string
   kind: Kind
@@ -39,7 +39,7 @@ export const agentIdOf = (t: Thread): string =>
       : `${t.worktree || t.tournamentId ? "sub" : "gen"}-${short(t.id)}`
 
 /** A node that is an agent or conversation; gates and subagents are only drawn. */
-export const counted = (n: Node): boolean => n.kind !== "gate" && n.kind !== "subagent"
+const counted = (n: Node): boolean => n.kind !== "gate" && n.kind !== "subagent"
 const SUB_STATUS = { running: "running", done: "idle", failed: "error" } as const
 
 const agentStatus = (a: Agent | undefined): Status =>
@@ -300,7 +300,7 @@ export const modelReason = (a: Agent): { text: string; title: string } | null =>
 const name = (n: Node) => (n.kind === "worker" ? (n.agent?.name ?? n.title) : n.title)
 
 /** Why the conversation is in the inbox. The view's own reason leads (Failed shows the failure); else open questions, failures, running work. */
-export const row = (m: Model, r: Node, v?: View): Row => {
+const row = (m: Model, r: Node, v?: View): Row => {
   const all = subtree(m, r.id).filter(counted),
     a = r.agg
   const asks = all.filter((n) => n.pending.length),

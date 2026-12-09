@@ -12,7 +12,7 @@ const Body = Schema.Struct({
   steps: Schema.NonEmptyArray(Step),
   cleanup: Schema.Array(Schema.String),
 })
-export type TestStep = typeof Step.Type
+type TestStep = typeof Step.Type
 
 /** GET /api/threads/<id>/test-guide: the newest guide, `stale` when the worktree HEAD moved past its commit. */
 export const TestGuideView = Schema.NullOr(

@@ -13,7 +13,7 @@ import { getJson } from "./api"
 import { fetchChatThreads } from "./threads"
 
 /** The chat backend. The coordinator answers in OpenUI Lang for this frontend, rendered natively by agent-interface. */
-export const BACKEND_URLS = {
+const BACKEND_URLS = {
   artifacts: "/api/artifacts",
   chat: "/api/agui?answer=openui",
   threads: "/api/threads",

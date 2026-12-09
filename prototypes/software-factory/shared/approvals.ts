@@ -12,7 +12,7 @@ const withDefault = <S extends Schema.Top>(value: S["Encoded"]) =>
 export const ATTENTION_KINDS = ["ops", "taste", "accountability"] as const
 export type AttentionKind = (typeof ATTENTION_KINDS)[number]
 
-export const Shadow = Schema.Struct({
+const Shadow = Schema.Struct({
   pick: Schema.NullOr(Schema.String),
   confidence: Schema.Number,
   covered: Schema.optionalKey(Schema.Number),
@@ -77,7 +77,7 @@ export type Approvals = {
   readonly loaded: boolean
 }
 
-export const EMPTY: Approvals = { all: [], pending: [], loaded: false }
+const EMPTY: Approvals = { all: [], pending: [], loaded: false }
 
 export const toApprovals = (all: ReadonlyArray<Decision>): Approvals => ({
   all,
@@ -87,10 +87,7 @@ export const toApprovals = (all: ReadonlyArray<Decision>): Approvals => ({
 
 // ---------- HTTP ----------
 
-export const fetchAll: Effect.Effect<ReadonlyArray<Decision>, ApprovalsError> = json(
-  "/api/approvals",
-  Schema.Array(Decision),
-)
+const fetchAll: Effect.Effect<ReadonlyArray<Decision>, ApprovalsError> = json("/api/approvals", Schema.Array(Decision))
 
 export const fetchOne = (id: string): Effect.Effect<DecisionDetail, ApprovalsError> =>
   json(`/api/approvals/${encodeURIComponent(id)}`, DecisionDetail)

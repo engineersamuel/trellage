@@ -17,7 +17,7 @@ const isStyle = (s: string | null | undefined): s is DiffStyle => !!s && s in ST
 
 let chosen: DiffStyle = "terminal"
 
-export const currentStyle = (): DiffStyle => {
+const currentStyle = (): DiffStyle => {
   const q = new URLSearchParams(location.search).get("diff")
   return isStyle(q) ? q : chosen
 }
@@ -35,7 +35,7 @@ export const setDiffStyle = (s: DiffStyle): void => {
 }
 
 /** The user picked a style: redraw now, then save it as the setting (every open UI follows). */
-export const pickDiffStyle = (s: DiffStyle): void => {
+const pickDiffStyle = (s: DiffStyle): void => {
   setDiffStyle(s)
   fire(send("/api/settings", "PATCH", { diffStyle: s }))
 }
@@ -183,7 +183,7 @@ export const setMarkdownRenderer = (r: (md: string) => string): void => {
 }
 
 /** The text after the change: added and unchanged lines. Whole file for a created file; only the shown hunks for an edit. */
-export const newText = (f: FileDiff): string =>
+const newText = (f: FileDiff): string =>
   f.lines
     .map((l) => (l.kind === "gap" ? "\n…\n" : l.kind === "del" ? null : l.text))
     .filter((t) => t !== null)

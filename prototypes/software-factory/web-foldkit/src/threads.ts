@@ -5,7 +5,7 @@ import { type Thread as FactoryThread, Threads } from "../../shared/schemas"
 import { getJson } from "./api"
 
 /** An unstarted draft is not a conversation yet: it runs from its draft detail in the Inbox. */
-export const isUnstartedDraft = (thread: FactoryThread): boolean => !!thread.draft && !thread.draft.startedAt
+const isUnstartedDraft = (thread: FactoryThread): boolean => !!thread.draft && !thread.draft.startedAt
 
 /** The conversations the chat's thread list shows. */
 export const chatThreads = (threads: ReadonlyArray<FactoryThread>): ReadonlyArray<Thread> =>

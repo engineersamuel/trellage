@@ -11,7 +11,7 @@ import type { Model } from "./model"
 type UpdateReturn = Update.Return<Model, Message>
 type Step = Update.Step<Model, Message>
 
-export const DIALOG_ID = "goals"
+const DIALOG_ID = "goals"
 
 export const init = (): UpdateReturn => ({
   model: {

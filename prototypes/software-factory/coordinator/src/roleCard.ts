@@ -15,7 +15,7 @@ const tokensThrough = (text: string, count: number): string => {
   return decode(tokens.slice(0, count)).trimEnd()
 }
 
-export const purposeLine = (task: string): string => {
+const purposeLine = (task: string): string => {
   const line = task
     .split(/\r?\n/)
     .map((x) => x.trim())

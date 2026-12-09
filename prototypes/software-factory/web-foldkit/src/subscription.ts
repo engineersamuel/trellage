@@ -45,7 +45,7 @@ const CARD_EVENTS =
 /** One card refresh per burst of feed events (a busy worker sends several per second). */
 const CARD_REFRESH_DEBOUNCE = "150 millis"
 
-export const isCardEvent = (type: string): boolean => CARD_EVENTS.test(type)
+const isCardEvent = (type: string): boolean => CARD_EVENTS.test(type)
 
 /** The string payload of an sf:* window event ("" when missing). */
 const eventDetail = (event: Event): string =>
