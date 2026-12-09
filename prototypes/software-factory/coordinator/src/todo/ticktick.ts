@@ -2,11 +2,10 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
-import { Effect, Layer, Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import {
   TodoComment,
   TodoList,
-  TodoSource,
   type TodoReleaseCheckpoint,
   type TodoSourceApi,
   type TodoTask as TodoTaskValue,
@@ -55,24 +54,24 @@ const toTask = (w: WireTask): TodoTaskValue => {
 
 type ToolResult = Pick<CallToolResult, "content" | "structuredContent" | "isError">
 
-export interface TickTickMcpClient {
+interface TickTickMcpClient {
   connect(transport: Transport): Promise<void>
   callTool(params: { name: string; arguments?: Record<string, unknown> }): Promise<ToolResult>
   close?(): Promise<void>
 }
 
-export interface TickTickExpiredStatus {
+interface TickTickExpiredStatus {
   expired(): Promise<void> | void
 }
 
-export interface TickTickStatusService {
+interface TickTickStatusService {
   markExpired(): Promise<void> | void
 }
 
-export type TickTickToken = string | (() => string | Promise<string>)
-export type TickTickExpiredMarker = (() => Promise<void> | void) | TickTickExpiredStatus | TickTickStatusService
+type TickTickToken = string | (() => string | Promise<string>)
+type TickTickExpiredMarker = (() => Promise<void> | void) | TickTickExpiredStatus | TickTickStatusService
 
-export type TickTickTransportOptions = {
+type TickTickTransportOptions = {
   fetch?: typeof globalThis.fetch
   requestInit?: RequestInit
 }
@@ -96,7 +95,7 @@ export class TodoAuthError extends Error {
   readonly name = "TodoAuthError"
 }
 
-export class TodoTickTickError extends Error {
+class TodoTickTickError extends Error {
   readonly name = "TodoTickTickError"
 }
 
@@ -358,10 +357,3 @@ export const makeTickTickTodoSource = (options: TickTickTodoSourceOptions): Tick
       }),
   }
 }
-
-export const tickTickTodoLayer = (options: TickTickTodoSourceOptions) =>
-  Layer.succeed(TodoSource, makeTickTickTodoSource(options))
-
-export const tickTickLayer = tickTickTodoLayer
-
-export const makeTickTick = makeTickTickTodoSource
