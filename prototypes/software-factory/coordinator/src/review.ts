@@ -315,7 +315,7 @@ const askLenses = async (state: Record<string, unknown>, c: FactoryConfig): Prom
   }
 }
 
-export const scoreFindings = async (
+const scoreFindings = async (
   findings: ReviewFinding[],
   request: string,
   c: FactoryConfig = factoryConfig(),
@@ -337,15 +337,7 @@ export const scoreFindings = async (
   }
 }
 
-export type CodeReviewStatus =
-  | "started"
-  | "reviewing"
-  | "synthesizing"
-  | "scored"
-  | "fixing"
-  | "verifying"
-  | "done"
-  | "failed"
+type CodeReviewStatus = "started" | "reviewing" | "synthesizing" | "scored" | "fixing" | "verifying" | "done" | "failed"
 export type CodeReview = {
   id: string
   scopeId: string
@@ -388,7 +380,7 @@ export const synthesisTask = (inputs: string[], out: string) =>
     schema: FINDING_SCHEMA.replace("}", ',"lenses":[...],"disagreement?":"..."}'),
   })
 
-export const reproduceTask = (finding: ReviewFinding, base: string, out: string) =>
+const reproduceTask = (finding: ReviewFinding, base: string, out: string) =>
   loadPrompt("tasks/review-reproduce", {
     base,
     finding: `[${finding.severity}] ${finding.title} (${finding.file})\nProblem: ${finding.problem}${finding.disagreement ? `\nDisagreement: ${finding.disagreement}` : ""}`,
@@ -399,7 +391,7 @@ const list = (fs: ScoredFinding[]) =>
   fs.map((x) => `- [${x.severity}] ${x.title} (${x.file}): ${x.problem}${x.fix ? ` Fix: ${x.fix}` : ""}`).join("\n")
 
 /** Kept findings of the thread's earlier reviews, for the fix worker (oldest first). */
-export const earlierFindings = (all: Iterable<CodeReview>, r: CodeReview, max = 30): string =>
+const earlierFindings = (all: Iterable<CodeReview>, r: CodeReview, max = 30): string =>
   [...all]
     .filter((x) => x.id !== r.id && (r.threadId ? x.threadId === r.threadId : x.scopeId === r.scopeId))
     .sort((a, b) => a.at - b.at)

@@ -11,11 +11,11 @@ import { factoryConfig } from "./config.ts"
 export const NAVBAR_ITEMS = ["status", "workers", "model", "context", "auth", "crons", "repo"]
 export const HOTKEY_ACTIONS = ["toggleSettings", "cycleTheme", "focusCoordinator", "abortCoordinator"]
 export const EFFORTS = ["default", "low", "medium", "high", "xhigh"]
-export const WORKER_HARNESSES = ["auto", "copilot", "claude", "pi"]
+const WORKER_HARNESSES = ["auto", "copilot", "claude", "pi"]
 /** Who answers factory decisions: Jev, or a copilot-proxy-rs decision model. */
 export const DECISION_ENGINES = ["jev", "gpt-6-luna-decisions", "microsoft-decision-1"]
 export const TOOL_KINDS = ["shell", "write", "read", "url", "mcp"]
-export const MIN_CRON_SECONDS = 30
+const MIN_CRON_SECONDS = 30
 /** Named mount points both UIs expose to extensions. */
 export const SLOTS = ["chat-background", "page-background", "navbar", "banner", "panel-top", "overlay"]
 

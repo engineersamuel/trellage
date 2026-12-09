@@ -1,8 +1,8 @@
 // Report-up loop: a sub-coordinator reports its finished or blocked delivery to the global coordinator.
 import { activeConfig, loadPrompt } from "./prompt.ts"
 
-export type ReportStatus = "done" | "blocked" | "needs-decision"
-export type Check = { name: string; result: string; evidence: string }
+type ReportStatus = "done" | "blocked" | "needs-decision"
+type Check = { name: string; result: string; evidence: string }
 export type Report = {
   status: ReportStatus
   branch: string
@@ -56,7 +56,7 @@ export const parseReport = (args: unknown): ReportInput => {
 }
 
 /** Untrusted text on one line: control characters (newlines included) become a space; capped. */
-export const oneLine = (s: string, max = 120): string =>
+const oneLine = (s: string, max = 120): string =>
   s
     .replace(/[\p{Cc}\u2028\u2029]+/gu, " ")
     .trim()

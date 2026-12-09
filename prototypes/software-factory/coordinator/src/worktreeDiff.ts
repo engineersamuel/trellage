@@ -2,7 +2,7 @@
 // Read-only: it never writes the index (no `git add -N`); new files are diffed against /dev/null.
 import { execFileSync } from "node:child_process"
 
-export type ChangedFile = {
+type ChangedFile = {
   path: string
   /** M changed, A added (committed or staged), D deleted, ? untracked. */
   status: "M" | "A" | "D" | "?"
@@ -23,9 +23,10 @@ export type WorktreeDiff = { worktree: string; base: string; files: ChangedFile[
 /** Bytes of patch text sent per file; a larger file shows only its counts. */
 export const MAX_PATCH_BYTES = 512 * 1024
 /** Untracked files diffed at most (build output that is not ignored can be large). */
-export const MAX_UNTRACKED = 200
+const MAX_UNTRACKED = 200
 
-const run = (cwd: string, args: string[]): string => execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 64 << 20 })
+const run = (cwd: string, args: string[]): string =>
+  execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 64 << 20 })
 
 /** `git diff --no-index` exits 1 when the files differ; that is the normal case here. */
 const runDiffNoIndex = (cwd: string, args: string[]): string => {
@@ -41,7 +42,7 @@ const runDiffNoIndex = (cwd: string, args: string[]): string => {
 const lines = (s: string) => s.split("\n").filter(Boolean)
 
 /** Split a multi-file git diff at each `diff --git` line, keyed by the b/ path. */
-export const splitPatch = (text: string): Map<string, string> => {
+const splitPatch = (text: string): Map<string, string> => {
   const out = new Map<string, string>()
   const parts = text.split(/^(?=diff --git )/m).filter((p) => p.startsWith("diff --git "))
   for (const p of parts) {
@@ -51,7 +52,8 @@ export const splitPatch = (text: string): Map<string, string> => {
   return out
 }
 
-const limit = (patch: string) => (patch.length > MAX_PATCH_BYTES ? { patch: "", tooLarge: true } : { patch, tooLarge: false })
+const limit = (patch: string) =>
+  patch.length > MAX_PATCH_BYTES ? { patch: "", tooLarge: true } : { patch, tooLarge: false }
 
 /** Files changed in `worktree` since `base`, sorted by path. */
 export const worktreeDiff = (worktree: string, base: string): WorktreeDiff => {

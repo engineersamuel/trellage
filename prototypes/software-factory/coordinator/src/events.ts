@@ -10,7 +10,7 @@ import type { Rates, UsageRow } from "./costs.ts"
 export const KEEP_PER_WORKER = 20_000
 
 /** Not stored: streaming fragments (the final message replaces them), model-layer copies, and status pings. */
-export const ephemeral = (type: string): boolean =>
+const ephemeral = (type: string): boolean =>
   type.endsWith("_delta") ||
   type === "tool.execution_partial_result" ||
   type.startsWith("model.") ||

@@ -12,7 +12,7 @@ import { loadPrompt } from "./prompt.ts"
 export type { GoalArchiveEntry, GoalBacktrack, GoalLoop, GoalState }
 
 /** Loops in a row with no progress before the goal pauses and asks the human. */
-export const NO_PROGRESS_LIMIT = 2
+const NO_PROGRESS_LIMIT = 2
 
 /**
  * What starting a goal does: a goal with a live worktree resumes its conversation; one whose first prompt never

@@ -16,7 +16,7 @@ const IMAGE_TIMEOUT_MS = 180_000
 class ImageError extends Data.TaggedError("ImageError")<{ message: string }> {}
 
 type Picked = { model: string; confidence: number }
-export type ImageResult = { path: string; model: string; confidence: number; bytes: number }
+type ImageResult = { path: string; model: string; confidence: number; bytes: number }
 
 const post = (url: string, body: unknown, timeoutMs: number, what: string) =>
   Effect.tryPromise({
@@ -35,7 +35,7 @@ const post = (url: string, body: unknown, timeoutMs: number, what: string) =>
   })
 
 /** Jev's image model for this prompt, from the proxy's image models only. */
-export const pickImageModel = (proxyUrl: string, prompt: string) =>
+const pickImageModel = (proxyUrl: string, prompt: string) =>
   post(`${proxyUrl}/models`, { input: prompt.slice(0, 16_000), type: "image" }, ROUTE_TIMEOUT_MS, "image routing").pipe(
     Effect.flatMap((r) => {
       const res = r as { recommended?: { id?: string } | null; confidence?: number }

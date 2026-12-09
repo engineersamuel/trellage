@@ -1,4 +1,4 @@
-import { Context, Effect, Schema } from "effect"
+import { Effect, Schema } from "effect"
 
 export const TodoList = Schema.Struct({
   id: Schema.String,
@@ -6,7 +6,7 @@ export const TodoList = Schema.Struct({
 })
 export type TodoList = typeof TodoList.Type
 
-export const TodoTaskItem = Schema.Struct({
+const TodoTaskItem = Schema.Struct({
   title: Schema.String,
   status: Schema.Number,
 })
@@ -58,8 +58,6 @@ export type TodoSourceApi = {
     checkpoint?: { commentPosted: boolean; onCommented(): void; marker?: string },
   ): Effect.Effect<void>
 }
-
-export class TodoSource extends Context.Service<TodoSource, TodoSourceApi>()("TodoSource") {}
 
 const priorityName = (priority: number | undefined): string =>
   priority === 1 ? "low" : priority === 3 ? "medium" : priority === 5 ? "high" : "none"

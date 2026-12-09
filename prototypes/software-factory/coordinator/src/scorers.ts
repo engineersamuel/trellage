@@ -16,8 +16,8 @@ import { recordCase } from "./promptEval.ts"
 import { isTestPath, type DiffFile } from "./sdlc.ts"
 import type { Thread } from "./threads.ts"
 
-export const WASTE_SCORERS = ["redundant-tests", "tool-efficiency", "silent-workaround"] as const
-export type WasteScorerId = (typeof WASTE_SCORERS)[number]
+const WASTE_SCORERS = ["redundant-tests", "tool-efficiency", "silent-workaround"] as const
+type WasteScorerId = (typeof WASTE_SCORERS)[number]
 
 export type WorkerWasteMetrics = {
   toolCalls: number
@@ -34,7 +34,7 @@ export type WorkerWasteMetrics = {
   warnings: string[]
 }
 
-export type SingleAxisScore = {
+type SingleAxisScore = {
   id: WasteScorerId
   probability: number
   passed: boolean
@@ -207,7 +207,7 @@ export const shouldSampleWorker = (workerId: string, rate: number): boolean => {
 export type SystemOneFn = typeof systemOne
 
 /** Run all single-axis waste scorers in one batched Jev call. Returns [] when unavailable or not sampled. */
-export const runSingleAxisScorers = (
+const runSingleAxisScorers = (
   input: {
     workerId: string
     step: string | null

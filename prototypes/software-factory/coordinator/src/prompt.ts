@@ -48,7 +48,7 @@ export const configVars = (c: FactoryConfig): Vars => {
 }
 
 /** Placeholder and section names a template uses. */
-export const placeholders = (body: string): Set<string> =>
+const placeholders = (body: string): Set<string> =>
   new Set([...body.matchAll(/\{\{[#^/]?([\w.-]+)\}\}/g)].map((m) => m[1]!))
 
 export const hashText = (text: string): string => createHash("sha256").update(text).digest("hex").slice(0, 12)

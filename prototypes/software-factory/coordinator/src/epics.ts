@@ -23,7 +23,7 @@ export type TaskNodeInput = {
   readonly baseBranch?: string
 }
 
-export const normalizeTaskNodes = (nodes: readonly TaskNodeInput[]): TaskNodeInput[] =>
+const normalizeTaskNodes = (nodes: readonly TaskNodeInput[]): TaskNodeInput[] =>
   nodes.map((n) => ({
     ...n,
     id: n.id.trim(),
@@ -45,9 +45,7 @@ export class StalePlanApprovalError extends Data.TaggedError("StalePlanApprovalE
  * Validate a task DAG: non-empty, unique valid IDs, every dependency refers to a declared node, and strictly acyclic.
  * Returns topological order on success or EpicValidationError on invalid graph / cycle.
  */
-export const validateDagEffect = (
-  nodes: readonly TaskNodeInput[],
-): Effect.Effect<readonly string[], EpicValidationError> =>
+const validateDagEffect = (nodes: readonly TaskNodeInput[]): Effect.Effect<readonly string[], EpicValidationError> =>
   Effect.gen(function* () {
     if (!nodes.length) return yield* new EpicValidationError({ reason: "epic must contain at least one task node" })
 

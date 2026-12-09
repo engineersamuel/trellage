@@ -2,7 +2,7 @@
 // OpenUI card and keeps it live from the factory feed. Pure helpers here, so tests need no git or factory.
 import { execFileSync } from "node:child_process"
 
-export type DiffFile = { path: string; added: number; removed: number; binary: boolean }
+type DiffFile = { path: string; added: number; removed: number; binary: boolean }
 export type DiffSummary = { base: string; files: DiffFile[]; added: number; removed: number; truncated: boolean }
 
 /** Files shown at most; the totals still count every file. */
@@ -60,7 +60,7 @@ import { cardView } from "../../shared/cardviews.ts"
  * Seconds between timed refreshes of a live card: only a safety net. Foldkit refreshes cards at once when the
  * factory feed reports a change (web-foldkit/src/subscription.ts `cardData`).
  */
-export const CARD_REFRESH_SECONDS = 60
+const CARD_REFRESH_SECONDS = 60
 
 const q = (s: unknown): string => JSON.stringify(String(s ?? ""))
 /** A JSON value as an OpenUI Lang literal (OpenUI accepts JSON objects and arrays). */

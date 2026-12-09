@@ -21,7 +21,7 @@ export const isUnstartedDraft = (t: Pick<Thread, "draft"> | undefined): boolean 
 /** Note for coordinators that list an unstarted draft. */
 export const DRAFT_NOTE = "draft: do not message; the human runs it from the Inbox"
 
-export const ACTION_WORKFLOW: Record<
+const ACTION_WORKFLOW: Record<
   DraftAction,
   "council" | "six-hats" | "rpi-research" | "hyperresearch" | "deep-research"
 > = {
@@ -79,7 +79,7 @@ const reportLines = (draft: Draft, reports: Draft["reports"]): string =>
     .join("\n")
 
 /** The first message of a started draft: its current prompt and the reports to read. */
-export const runMessage = (draft: Draft): string => {
+const runMessage = (draft: Draft): string => {
   const head = `[from a guided draft] ${currentPrompt(draft)}`
   if (!draft.reports.length) return head
   return `${head}\n\nPre-work reports in this worktree (read before planning):\n${reportLines(draft, draft.reports)}`

@@ -20,7 +20,7 @@ export const ESCALATION_CLASSES = [
   "explicit_signoff",
 ] as const
 
-export const EscalationClassSchema = Schema.Literals(ESCALATION_CLASSES)
+const EscalationClassSchema = Schema.Literals(ESCALATION_CLASSES)
 export type EscalationClass = typeof EscalationClassSchema.Type
 
 export const DECISIONS_FILE = "decisions.md"
@@ -91,7 +91,7 @@ const defaultScorer: EscalationScorer = async (input) => {
  * Ship requests map to live_infra; validated plan approvals map to explicit_signoff.
  * All other calls must declare a valid human-only escalationClass and pass Jev's must-ask-human check.
  */
-export const checkEscalationEffect = (
+const checkEscalationEffect = (
   input: EscalationCheckInput,
   config: FactoryConfig = factoryConfig(),
   scorer: EscalationScorer = defaultScorer,
@@ -196,7 +196,7 @@ export type DecisionLedgerEntry = {
 }
 
 /** Format one durable decision entry. Marker `<!-- decision:<id> -->` makes appends idempotent. */
-export const formatDecisionEntry = (e: DecisionLedgerEntry): string => {
+const formatDecisionEntry = (e: DecisionLedgerEntry): string => {
   const at = new Date(e.at ?? Date.now()).toISOString()
   const lines = [
     `<!-- decision:${e.id} -->`,

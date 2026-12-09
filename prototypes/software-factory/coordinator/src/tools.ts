@@ -485,7 +485,7 @@ const waiveGateTool = (f: Factory, scope: Scope) =>
 /** One doctor per broken skill set at a time; concurrent spawns share it. */
 const healing = new Map<string, Promise<string>>()
 
-export const doctorTask = (e: SkillPreflightError, healRoot: string) =>
+const doctorTask = (e: SkillPreflightError, healRoot: string) =>
   [
     `A factory worker for step ${e.step} did not start. Its skill preflight failed:`,
     ...e.failures.map((f) => `- skill ${f.name}: ${f.problem}. Folder: ${f.dir ?? "not found"}.`),
@@ -672,7 +672,7 @@ export const synthesisBlocked = (f: Factory, scope: Scope): string | null => {
 const runFixRounds = (f: Factory, scope: Scope) => maxFixRounds(pinnedConfig(f.root, f.sdlc.get(scope.id)?.configId))
 
 /** The branch an accepted ship approval lets this conversation's finish worker push, or why there is none. */
-export const shipGrant = (f: Factory, scope: Scope): ShipGrant | string => {
+const shipGrant = (f: Factory, scope: Scope): ShipGrant | string => {
   if (!scope.workdir) return "step=finish runs only in a repo conversation"
   const branch = gitOr(scope.workdir, "--abbrev-ref", "HEAD")
   const accepted = f.approvals.acceptedShips(scope.id, branch)
@@ -1322,11 +1322,11 @@ const gitOr = (workdir: string, ...args: string[]): string => {
 }
 
 /** The sub-coordinator task optimize_repo sends: fan out, then fan in. */
-export const optimizeRepoTask = (request: string) =>
+const optimizeRepoTask = (request: string) =>
   `Optimize: ${request.replace(/\s+/g, " ").trim()}\n\nUser request (exact): ${JSON.stringify(request)}\n\nCall fanout with this exact request. Do not analyze the repo yourself. Collect every worker, spawn step=synthesis with all report paths, and report_up with the ranked result and reports/synthesis.md.`
 
 /** Epic DAG bridge provided by main.ts to the global coordinator. */
-export type EpicBridge = {
+type EpicBridge = {
   create: (input: { title: string; folderId: string; nodes: TaskNodeInput[]; maxParallel?: number }) => unknown
   revise: (id: string, patch: { title?: string; nodes?: TaskNodeInput[]; maxParallel?: number }) => unknown
   requestApproval: (id: string) => unknown

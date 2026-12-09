@@ -19,7 +19,7 @@ import { loadFrozenFindings, type FindingSource } from "./armEval.ts"
 import { stateDir } from "./statedir.ts"
 
 /** At most this many recorded cases per evaluation: a bounded number of decision calls per proposal. */
-export const MAX_CASES = 20
+const MAX_CASES = 20
 
 export type PairedStats = {
   cases: number
@@ -31,7 +31,7 @@ export type PairedStats = {
   significant: boolean
 }
 
-export type CounterfactualSummary = {
+type CounterfactualSummary = {
   total: number
   currentFailed: number
   proposedFailed: number
@@ -264,7 +264,7 @@ const shadowPick = async (
 }
 
 /** Semantic-preserving JSON state perturbation (reordered top-level keys + formatting): robust prompts must not flip. */
-export const perturbStateInvariance = (state: string): string => {
+const perturbStateInvariance = (state: string): string => {
   try {
     const parsed = JSON.parse(state) as unknown
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {

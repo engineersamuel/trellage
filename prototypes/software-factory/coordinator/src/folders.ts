@@ -14,7 +14,7 @@ const git = (cwd: string, ...a: string[]) =>
   }).trim()
 
 /** Main checkout of the repo that contains `p`, so a repo and its worktrees map to one folder. */
-export const repoRoot = (p: string): string => {
+const repoRoot = (p: string): string => {
   try {
     return path.dirname(git(p, "rev-parse", "--path-format=absolute", "--git-common-dir"))
   } catch {
