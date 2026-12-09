@@ -4,9 +4,11 @@ import { readXArticle } from "@trellage/runtime/x-article"
 export const xArticleTool = (): Tool<Record<string, unknown>> =>
   defineTool<Record<string, unknown>>("read_x_article", {
     description:
-      "Read an X Article's full plain_text using the authenticated host xurl (xurl.cmd on Windows). " +
+      "Read the full text of an X post or Article (Article plain_text, else the post text) using the " +
+      "authenticated host xurl (xurl.cmd on Windows). Call it for every cited x.com/twitter.com status URL. " +
       "Read-only; accepts the containing post's ID or status URL, not an /i/article/ ID. " +
-      "Uses OAuth2 with XURL_APP or engineersamwell by default; no login or token copying is needed.",
+      "Uses OAuth2 with XURL_APP or engineersamwell by default. Fails when xurl is not authenticated; " +
+      "then stop and give the user the returned steps.",
     parameters: {
       type: "object",
       properties: {

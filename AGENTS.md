@@ -168,12 +168,15 @@ host through `trx run HARNESS [PROFILE...] [-- AGENT_ARGS]`.
 
 - Fetch X Articles with the host's authenticated `xurl.cmd` on Windows or `xurl` on POSIX, not a generic web fetch
   or search snippet. Use `--app engineersamwell --auth oauth2` (or the registered app named by `XURL_APP`).
-  Request `/2/tweets/POST_ID?tweet.fields=article` and use `data.article.plain_text`, not the post's short `text`.
+  Request `/2/tweets/POST_ID?tweet.fields=article,note_tweet`. Use `data.article.plain_text` for an Article; for a
+  plain post, use `data.note_tweet.text`, else `data.text`.
 - Extract `POST_ID` from an `x.com` or `twitter.com` `/status/` URL. An `/i/article/` ID is not the containing post's
   ID; find its status URL first. Factory Copilot/Claude sessions have `read_x_article` for this read-only operation;
   Factory Pi workers use the absolute helper path supplied in their system prompt.
 - From this repository, the cross-platform helper is `mise exec -- bun scripts/read-x-article.ts POST_ID_OR_STATUS_URL`.
-  An optional final argument selects another registered app. It fails explicitly on request errors or missing bodies.
+  An optional final argument selects another registered app. It checks `xurl auth status` first and fails at once,
+  with OAuth2 login steps for the user, when the app has no OAuth2 token. It fails explicitly on request errors.
+  The Factory goal page reads every cited X status URL this way before its model calls, or returns the error.
 - In PowerShell, the direct equivalent is:
 
   ```powershell
