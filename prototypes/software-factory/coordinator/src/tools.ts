@@ -923,8 +923,6 @@ const decisionTool = (f: Factory, scope: Scope, name: "request_approval" | "ask_
           error: `Not ready to ship:\n- ${blockers.join("\n- ")}\nFix these (sdlc_status shows the gates), then ask again.`,
         })
       let mergeRiskSummary = ""
-      // The merge-risk vector wants a human: no goal policy may answer this ship card for them.
-      let needsHuman = false
       if (shipBranch !== null) {
         const s = f.sdlc.get(scope.id)
         const cfg = factoryConfig()
@@ -970,7 +968,6 @@ const decisionTool = (f: Factory, scope: Scope, name: "request_approval" | "ask_
             })
           }
           mergeRiskSummary = `**Merge-risk vector:**\n${mergeRiskMarkdown(assessment)}`
-          needsHuman = cfg.merge_risk.gate_r3 && !assessment.autoMergeAllowed
         }
       }
       const item = f.approvals.open({
@@ -999,7 +996,6 @@ const decisionTool = (f: Factory, scope: Scope, name: "request_approval" | "ask_
           : {}),
         topic,
         escalationClass: gate.escalationClass,
-        ...(needsHuman ? { humanOnly: true } : {}),
       })
       if (shipBranch) f.approvals.addShip(item.id, scope.id, shipBranch)
       scope.opened?.(item.id)

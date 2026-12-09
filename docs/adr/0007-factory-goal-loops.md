@@ -84,12 +84,14 @@ Motive: a fixed-AC goal is a one-shot task (8 of 8 goals so far ended in loop 1,
 own next work, so the human writes the goal once.
 
 Trial `factory-entropy-metric` (PR #401, base `trial/base-metric`, $71.75 on an isolated instance): entropy 457 -> 393
-(-14%) in one factory loop, 20 files, all tests green, final evaluation 6/6. It found and fixed three factory defects:
+(-14%) in one factory loop, 20 files, all tests green, final evaluation 6/6. It found and fixed these factory defects:
 
 - The evaluator ran a prose check ("From the repository root run `cmd` ...") with `sh -c` (exit 2) and failed passing
   criteria. Now only a shell command, or the one backtick command in prose, runs; prose with none is sent back.
   Re-run checks get 5 min each (10 min total), not 30 s.
-- `ship: auto` answered a ship card whose merge-risk vector wanted a human. Such cards are now `humanOnly`.
+- Cards opened `humanOnly` are never answered by a goal policy (the runner now reads the flag). Ship cards stay
+  policy-answerable on purpose: `ship: auto` pushes and opens the PR, and `merge_pr` still merges a non-low-risk PR
+  only after a human answered its ship card (a policy answer is recorded with `answeredBy`, so it never counts).
 - A done evaluation could not run again on unchanged code after an evaluator fix. Evaluations record a hash of the
   evaluator source; another hash is stale and the next ship request evaluates again.
 
