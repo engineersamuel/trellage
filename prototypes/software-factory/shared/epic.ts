@@ -1,10 +1,10 @@
 // Shared Effect schemas for version-pinned Task-DAG Epics (Move-37 insight #4).
 import { Schema } from "effect"
 
-export const TaskNodeStatusSchema = Schema.Literals(["pending", "running", "pr_open", "merged", "failed", "blocked"])
+const TaskNodeStatusSchema = Schema.Literals(["pending", "running", "pr_open", "merged", "failed", "blocked"])
 export type TaskNodeStatus = typeof TaskNodeStatusSchema.Type
 
-export const TaskNodeSchema = Schema.Struct({
+const TaskNodeSchema = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
   prompt: Schema.String,
@@ -19,10 +19,10 @@ export const TaskNodeSchema = Schema.Struct({
 })
 export type TaskNode = typeof TaskNodeSchema.Type
 
-export const EpicStatusSchema = Schema.Literals(["draft", "awaiting_approval", "running", "done", "paused", "failed"])
+const EpicStatusSchema = Schema.Literals(["draft", "awaiting_approval", "running", "done", "paused", "failed"])
 export type EpicStatus = typeof EpicStatusSchema.Type
 
-export const EpicStateSchema = Schema.Struct({
+const EpicStateSchema = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
   folderId: Schema.String,

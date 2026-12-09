@@ -10,13 +10,13 @@ export const ChecksState = Schema.Literals(["SUCCESS", "PENDING", "FAILURE", "NO
 export type ChecksState = typeof ChecksState.Type
 
 /** How often a step must run: at least `min` (default 1), at most `max` when set. */
-export const StepCount = Schema.Struct({
+const StepCount = Schema.Struct({
   min: Schema.Number.pipe(withDefault(1)),
   max: Schema.optionalKey(Schema.Number),
 })
-export type StepCount = typeof StepCount.Type
+type StepCount = typeof StepCount.Type
 
-export const PrExpect = Schema.Struct({
+const PrExpect = Schema.Struct({
   state: Schema.String.pipe(withDefault("OPEN")),
   /** Omit when the repo has no CI. */
   checks: Schema.optionalKey(ChecksState),
@@ -27,17 +27,17 @@ export const PrExpect = Schema.Struct({
   /** Files the PR must not change. */
   untouched: Schema.Array(Schema.String).pipe(withDefault([])),
 })
-export type PrExpect = typeof PrExpect.Type
+type PrExpect = typeof PrExpect.Type
 
 /** What the SDLC record must show: every criterion proven, gates that must have run, gates that must have been skipped. */
-export const SdlcExpect = Schema.Struct({
+const SdlcExpect = Schema.Struct({
   criteriaProven: Schema.Boolean.pipe(withDefault(true)),
   gatesRun: Schema.Array(Schema.String).pipe(withDefault([])),
   gatesSkipped: Schema.Array(Schema.String).pipe(withDefault([])),
   /** Highest risk tier allowed (T0 < T1 < T2); omit for any. */
   maxTier: Schema.optionalKey(Schema.Literals(["T0", "T1", "T2"])),
 })
-export type SdlcExpect = typeof SdlcExpect.Type
+type SdlcExpect = typeof SdlcExpect.Type
 
 /** One fixed benchmark: its id in `.factory/benchmarks.json` and the baseline a run must not regress past. */
 export const Benchmark = Schema.Struct({
@@ -48,7 +48,7 @@ export const Benchmark = Schema.Struct({
 })
 export type Benchmark = typeof Benchmark.Type
 
-export const Expect = Schema.Struct({
+const Expect = Schema.Struct({
   /** Step id (from /api/steps) → how often it must run. */
   steps: Schema.Record(Schema.String, StepCount).pipe(withDefault({})),
   /** Skills some worker of the run must have invoked (a `skill.invoked` event). */
@@ -58,21 +58,21 @@ export const Expect = Schema.Struct({
   /** Fixed benchmarks a grade compares against their baselines. */
   benchmarks: Schema.Array(Benchmark).pipe(withDefault([])),
 })
-export type Expect = typeof Expect.Type
+type Expect = typeof Expect.Type
 
-export const Policy = Schema.Literals(["auto", "human"])
-export type Policy = typeof Policy.Type
+const Policy = Schema.Literals(["auto", "human"])
+type Policy = typeof Policy.Type
 export const APPROVAL_TOPICS = ["plan", "findings", "ship", "other"] as const
-export type ApprovalTopic = (typeof APPROVAL_TOPICS)[number]
+type ApprovalTopic = (typeof APPROVAL_TOPICS)[number]
 
 /** Who answers each kind of decision during a goal run: the runner (first option) or the human. */
-export const Approvals = Schema.Struct({
+const Approvals = Schema.Struct({
   plan: Policy.pipe(withDefault("auto")),
   findings: Policy.pipe(withDefault("auto")),
   ship: Policy.pipe(withDefault("auto")),
   other: Policy.pipe(withDefault("human")),
 })
-export type Approvals = typeof Approvals.Type
+type Approvals = typeof Approvals.Type
 
 /** Who may launch Factory improvement work after a failed grade: only a human, and at most 1 + maxRetries launches. */
 export const ImprovePolicy = Schema.Struct({
@@ -89,7 +89,7 @@ export const DEFAULT_RUN_USD = 250
  * No time limit and no loop count: a goal may loop for days. When all its loops together reach `usd`, the factory
  * pauses it and asks the human (ADR 0007). Old specs' `runs` and `minutesPerRun` are ignored.
  */
-export const Limits = Schema.Struct({
+const Limits = Schema.Struct({
   usd: Schema.Number.pipe(withDefault(DEFAULT_RUN_USD)),
 })
 
@@ -235,14 +235,14 @@ export const goalProblems = (
 /** Bump when the rubric changes; grades of different versions are never compared. */
 export const GRADING_VERSION = "g1"
 /** g2: criteria verdicts come from the independent evaluator, not from the run's own evidence.md. */
-export const EVALUATOR_GRADING_VERSION = "g2"
+const EVALUATOR_GRADING_VERSION = "g2"
 export const Verdict = Schema.Literals(["pass", "fail", "missing"])
 export type Verdict = typeof Verdict.Type
 export const GradeStatus = Schema.Literals(["pass", "fail", "unknown", "error"])
 export type GradeStatus = typeof GradeStatus.Type
 
 /** A model-judged score and who judged it. */
-export const QualityScore = Schema.Struct({
+const QualityScore = Schema.Struct({
   score: Schema.Number,
   scale: Schema.String,
   judge: Schema.Struct({ model: Schema.String, harness: Schema.String }),
@@ -250,7 +250,7 @@ export const QualityScore = Schema.Struct({
 })
 
 /** Spend of a run or of one step: USD, GitHub AI Credits (AIC) and tokens (coordinator/src/costs.ts). */
-export const CostTotals = Schema.Struct({
+const CostTotals = Schema.Struct({
   usd: Schema.Number,
   aic: Schema.Number,
   /** Part of `aic` estimated from tokens (Claude/Pi workers, proxy calls). */
@@ -261,7 +261,7 @@ export const CostTotals = Schema.Struct({
   /** Calls with no known rate: left out of `usd` and `aic`. */
   unpricedCalls: Schema.Number,
 })
-export type CostTotals = typeof CostTotals.Type
+type CostTotals = typeof CostTotals.Type
 /** A run's spend when it was graded: the whole run and each step (agents without a step count as `coordinator`). */
 export const GradeCost = Schema.Struct({ total: CostTotals, byStep: Schema.Record(Schema.String, CostTotals) })
 export type GradeCost = typeof GradeCost.Type
@@ -364,7 +364,7 @@ export type RunPr = {
   files: string[]
   checks: ChecksState
 }
-export type RunApproval = {
+type RunApproval = {
   id: string
   title: string
   /** `budget` (cost-limit pause) and `goal` (goal-loop decisions): always the human's, whatever the policy. */
@@ -374,7 +374,7 @@ export type RunApproval = {
   options: string[]
 }
 /** Who answered is null for the human; a goal runner always names itself. */
-export type AnsweredApproval = {
+type AnsweredApproval = {
   status: string
   answer: string | null
   options: readonly string[]
@@ -406,9 +406,9 @@ export type Run = {
   goal?: GoalState | null
 }
 
-export type RunBudget = { limitUsd: number; spentUsd: number; runUsd: number; status: "ok" | "paused" | "stopped" }
+type RunBudget = { limitUsd: number; spentUsd: number; runUsd: number; status: "ok" | "paused" | "stopped" }
 
-export type RunGate = {
+type RunGate = {
   id: string
   chosen: boolean
   probability: number | null
@@ -417,7 +417,7 @@ export type RunGate = {
   status: string
   detail?: string
 }
-export type RunSdlc = {
+type RunSdlc = {
   tier: string | null
   criteria: string[]
   unproven: string[]
@@ -710,8 +710,8 @@ export const stopReason = (
 
 // ---- Form draft (UI): plain strings and flags, turned into a spec by `draftToSpec` ----
 
-export type StepRow = { readonly on: boolean; readonly min: string; readonly max: string }
-export type GoalDraft = {
+type StepRow = { readonly on: boolean; readonly min: string; readonly max: string }
+type GoalDraft = {
   id: string
   title: string
   repo: string
