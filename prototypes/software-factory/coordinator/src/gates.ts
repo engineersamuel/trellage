@@ -50,6 +50,7 @@ import {
   lastEvaluation,
   lockedCount,
   pendingEvaluation,
+  EVALUATOR_CODE,
 } from "./evaluate.ts"
 
 const publish = (f: Factory, s: Sdlc) => {
@@ -544,7 +545,9 @@ const startEvaluationIn = (f: Factory, scope: Scope): string | null => {
     return `the independent evaluation ${pending.id} is ${pending.status} (round ${pending.round}); wait with next_step, then ask to ship again.`
   const last = lastEvaluation(f.evaluations.values(), scope.id)
   const restarted = last?.status === "failed" && interrupted(last.error)
-  if (last && !restarted && last.at >= codeChangedAt(s)) return null
+  // Evaluated with the current evaluator code and after the last code change: nothing new to evaluate.
+  if (last && !restarted && last.at >= codeChangedAt(s) && (last.status !== "done" || last.code === EVALUATOR_CODE))
+    return null
   void evaluate(f, scope, s, c)
   return loadPrompt("evaluate-started")
 }

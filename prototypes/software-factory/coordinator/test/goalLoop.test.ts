@@ -19,6 +19,7 @@ import {
   madeProgress,
   newGoalState,
   normalizedDiffHash,
+  type GoalState,
   type ReportFacts,
 } from "../src/goalLoop.ts"
 
@@ -397,4 +398,46 @@ test("backtrackWorktree preserves abandoned HEAD in an archive ref, resets to ta
   expect(existsSync(path.join(dir, ".factory", "acceptance.md"))).toBe(true)
   expect(existsSync(path.join(dir, ".factory", "design.md"))).toBe(false)
   expect(existsSync(path.join(dir, ".factory", "evidence.md"))).toBe(false)
+})
+
+test("metric goal: a lower metric is progress even with the same AC count", () => {
+  const m = { epsilon: 5 }
+  const green = { acs: { "AC-1": "pass" }, pr: { url: "u", checks: "SUCCESS" } } as const
+  let s: GoalState = { ...newGoalState("g", "t"), metricBase: 100 }
+  const l1 = afterReport(s, facts({ ...green, metric: 90 }), undefined, m)
+  expect(l1.decision).toEqual({ kind: "next-loop" })
+  expect(l1.state.loops[0]).toMatchObject({ metric: 90, progress: true })
+  s = { ...l1.state, loop: 2 }
+  const l2 = afterReport(s, facts({ ...green, commit: "c2", metric: 80 }), undefined, m)
+  expect(l2.decision).toEqual({ kind: "next-loop" })
+  expect(l2.state.loops[1]?.progress).toBe(true)
+  // A drop smaller than epsilon on a green loop: converged, so done.
+  const l3 = afterReport({ ...l2.state, loop: 3 }, facts({ ...green, commit: "c3", metric: 77 }), undefined, m)
+  expect(l3.decision).toEqual({ kind: "done" })
+})
+
+test("metric goal: a failed measure is not progress, and plain goals ignore the metric", () => {
+  const green = { acs: { "AC-1": "pass" }, pr: { url: "u", checks: "SUCCESS" } } as const
+  const s = { ...newGoalState("g", "t"), metricBase: 100 }
+  expect(afterReport(s, facts({ ...green, metric: null }), undefined, { epsilon: 1 }).decision).toEqual({
+    kind: "done",
+  })
+  const plain = afterReport(newGoalState("g", "t"), facts({ ...green, metric: 1 }))
+  expect(plain.decision).toEqual({ kind: "done" })
+  expect(plain.state.loops[0]?.metric).toBeUndefined()
+})
+
+test("metric goal: the loop prompt shows the base and each loop's value", () => {
+  const s = { ...newGoalState("g", "t"), metricBase: 100, loop: 2 }
+  const after = afterReport(s, facts({ metric: 90 }), undefined, { epsilon: 1 }).state
+  const text = goalLoopPrompt({ ...after, loop: 2 }, { id: "g", prompt: "p", usd: 50, metric: true })
+  expect(text).toContain("base 100; loop 2: 90")
+  expect(goalLoopPrompt(after, { id: "g", prompt: "p", usd: 50 })).not.toContain("Metric (lower")
+})
+
+test("measureMetric reads the last line as a number and returns null on failure", async () => {
+  const { measureMetric } = await import("../src/goalLoop.ts")
+  expect(await measureMetric("echo '{\"x\":1}'; echo 42", tmpdir())).toBe(42)
+  expect(await measureMetric("echo nope", tmpdir())).toBeNull()
+  expect(await measureMetric("echo 3; exit 1", tmpdir())).toBeNull()
 })

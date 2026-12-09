@@ -1,5 +1,5 @@
 +++
-inputs = ["goal", "loop", "prompt", "acs", "acSource", "pr", "history", "exclusion", "decisions", "note", "usd"]
+inputs = ["goal", "loop", "prompt", "acs", "acSource", "pr", "history", "exclusion", "decisions", "note", "usd", "metric"]
 +++
 [goal loop {{loop}}] You start loop {{loop}} of goal "{{goal}}" with a fresh context. Earlier loops worked in this same worktree, branch and PR; their chat is gone, so the goal state below is your memory. Continue the work until every acceptance criterion passes and the PR is green. Do not start over, do not open a second PR, and do not redo what already passes.
 
@@ -10,7 +10,9 @@ Acceptance criteria (status from {{acSource}}):
 {{acs}}
 
 PR: {{pr}}
-
+{{#metric}}
+{{metric}} The goal continues while a loop lowers it; it is done once every AC passes, the PR is green and a loop no longer lowers it.
+{{/metric}}
 Earlier loops (newest last). These are what each loop reported at its end; the human or other work may have changed things since. Check the current state (git, files, sdlc_status) before you act on a gap, and never ask the human again about a gap a newer decision below already settles:
 {{history}}
 {{#exclusion}}

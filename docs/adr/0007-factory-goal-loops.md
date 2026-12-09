@@ -75,3 +75,24 @@ time limit.
 - A loop that ends `blocked` is no longer the end: the next loop gets the block in its handoff.
 - A child goal's fix reaches the running factory only after the human merges and restarts it.
 - Grades stay per loop (history); the goal state is the source of truth for "done".
+
+## Addendum (2026-12-09): metric goals
+
+A goal may carry `metric: { command, epsilon }` (docs/goals/factory/README.md). Progress is "the metric dropped by at
+least epsilon below its best value"; done needs every AC, a green PR, and a loop that no longer lowers the metric.
+Motive: a fixed-AC goal is a one-shot task (8 of 8 goals so far ended in loop 1, 0 backtracks); a metric goal finds its
+own next work, so the human writes the goal once.
+
+Trial `factory-entropy-metric` (PR #401, base `trial/base-metric`, $71.75 on an isolated instance): entropy 457 -> 393
+(-14%) in one factory loop, 20 files, all tests green, final evaluation 6/6. It found and fixed three factory defects:
+
+- The evaluator ran a prose check ("From the repository root run `cmd` ...") with `sh -c` (exit 2) and failed passing
+  criteria. Now only a shell command, or the one backtick command in prose, runs; prose with none is sent back.
+  Re-run checks get 5 min each (10 min total), not 30 s.
+- `ship: auto` answered a ship card whose merge-risk vector wanted a human. Such cards are now `humanOnly`.
+- A done evaluation could not run again on unchanged code after an evaluator fix. Evaluations record a hash of the
+  evaluator source; another hash is stale and the next ship request evaluates again.
+
+Open: the agent ran its own six "loops" inside factory loop 1, so convergence over many factory loops is unproven; the
+goal-loop prompt should ask for one batch per loop. Rule R15 started a fix-CI conversation on main inside the trial
+instance (turned off there). A fixed defect was reported again as a new defect card.

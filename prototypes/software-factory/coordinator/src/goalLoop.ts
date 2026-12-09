@@ -1,7 +1,7 @@
 // Goal loops (docs/adr/0007-factory-goal-loops.md). A goal is one objective in one repo. Each loop is a fresh
 // sub-coordinator session in the goal's one conversation (same worktree, branch and PR). After every report_up the
 // coordinator updates the goal state and decides, in code: done, wait for checks, ask the human, or the next loop.
-import { execFileSync } from "node:child_process"
+import { execFile, execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
@@ -130,8 +130,10 @@ export const goalVerdict = (acs: Record<string, Verdict>, pr: GoalState["pr"]): 
  */
 export const madeProgress = (
   earlier: readonly GoalLoop[],
-  loop: Pick<GoalLoop, "acPassed"> & Partial<Pick<GoalLoop, "acTotal" | "prChecks">>,
+  loop: Pick<GoalLoop, "acPassed"> & Partial<Pick<GoalLoop, "acTotal" | "prChecks" | "metric">>,
+  metric?: { base?: number | null; epsilon: number },
 ): boolean => {
+  if (metric && metricDropped(earlier, loop.metric, metric)) return true
   if (!earlier.length) return true
   const bestPassed = Math.max(...earlier.map((l) => l.acPassed))
   if (loop.acPassed > bestPassed) return true
@@ -145,6 +147,36 @@ export const madeProgress = (
   }
   return false
 }
+
+/** Metric goals: the lowest value seen before this loop (the base commit's value and every earlier loop). */
+const bestMetric = (earlier: readonly GoalLoop[], base?: number | null): number | null => {
+  const seen = [base, ...earlier.map((l) => l.metric)].filter((v): v is number => typeof v === "number")
+  return seen.length ? Math.min(...seen) : null
+}
+
+/** Metric goals: this loop lowered the metric by at least epsilon below its best earlier value. */
+const metricDropped = (
+  earlier: readonly GoalLoop[],
+  value: number | null | undefined,
+  m: { base?: number | null; epsilon: number },
+): boolean => {
+  const best = bestMetric(earlier, m.base)
+  return typeof value === "number" && best !== null && value <= best - m.epsilon
+}
+
+/** Run a metric goal's command in `cwd`; its last output line is the value. Null when it fails or prints no number. */
+export const measureMetric = (command: string, cwd: string): Promise<number | null> =>
+  new Promise((resolve) => {
+    execFile("bash", ["-c", command], { cwd, timeout: 10 * 60_000, maxBuffer: 16 * 1024 * 1024 }, (err, stdout) => {
+      const last =
+        String(stdout ?? "")
+          .trim()
+          .split("\n")
+          .at(-1)
+          ?.trim() ?? ""
+      resolve(err || !/^-?\d+(\.\d+)?$/.test(last) ? null : Number(last))
+    })
+  })
 
 const acSignature = (ids?: readonly string[]): string => (ids?.length ? [...ids].sort().join(",") : "")
 
@@ -185,6 +217,8 @@ export type ReportFacts = {
   acSource: GoalState["acSource"]
   pr: GoalState["pr"]
   usd: number
+  /** Metric goals: the metric measured on this loop's worktree (null when the command failed). */
+  metric?: number | null
 }
 
 export type Decision =
@@ -259,6 +293,7 @@ export const afterReport = (
   s: GoalState,
   r: ReportFacts,
   c: FactoryConfig = factoryConfig(),
+  metric?: { epsilon: number },
 ): { state: GoalState; decision: Decision } => {
   const loop: GoalLoop = {
     n: s.loop,
@@ -273,12 +308,14 @@ export const afterReport = (
     prChecks: r.pr?.checks ?? null,
     diffHash: r.diffHash ?? null,
     usd: r.usd,
+    ...(metric ? { metric: r.metric ?? null } : {}),
     progress: false,
   }
   // A second report of the same loop (a retry inside it) replaces its entry and must not count as another loop.
   const repeat = s.loops.some((l) => l.n === s.loop)
   const earlier = s.loops.filter((l) => l.n !== s.loop)
-  loop.progress = madeProgress(earlier, loop)
+  const m = metric ? { base: s.metricBase, epsilon: metric.epsilon } : undefined
+  loop.progress = madeProgress(earlier, loop, m)
   const livelock = detectLivelock(earlier, loop)
   if (livelock) loop.livelock = true
   const loops = [...earlier, loop]
@@ -309,6 +346,9 @@ export const afterReport = (
     noProgressBefore: repeat ? (s.noProgressBefore ?? 0) : s.noProgress,
   }
   const verdict = goalVerdict(r.acs, r.pr)
+  // A metric goal keeps going while its loops still lower the metric; done once a green loop no longer does.
+  if (verdict === "done" && m && metricDropped(earlier, loop.metric, m))
+    return { state: { ...base, noProgress: 0, status: "running", next: true }, decision: { kind: "next-loop" } }
   if (verdict === "done") return { state: { ...base, status: "done" }, decision: { kind: "done" } }
   if (verdict === "checking") return { state: { ...base, status: "checking" }, decision: { kind: "checking" } }
   if (r.status === "needs-decision") return { state: base, decision: { kind: "wait-human" } }
@@ -389,10 +429,17 @@ const exclusionBrief = (bt: GoalBacktrack | undefined): string => {
   ].join("\n")
 }
 
+/** Metric goals: the values so far, for the next loop's handoff. */
+const metricBrief = (s: GoalState): string => {
+  const fmt = (v: number | null | undefined) => (typeof v === "number" ? String(v) : "not measured")
+  const loops = s.loops.map((l) => `loop ${l.n}: ${fmt(l.metric)}`).join(", ")
+  return `Metric (lower is better, measured by the factory): base ${fmt(s.metricBase)}${loops ? `; ${loops}` : ""}.`
+}
+
 /** The first turn of loop n > 1: the goal and its state, so a fresh session continues the work. */
 export const goalLoopPrompt = (
   s: GoalState,
-  goal: { id: string; prompt: string; usd: number },
+  goal: { id: string; prompt: string; usd: number; metric?: boolean },
   note?: string,
   decisions: { title: string; answer: string; note?: string | null }[] = [],
 ): string => {
@@ -428,6 +475,7 @@ export const goalLoopPrompt = (
       )
       .join("\n"),
     usd: String(goal.usd),
+    metric: goal.metric ? metricBrief(s) : "",
   })
 }
 

@@ -9,6 +9,7 @@ import { createHash } from "node:crypto"
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
+import { fileURLToPath } from "node:url"
 import { approveAll, type PermissionHandler } from "@github/copilot-sdk"
 import type { FactoryConfig } from "./config.ts"
 import { now, type Auth, type Factory, type GateGroup, type Worker } from "./factory.ts"
@@ -63,6 +64,8 @@ export type Evaluation = {
   notes: string[]
   /** Every failed verdict of every round, kept so later fix rounds see what already failed. */
   failures?: { round: number; id: string; note: string }[]
+  /** EVALUATOR_CODE when the evaluation started; a different (or missing) value makes a done evaluation stale. */
+  code?: string
   error?: string
   at: number
 }
@@ -141,6 +144,9 @@ export const parseVerdicts = (text: string, n: number): AcVerdict[] => {
 
 export const FALSIFY_TIMEOUT_MS = 15_000
 export const FALSIFY_TOTAL_TIMEOUT_MS = 60_000
+/** Re-running the evaluator's passing test checks at ship: a full suite can take minutes. */
+const VERIFY_TIMEOUT_MS = 5 * 60_000
+const VERIFY_TOTAL_TIMEOUT_MS = 10 * 60_000
 const MAX_CHECK_OUTPUT = 256 * 1024
 
 export type BaseCheckResult = { exitCode: number | null; output: string; timedOut?: boolean; error?: string }
@@ -155,6 +161,37 @@ const TEST_RUNNER_CMD =
   /(?:^|[\s;&|(])(?:bun\s+(?:run\s+)?(?:test|check)|(?:npm|pnpm|yarn)\s+(?:run\s+)?(?:test|check)|cargo\s+test|go\s+test|pytest\b|python3?\s+-m\s+(?:pytest|unittest)|vitest\b|jest\b|mocha\b|rspec\b|dotnet\s+test|swift\s+test|mix\s+test|make\s+(?:test|check))\b/i
 const COMMAND_SETUP_FAILURE =
   /command not found|not found:|no such file or directory|cannot find module|cannot find package|module not found|failed to resolve|not recognized as an internal or external command|package .* not found/i
+
+/** `text` parses as shell and its first word (after VAR=value prefixes) is a command or builtin in `cwd`. */
+const isShellCommand = (text: string, cwd: string): boolean => {
+  const first = text
+    .trim()
+    .replace(/^\(+/, "")
+    .split(/\s+/)
+    .find((w) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w))
+  // A sentence starts with a capital ("Read", "Run"); on case-insensitive macOS those still resolve to commands.
+  if (!first || /^[A-Z][a-z]/.test(first)) return false
+  try {
+    execFileSync("sh", ["-c", 'sh -n -c "$1" 2>/dev/null && command -v "$2" >/dev/null', "_", text, first], {
+      cwd,
+      stdio: "ignore",
+      timeout: 5_000,
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The shell command of a contract check: the check itself when it is one, else the one backtick span in its prose that
+ * is a command. Null when there is none or more than one, so prose is never run as a command.
+ */
+export const runnableCheck = (check: string, cwd: string): string | null => {
+  if (isShellCommand(check, cwd)) return check
+  const spans = [...check.matchAll(/`([^`]+)`/g)].map((m) => m[1]!.trim()).filter((c) => isShellCommand(c, cwd))
+  return spans.length === 1 ? spans[0]! : null
+}
 
 const killTree = (pid: number | undefined, child: ReturnType<typeof spawn>) => {
   if (!pid) return child.kill("SIGKILL")
@@ -255,12 +292,21 @@ const verifyTestRunnerVerdicts = async (
     ),
   )
   const results = new Map<string, BaseCheckResult>()
-  const deadline = Date.now() + FALSIFY_TOTAL_TIMEOUT_MS
+  const deadline = Date.now() + VERIFY_TOTAL_TIMEOUT_MS
   const checked: AcVerdict[] = []
   for (const verdict of verdicts) {
-    const command = checks.get(verdict.id)
-    if (verdict.verdict !== "pass" || !command) {
+    const agreed = checks.get(verdict.id)
+    if (verdict.verdict !== "pass" || !agreed) {
       checked.push(verdict)
+      continue
+    }
+    const command = runnableCheck(agreed, workdir)
+    if (!command) {
+      checked.push({
+        ...verdict,
+        verdict: "fail",
+        note: `${verdict.note} — coordinator could not find one shell command in the agreed check`,
+      })
       continue
     }
     let result = results.get(command)
@@ -282,7 +328,7 @@ const verifyTestRunnerVerdicts = async (
         })
         continue
       }
-      result = await runBaseCheck(command, workdir, Math.min(30_000, remaining))
+      result = await runBaseCheck(command, workdir, Math.min(VERIFY_TIMEOUT_MS, remaining))
       results.set(command, result)
     }
     if (result.timedOut || result.error || result.exitCode === null || result.exitCode !== 0) {
@@ -428,11 +474,21 @@ export const falsifyContract = async (
       result.push(skippedCheck(item, "the command is not allowed for base falsification"))
       continue
     }
+    const command = runnableCheck(item.check, repo)
+    if (!command) {
+      result.push(
+        falsifiedCheck(
+          item,
+          "the check is prose, not one shell command; give the exact command and put notes in expect",
+        ),
+      )
+      continue
+    }
     const remaining = Math.max(1, deadline - Date.now())
     const worktree = await withBaseWorktree(repo, base, (dir) => {
       const activeRoot = path.resolve(repo)
       const isolatedRoot = path.resolve(dir)
-      const check = item.check
+      const check = command
         .split(activeRoot)
         .join(isolatedRoot)
         .split(activeRoot.replaceAll(path.sep, "/"))
@@ -630,8 +686,15 @@ const worktreeFingerprint = (workdir: string): string | null => {
 const codeChangedAt = (s: Sdlc): number => s.codeChangedAt ?? s.implementDoneAt ?? 0
 
 /** True only when the finished evaluation covers the exact current worktree and latest implementation. */
+/** Hash of this module's source: an evaluator fix makes earlier evaluations stale, so they run again. */
+export const EVALUATOR_CODE = createHash("sha256")
+  .update(readFileSync(fileURLToPath(import.meta.url)))
+  .digest("hex")
+  .slice(0, 12)
+
 export const evaluationIsCurrent = (e: Evaluation, workdir: string, latestCodeChangedAt: number): boolean =>
   e.status === "done" &&
+  e.code === EVALUATOR_CODE &&
   e.checkedWorktree !== null &&
   e.checkedWorktree !== undefined &&
   e.checkedWorktree === worktreeFingerprint(workdir) &&
@@ -798,6 +861,7 @@ export const evaluate = async (f: Factory, scope: Scope, s: Sdlc, c: FactoryConf
     verdicts: [],
     workerIds: [],
     notes: contractNotes,
+    code: EVALUATOR_CODE,
     at: Date.now(),
   }
   const set = (patch: Partial<Evaluation>) => {
