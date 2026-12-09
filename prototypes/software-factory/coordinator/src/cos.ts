@@ -177,11 +177,7 @@ const rankR31Failures = (byControl: Map<ControlId, Grade[]>): string[] =>
     .slice(0, 3)
     .map(r31Lesson)
 
-export const r31Lessons = (
-  rows: readonly Grade[],
-  calibrated: ReadonlySet<ControlId>,
-  now: number,
-): Map<string, string[]> => {
+const r31Lessons = (rows: readonly Grade[], calibrated: ReadonlySet<ControlId>, now: number): Map<string, string[]> => {
   const failures = r31Failures(rows, calibrated, now - R31_WEEK, now)
   return new Map([...failures].map(([folderId, byControl]) => [folderId, rankR31Failures(byControl)]))
 }
@@ -575,7 +571,7 @@ export const mainChecks = async (repo: string): Promise<{ sha: string; state: st
 }
 
 /** The merge commit of a merged PR, for R17's wait on main CI. */
-export const mergeCommit = async (worktree: string, pr: string): Promise<string | null> => {
+const mergeCommit = async (worktree: string, pr: string): Promise<string | null> => {
   const r = await run("gh", ["pr", "view", pr, "--json", "mergeCommit", "--jq", ".mergeCommit.oid"], worktree)
   return r.ok && r.out ? r.out : null
 }
@@ -601,7 +597,7 @@ export const blockerKey = (gaps: readonly string[], summary: string): string =>
 
 // ---------- R26: duplicate task ----------
 
-export const taskKey = (task: string): string =>
+const taskKey = (task: string): string =>
   task
     .replace(/^\[from the global coordinator\]\s*/i, "")
     .toLowerCase()
@@ -613,7 +609,7 @@ export const sameTask = (a: string, b: string): boolean => taskKey(a) === taskKe
 
 // ---------- Attention metrics (ops / taste / accountability) ----------
 
-export type AttentionBucketStats = {
+type AttentionBucketStats = {
   pending: number
   answered: number
   humanAnswered: number

@@ -10,11 +10,11 @@ import { recordCase } from "./promptEval.ts"
 import { isTestPath, type DiffFile, type Risk } from "./sdlc.ts"
 import type { Evaluation } from "./evaluate.ts"
 
-export const MERGE_RISK_AXES = ["alignment", "impact", "verification", "rollback", "errorDetection"] as const
-export type MergeRiskAxis = (typeof MERGE_RISK_AXES)[number]
-export type RiskLevel = "low" | "medium" | "high"
+const MERGE_RISK_AXES = ["alignment", "impact", "verification", "rollback", "errorDetection"] as const
+type MergeRiskAxis = (typeof MERGE_RISK_AXES)[number]
+type RiskLevel = "low" | "medium" | "high"
 
-export type AxisScore = {
+type AxisScore = {
   axis: MergeRiskAxis
   level: RiskLevel
   probability: number | null
@@ -155,7 +155,7 @@ const deterministicFloors = (input: MergeRiskInput): Record<MergeRiskAxis, { lev
 }
 
 /** Build a one-shot pre-ship de-risk action when Alignment or Error detection is high. */
-export const deriskRecommendation = (
+const deriskRecommendation = (
   axes: Record<MergeRiskAxis, AxisScore>,
   c: FactoryConfig = factoryConfig(),
 ): string | null => {

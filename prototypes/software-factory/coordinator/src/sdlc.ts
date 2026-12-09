@@ -15,7 +15,7 @@ import type { Verdict } from "../../shared/goal.ts"
 
 // ---------- Artifacts ----------
 
-export const FACTORY_DIR = ".factory"
+const FACTORY_DIR = ".factory"
 export const artifact = (workdir: string, name: string) => path.join(workdir, FACTORY_DIR, name)
 
 /** Markdown image lines for the UI step's screenshots (`.factory/screenshots/*.png|jpg`), newest 4; "" when none. */
@@ -128,7 +128,7 @@ const SENSITIVE =
 const DEPS =
   /(^|\/)(package(-lock)?\.json|bun\.lockb?|yarn\.lock|pnpm-lock\.yaml|Cargo\.(toml|lock)|go\.(mod|sum)|requirements.*\.txt|pyproject\.toml|poetry\.lock|uv\.lock|Gemfile(\.lock)?)$/
 
-export const parseNumstat = (text: string): DiffFile[] =>
+const parseNumstat = (text: string): DiffFile[] =>
   text
     .split("\n")
     .filter(Boolean)
@@ -337,7 +337,7 @@ export const askGates = async (
 
 // ---------- Task-contingent topology router ----------
 
-export type TopologyKind = "flat" | "decoupled" | "coupled"
+type TopologyKind = "flat" | "decoupled" | "coupled"
 export type TopologyScores = {
   flat: number | null
   decoupled: number | null
@@ -531,7 +531,7 @@ export type ContractProblem = {
   rejectedCheck?: string
   falsified?: boolean
 }
-export type ContractState = {
+type ContractState = {
   status: "running" | "done" | "failed"
   /** The criteria this contract is for; a contract never applies to other criteria. */
   criteria: string[]
@@ -591,7 +591,7 @@ export const withGates = (s: Sdlc, gates: Gate[]): Sdlc => ({
   gates: [...s.gates.filter((g) => !gates.some((n) => n.id === g.id)), ...gates],
 })
 export const gate = (s: Sdlc, id: GateId): Gate | undefined => s.gates.find((g) => g.id === id)
-export const isOn = (s: Sdlc, id: GateId) => !!gate(s, id)?.chosen
+const isOn = (s: Sdlc, id: GateId) => !!gate(s, id)?.chosen
 
 export const waiveGate = (s: Sdlc, id: string, reason: string): { sdlc: Sdlc } | { error: string } => {
   if (id !== "docs")
@@ -847,13 +847,4 @@ const baseLockfile = (workdir: string, base: string, lf: string): string | null 
 
 // ---------- Lessons per repo folder (delegated to evidence-gated ledger in src/lessons.ts) ----------
 
-export {
-  addLessons,
-  ledgerFile,
-  lessonKey,
-  lessonsFile,
-  readLedger,
-  readLessons,
-  recordLessons,
-  recordLessonRunSuccess,
-} from "./lessons.ts"
+export { addLessons, lessonsFile, readLedger, readLessons, recordLessons, recordLessonRunSuccess } from "./lessons.ts"

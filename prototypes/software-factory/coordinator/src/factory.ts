@@ -216,7 +216,7 @@ export type Run = {
 type Listener<T> = (value: T) => void
 
 /** Minimal broadcast channel: every subscriber gets every value. */
-export class Channel<T> {
+class Channel<T> {
   private listeners = new Set<Listener<T>>()
   send(value: T) {
     for (const l of this.listeners) l(value)
@@ -542,7 +542,7 @@ export const claudeSessionId = (name: string): string => {
 }
 
 /** Resume the coordinator's Claude session when its transcript exists, else start it under that id. */
-export const claudeSessionOption = (configDir: string, name: string): { resume: string } | { sessionId: string } => {
+const claudeSessionOption = (configDir: string, name: string): { resume: string } | { sessionId: string } => {
   const id = claudeSessionId(name)
   const projects = path.join(configDir, "projects")
   const found =
@@ -551,13 +551,13 @@ export const claudeSessionOption = (configDir: string, name: string): { resume: 
 }
 
 /** The step whose worker setup implement workers get for UI tasks (prompts/steps/ui.md). */
-export const UI_STEP = "ui"
+const UI_STEP = "ui"
 
 /** Plugin name of an isolated worker's skills: the model calls them `variant:<skill>`. */
-export const ISOLATED_PLUGIN = "variant"
+const ISOLATED_PLUGIN = "variant"
 
 /** A local plugin whose skills/ links the given skill folders; returns the plugin folder and the enabled names. */
-export const isolatedSkillPlugin = (dir: string, skills: { name: string; dir: string }[]) => {
+const isolatedSkillPlugin = (dir: string, skills: { name: string; dir: string }[]) => {
   rmSync(dir, { recursive: true, force: true })
   mkdirSync(path.join(dir, ".claude-plugin"), { recursive: true })
   writeFileSync(

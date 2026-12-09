@@ -6,10 +6,10 @@ import path from "node:path"
 import { Data, Effect, Exit, Schema } from "effect"
 import { factoryConfig } from "./config.ts"
 
-export const NodeKindSchema = Schema.Literals(["local", "remote"])
-export type NodeKind = typeof NodeKindSchema.Type
+const NodeKindSchema = Schema.Literals(["local", "remote"])
+type NodeKind = typeof NodeKindSchema.Type
 
-export const WorkerNodeSchema = Schema.Struct({
+const WorkerNodeSchema = Schema.Struct({
   id: Schema.String,
   kind: NodeKindSchema,
   url: Schema.NullOr(Schema.String),
@@ -20,10 +20,10 @@ export const WorkerNodeSchema = Schema.Struct({
 })
 export type WorkerNode = typeof WorkerNodeSchema.Type
 
-export const LeaseStatusSchema = Schema.Literals(["active", "released", "expired"])
+const LeaseStatusSchema = Schema.Literals(["active", "released", "expired"])
 export type LeaseStatus = typeof LeaseStatusSchema.Type
 
-export const WorkerLeaseSchema = Schema.Struct({
+const WorkerLeaseSchema = Schema.Struct({
   workerId: Schema.String,
   nodeId: Schema.String,
   ownerId: Schema.String,

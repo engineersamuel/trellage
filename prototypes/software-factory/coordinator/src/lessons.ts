@@ -6,13 +6,13 @@ import path from "node:path"
 import { Effect, Schema } from "effect"
 import { factoryConfig, type FactoryConfig } from "./config.ts"
 
-export const LessonStatus = Schema.Literals(["candidate", "active", "retired"])
-export type LessonStatus = typeof LessonStatus.Type
+const LessonStatus = Schema.Literals(["candidate", "active", "retired"])
+type LessonStatus = typeof LessonStatus.Type
 
-export const LessonSource = Schema.Literals(["report_up", "r31", "human", "manual"])
-export type LessonSource = typeof LessonSource.Type
+const LessonSource = Schema.Literals(["report_up", "r31", "human", "manual"])
+type LessonSource = typeof LessonSource.Type
 
-export const LessonEntrySchema = Schema.Struct({
+const LessonEntrySchema = Schema.Struct({
   id: Schema.String,
   text: Schema.String,
   source: LessonSource,
@@ -28,10 +28,10 @@ const LedgerSchema = Schema.Array(LessonEntrySchema)
 const decodeLedger = Schema.decodeUnknownSync(LedgerSchema)
 
 export const lessonsFile = (root: string, folderId: string) => path.join(root, "lessons", `${folderId}.md`)
-export const ledgerFile = (root: string, folderId: string) => path.join(root, "lessons", `${folderId}.ledger.json`)
+const ledgerFile = (root: string, folderId: string) => path.join(root, "lessons", `${folderId}.ledger.json`)
 
 /** Canonical key so minor rephrasing or punctuation differences map to one hypothesis. */
-export const lessonKey = (text: string): string =>
+const lessonKey = (text: string): string =>
   text
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")

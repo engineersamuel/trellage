@@ -8,7 +8,7 @@ import path from "node:path"
 import { Effect } from "effect"
 import { factoryConfig, type FactoryConfig } from "./config.ts"
 
-export const TASK_SLICES = ["docs", "tests", "refactor", "backend", "frontend", "security"] as const
+const TASK_SLICES = ["docs", "tests", "refactor", "backend", "frontend", "security"] as const
 export type TaskSlice = (typeof TASK_SLICES)[number]
 
 /** Classify a worker task into a routing slice so Jev thresholds apply per domain instead of one global number. */
@@ -64,7 +64,7 @@ export type BenchVariant = {
   model?: string
 }
 
-export type BenchCellOutcome = {
+type BenchCellOutcome = {
   passed: boolean
   criteriaPassed: number
   criteriaTotal: number
@@ -133,7 +133,7 @@ export const loadBenchTasks = (root: string): BenchTask[] => {
   }
 }
 
-export const saveBenchTasks = (root: string, tasks: readonly BenchTask[]): void => {
+const saveBenchTasks = (root: string, tasks: readonly BenchTask[]): void => {
   mkdirSync(benchDir(root), { recursive: true })
   writeFileSync(tasksFile(root), `${JSON.stringify(tasks, null, 2)}\n`)
 }
@@ -221,7 +221,7 @@ const withDetachedWorktree = async <T>(
 // ---------- Pareto frontier & aggregation ----------
 
 /** Mark variants that are not dominated on (higher passRate, lower avgUsd, lower avgDurationMs). */
-export const paretoFrontier = (summaries: readonly BenchVariantSummary[]): BenchVariantSummary[] =>
+const paretoFrontier = (summaries: readonly BenchVariantSummary[]): BenchVariantSummary[] =>
   summaries.map((v) => {
     if (v.completed === 0) return { ...v, paretoOptimal: false }
     const dominated = summaries.some(

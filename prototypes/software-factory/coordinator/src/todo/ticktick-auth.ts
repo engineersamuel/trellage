@@ -5,7 +5,6 @@ import {
   startAuthorization,
 } from "@modelcontextprotocol/sdk/client/auth.js"
 import type { AuthorizationServerMetadata } from "@modelcontextprotocol/sdk/shared/auth.js"
-import { Context } from "effect"
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 
@@ -16,8 +15,8 @@ const SERVER = "https://mcp.ticktick.com/"
 const PENDING_TTL = 10 * 60 * 1000
 const FILE_WARNING = "Bun secrets unavailable; credentials use the plain-text fallback file."
 
-export type CredentialStore = "secrets" | "file" | "memory"
-export interface TickTickCredentials {
+type CredentialStore = "secrets" | "file" | "memory"
+interface TickTickCredentials {
   clientId: string
   redirectUri: string
   accessToken?: string
@@ -38,8 +37,6 @@ export interface TokenStoreService {
   store(): CredentialStore
   warn(): string | undefined
 }
-export class TokenStore extends Context.Service<TokenStore, TokenStoreService>()("TokenStore") {}
-
 const bunSecrets = (): SecretsAdapter => ({
   get: (options) => Bun.secrets.get(options),
   set: (options) => Bun.secrets.set(options),
@@ -161,11 +158,11 @@ export interface TickTickAuthOptions {
   uiUrl?: () => string
 }
 
-export function redirectUri(uiUrl = process.env.SF_UI_URL || "http://localhost:5174/"): string {
+function redirectUri(uiUrl = process.env.SF_UI_URL || "http://localhost:5174/"): string {
   return new URL("api/todo/ticktick/callback", new URL(uiUrl, "http://localhost:5174/")).href
 }
 
-export class TickTickAuthError extends Error {
+class TickTickAuthError extends Error {
   constructor(message = "TickTick OAuth request failed") {
     super(message)
     this.name = "TickTickAuthError"
