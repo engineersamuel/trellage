@@ -194,3 +194,61 @@ test("a draft seeds the goal page, and launch from it moves the draft's link to 
   expect(r.status).toBe(200)
   expect(adopted).toEqual([["d1", "thread-1"]])
 })
+
+test("a cited X post is read through host xurl before the model call, and a failed read fails the call", async () => {
+  const bin = mkdtempSync(path.join(tmpdir(), "sf-xurl-"))
+  const windows = process.platform === "win32"
+  const status = "▸ engineersamwell  [client_id: a]\n      oauth2: someone\n"
+  writeFileSync(path.join(bin, "status.txt"), status)
+  writeFileSync(
+    path.join(bin, windows ? "xurl.cmd" : "xurl"),
+    windows
+      ? '@echo off\r\nif "%~1"=="auth" type "%~dp0status.txt" & exit /b 0\r\necho {"data":{"text":"Post body"}}\r\n'
+      : '#!/bin/sh\nif [ "$1" = auth ]; then cat "$(dirname "$0")/status.txt"; exit 0; fi\necho \'{"data":{"text":"Post body"}}\'\n',
+    { mode: 0o755 },
+  )
+  const realFetch = globalThis.fetch
+  const realPath = process.env.PATH
+  const realApp = process.env.XURL_APP
+  delete process.env.XURL_APP
+  process.env.PATH = `${bin}${path.delimiter}${realPath}`
+  const sent: string[] = []
+  globalThis.fetch = (async (_: string, init: RequestInit) => {
+    sent.push(String(init.body))
+    return Response.json({
+      choices: [
+        {
+          message: {
+            content: null,
+            tool_calls: [
+              {
+                id: "c",
+                type: "function",
+                function: { name: "suggest", arguments: '{"suggestions":[]}' },
+              },
+            ],
+          },
+        },
+      ],
+    })
+  }) as unknown as typeof fetch
+  try {
+    const { call } = page()
+    const cited = { ...doc, task: "Do what https://x.com/someone/status/123 says." }
+    expect((await call("suggest", { doc: cited })).status).toBe(200)
+    expect(sent.join("")).toContain("Post body")
+    writeFileSync(path.join(bin, "status.txt"), "▸ engineersamwell  [client_id: a]\n      oauth2: (none)\n")
+    sent.length = 0
+    const r = await call("suggest", {
+      doc: { ...cited, task: "See https://x.com/someone/status/456" },
+    })
+    expect(r.status).toBe(424)
+    expect((await r.json()).error).toContain("xurl auth oauth2 --app engineersamwell")
+    expect(sent).toEqual([])
+  } finally {
+    globalThis.fetch = realFetch
+    process.env.PATH = realPath
+    if (realApp !== undefined) process.env.XURL_APP = realApp
+    rmSync(bin, { recursive: true, force: true })
+  }
+})
