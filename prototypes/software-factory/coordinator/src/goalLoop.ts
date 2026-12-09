@@ -429,11 +429,18 @@ const exclusionBrief = (bt: GoalBacktrack | undefined): string => {
   ].join("\n")
 }
 
+/**
+ * Metric goals: one batch per loop. The factory measures only when a loop ends, so a loop that does every batch
+ * leaves nothing to measure progress or convergence with.
+ */
+export const METRIC_LOOP_RULE =
+  "This is a metric goal: do ONE batch in this loop (the largest drop for the least risk), verify it, ship it to the PR, then end the loop with report_up. The factory measures the metric and starts the next loop; do not plan or do further batches in this loop."
+
 /** Metric goals: the values so far, for the next loop's handoff. */
 const metricBrief = (s: GoalState): string => {
   const fmt = (v: number | null | undefined) => (typeof v === "number" ? String(v) : "not measured")
   const loops = s.loops.map((l) => `loop ${l.n}: ${fmt(l.metric)}`).join(", ")
-  return `Metric (lower is better, measured by the factory): base ${fmt(s.metricBase)}${loops ? `; ${loops}` : ""}.`
+  return `Metric (lower is better, measured by the factory): base ${fmt(s.metricBase)}${loops ? `; ${loops}` : ""}. ${METRIC_LOOP_RULE}`
 }
 
 /** The first turn of loop n > 1: the goal and its state, so a fresh session continues the work. */

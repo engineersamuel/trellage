@@ -127,6 +127,7 @@ import {
   defectCard,
   goalVerdict,
   measureMetric,
+  METRIC_LOOP_RULE,
   GoalStates,
   livelockCard,
   LOOP_ANYWAY,
@@ -4484,7 +4485,7 @@ const startGoal = async (goalId: string, parentGoalId?: string): Promise<{ threa
     ...newGoalState(goalId, t.id, parentGoalId, baseCommit),
     ...(spec.metric ? { metricBase: metricBase ?? null } : {}),
   })
-  logFailure(await deliverToThread(t.id, spec.prompt))
+  logFailure(await deliverToThread(t.id, spec.metric ? `${spec.prompt}\n\n${METRIC_LOOP_RULE}` : spec.prompt))
   return { threadId: t.id, resumed: false }
 }
 

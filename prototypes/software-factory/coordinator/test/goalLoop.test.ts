@@ -432,6 +432,7 @@ test("metric goal: the loop prompt shows the base and each loop's value", () => 
   const after = afterReport(s, facts({ metric: 90 }), undefined, { epsilon: 1 }).state
   const text = goalLoopPrompt({ ...after, loop: 2 }, { id: "g", prompt: "p", usd: 50, metric: true })
   expect(text).toContain("base 100; loop 2: 90")
+  expect(text).toContain("do ONE batch in this loop")
   expect(goalLoopPrompt(after, { id: "g", prompt: "p", usd: 50 })).not.toContain("Metric (lower")
 })
 
