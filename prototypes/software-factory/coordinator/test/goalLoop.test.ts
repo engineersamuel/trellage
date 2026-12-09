@@ -442,3 +442,19 @@ test("measureMetric reads the last line as a number and returns null on failure"
   expect(await measureMetric("echo nope", tmpdir())).toBeNull()
   expect(await measureMetric("echo 3; exit 1", tmpdir())).toBeNull()
 })
+
+test("metric goal: a loop with no new commit is not convergence; two in a row pause the goal", () => {
+  const m = { epsilon: 10 }
+  const green = { acs: { "AC-1": "pass" }, pr: { url: "u", checks: "SUCCESS" } } as const
+  const l1 = afterReport({ ...newGoalState("g", "t"), metricBase: 100 }, facts({ ...green, metric: 50 }), undefined, m)
+  // Trial 2, loop 6: the loop stopped before a batch (budget), same commit, flat metric. Not done.
+  const l2 = afterReport({ ...l1.state, loop: 2 }, facts({ ...green, metric: 50 }), undefined, m)
+  expect(l2.decision).toEqual({ kind: "next-loop" })
+  expect(l2.state).toMatchObject({ status: "running", noProgress: 1 })
+  const l3 = afterReport({ ...l2.state, loop: 3 }, facts({ ...green, metric: 50 }), undefined, m)
+  expect(l3.decision).toEqual({ kind: "no-progress" })
+  expect(l3.state).toMatchObject({ status: "paused", reason: "no new commit in 2 loops" })
+  // A new commit that no longer lowers the metric is real convergence.
+  const real = afterReport({ ...l1.state, loop: 2 }, facts({ ...green, commit: "c2", metric: 45 }), undefined, m)
+  expect(real.decision).toEqual({ kind: "done" })
+})

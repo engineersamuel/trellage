@@ -98,3 +98,9 @@ Trial `factory-entropy-metric` (PR #401, base `trial/base-metric`, $71.75 on an 
 Open: the agent ran its own six "loops" inside factory loop 1, so convergence over many factory loops is unproven; the
 goal-loop prompt should ask for one batch per loop. Rule R15 started a fix-CI conversation on main inside the trial
 instance (turned off there). A fixed defect was reported again as a new defect card.
+
+Trial 2 (`factory-entropy-metric-2`, PR #404, base `trial/base-metric-2`, $85.48): with one batch per loop the metric
+fell 457 -> 412 -> 379 -> 339 -> 299 -> 259 over five loops (-43%, $0.43 per point, 2 human decisions). Loop 6
+stopped before a batch because little budget was left; its flat metric ended the goal as "done" although 48 unused
+exports remained. Fix: a metric-goal loop with no new commit is no progress, never convergence; two in a row pause
+the goal. Convergence (a working loop that lowers the metric by less than epsilon) is still unproven.

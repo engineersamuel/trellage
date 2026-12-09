@@ -349,6 +349,18 @@ export const afterReport = (
   // A metric goal keeps going while its loops still lower the metric; done once a green loop no longer does.
   if (verdict === "done" && m && metricDropped(earlier, loop.metric, m))
     return { state: { ...base, noProgress: 0, status: "running", next: true }, decision: { kind: "next-loop" } }
+  // A loop that committed nothing did not try a batch (it stopped early, crashed or was blocked): its flat metric is
+  // no proof of convergence. Count it as no progress; two in a row pause the goal for the human.
+  const idle = Boolean(m) && earlier.length > 0 && r.commit === earlier.at(-1)?.commit
+  if (verdict === "done" && idle) {
+    const noProgress = (repeat ? (s.noProgressBefore ?? 0) : s.noProgress) + 1
+    return noProgress >= NO_PROGRESS_LIMIT
+      ? {
+          state: { ...base, noProgress, status: "paused", reason: `no new commit in ${noProgress} loops` },
+          decision: { kind: "no-progress" },
+        }
+      : { state: { ...base, noProgress, status: "running", next: true }, decision: { kind: "next-loop" } }
+  }
   if (verdict === "done") return { state: { ...base, status: "done" }, decision: { kind: "done" } }
   if (verdict === "checking") return { state: { ...base, status: "checking" }, decision: { kind: "checking" } }
   if (r.status === "needs-decision") return { state: base, decision: { kind: "wait-human" } }
@@ -434,7 +446,7 @@ const exclusionBrief = (bt: GoalBacktrack | undefined): string => {
  * leaves nothing to measure progress or convergence with.
  */
 export const METRIC_LOOP_RULE =
-  "This is a metric goal: do ONE batch in this loop (the largest drop for the least risk), verify it, ship it to the PR, then end the loop with report_up. The factory measures the metric and starts the next loop; do not plan or do further batches in this loop."
+  "This is a metric goal: do ONE batch in this loop (the largest drop for the least risk), verify it, ship it to the PR, then end the loop with report_up. The factory measures the metric and starts the next loop; do not plan or do further batches in this loop. When little budget is left, do a smaller batch; end a loop without a batch only when no work is left, and say so in report_up."
 
 /** Metric goals: the values so far, for the next loop's handoff. */
 const metricBrief = (s: GoalState): string => {
