@@ -2,7 +2,7 @@
 // the UI, which draws OpenUI only).
 // Pure: no DOM, no React, no Effect.
 
-export type TagVariant = "neutral" | "info" | "success" | "warning" | "danger"
+type TagVariant = "neutral" | "info" | "success" | "warning" | "danger"
 
 // ---------- worker board ----------
 
@@ -34,7 +34,7 @@ const label = (w: W): { tag: string; name: string } => {
   return { tag: "Worker", name: w.name }
 }
 
-export type BoardRow = {
+type BoardRow = {
   id: string
   name: string
   kind: string
@@ -44,10 +44,10 @@ export type BoardRow = {
   memory: string
   context: string
 }
-export type Board = { total: number; running: number; errors: number; rows: BoardRow[] }
+type Board = { total: number; running: number; errors: number; rows: BoardRow[] }
 
 /** Workers → board. Coordinator first, then by name. */
-export const toBoard = (workers: readonly W[]): Board => {
+const toBoard = (workers: readonly W[]): Board => {
   const sorted = [...workers].sort((a, b) =>
     a.role === "coordinator" && a.id === "coordinator" ? -1 : b.id === "coordinator" ? 1 : a.name.localeCompare(b.name),
   )
@@ -78,7 +78,7 @@ const SEVERITY: Record<string, TagVariant> = {
   low: "info",
 }
 
-export type ReviewView = {
+type ReviewView = {
   status: string
   statusVariant: TagVariant
   total: number
@@ -95,7 +95,7 @@ export type ReviewView = {
 }
 
 /** Review → card. Kept findings first, then by severity. */
-export const toReview = (r: { status: string; findings: readonly F[] }): ReviewView => {
+const toReview = (r: { status: string; findings: readonly F[] }): ReviewView => {
   const order = ["critical", "high", "medium", "low"]
   const rank = (s: string) => {
     const i = order.indexOf(s.toLowerCase())
@@ -130,7 +130,7 @@ type Step = {
   request?: string
   scopeId?: string
 }
-export type RunView = {
+type RunView = {
   branch: string | null
   done: string
   current: string
@@ -138,12 +138,8 @@ export type RunView = {
   steps: { title: string; details: string }[]
 }
 
-/** Only one coordinator's decisions. Untagged (older) ones belong to the Chief of Staff. */
-export const ownSteps = <S extends Step>(all: readonly S[], scopeId: string | undefined): S[] =>
-  scopeId === undefined ? [...all] : all.filter((d) => (d.scopeId ?? "coordinator") === scopeId)
-
 /** Branch + Jev decisions → run. Fan-out decisions (no step) are skipped; at most the last 6 steps. */
-export const toRun = (branch: string | null, decisions: readonly Step[]): RunView => {
+const toRun = (branch: string | null, decisions: readonly Step[]): RunView => {
   const steps = decisions.filter((d) => d.step).slice(-6)
   const more = [...decisions].reverse().find((d) => d.moreWork !== undefined)?.moreWork
   const percent = more === undefined ? null : Math.round((1 - more) * 100)
@@ -169,7 +165,7 @@ type D = {
   options: readonly string[]
   createdAt?: number
 }
-export type DecisionRow = {
+type DecisionRow = {
   id: string
   title: string
   kind: string
@@ -179,7 +175,7 @@ export type DecisionRow = {
 }
 
 /** Pending decisions → rows, oldest first. */
-export const toDecisions = (pending: readonly D[]): DecisionRow[] =>
+const toDecisions = (pending: readonly D[]): DecisionRow[] =>
   [...pending]
     .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))
     .map((d) => ({
@@ -205,8 +201,8 @@ export const plainLine = (body: string, max = 140): string => {
 
 // ---------- card view (what GET /api/cards and the OpenUI programs read) ----------
 
-export type Metric = { value: string; label: string }
-export type CardView = {
+type Metric = { value: string; label: string }
+type CardView = {
   title: string
   subtitle: string
   metrics: Metric[]
@@ -256,10 +252,10 @@ const GATE_STATUS: Record<string, TagVariant> = {
   skipped: "neutral",
 }
 
-export type SdlcRow = { gate: string; status: string; variant: TagVariant; why: string }
+type SdlcRow = { gate: string; status: string; variant: TagVariant; why: string }
 
 /** Gates → rows: floors (security, verify) first, then each gate with Jev's probability against its threshold. */
-export const toSdlc = (d: { gates?: G[]; security?: string | null; verified?: boolean }): SdlcRow[] => [
+const toSdlc = (d: { gates?: G[]; security?: string | null; verified?: boolean }): SdlcRow[] => [
   {
     gate: "verify",
     status: d.verified ? "done" : "pending",
