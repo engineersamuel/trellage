@@ -28,7 +28,7 @@ import type { Model } from "./model"
 type UpdateReturn = Update.ReturnWithOutMessage<Model, Message, OutMessage>
 type Step = Update.Step<Model, Message>
 
-export const DIALOG_ID = "settings"
+const DIALOG_ID = "settings"
 
 export const init = (): Update.Return<Model, Message> => ({
   model: {
@@ -108,7 +108,7 @@ const foldDialog = Update.foldChild({
 })
 
 /** Opens the drawer, or closes it when it is open. The `,` hotkey calls this. */
-export const toggleDialog = Update.foldChildStep({
+const toggleDialog = Update.foldChildStep({
   update: (dialog: Dialog.Model) => (dialog.isOpen ? Dialog.close(dialog) : Dialog.open(dialog)),
   read: (model: Model) => Option.some(model.dialog),
   write: (model: Model, dialog: Dialog.Model) =>
