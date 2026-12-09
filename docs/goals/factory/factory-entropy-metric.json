@@ -1,0 +1,14 @@
+{
+  "id": "factory-entropy-metric",
+  "title": "Factory: lower architecture entropy (metric goal trial)",
+  "repo": "/Users/smendenh/projects/trellage",
+  "base": "trial/base-metric",
+  "prompt": "Lower the architecture entropy of the software factory (prototypes/software-factory: coordinator, shared, web-foldkit) without changing its behaviour. The factory measures entropy with a fixed metric after every loop (lower is better): unused files, unused exports and types (knip), duplicate exports, and copy-pasted code blocks (jscpd). You cannot see or change the metric's config; adding @public/@internal tags or knip-ignore comments raises the score.\n\nEach loop: scan, pick the batch with the largest drop for the least risk, and finish it completely in that loop. A batch is complete only when every caller is moved and the replaced code is deleted; a new helper beside an old copy does not count. Prefer deletion: remove unused exports and dead code, make module-private what nobody imports, and merge true duplicates into one canonical implementation. Do not merge code that only looks alike but means different things. Do not move files or rename things for form. Keep every public behaviour, HTTP API, CLI, config key and prompt file.\n\nRecord in .factory/progress.md what each loop removed and what it left for later (a task pool). Something that needs a product decision goes in the pool as 'needs owner'; continue with other items instead of asking.\n\nAcceptance criteria:\nAC-1: `bun run check` and `bun test` pass in prototypes/software-factory/coordinator, and `bun test ../shared/test` passes from there.\nAC-2: `npm run check` and `npm test` pass in prototypes/software-factory/web-foldkit.\nAC-3: no HTTP route, CLI command, config key, MCP tool name or prompt file under coordinator/defaults was removed or renamed (compare with the base branch).\nAC-4: .factory/progress.md lists, per loop, what was removed and the remaining task pool.",
+  "expect": {
+    "steps": { "implement": { "min": 1 }, "verify": { "min": 1 }, "finish": { "min": 1 } },
+    "pr": { "state": "OPEN", "checks": "SUCCESS" }
+  },
+  "approvals": { "plan": "auto", "findings": "auto", "ship": "auto", "other": "human" },
+  "limits": { "usd": 100 },
+  "metric": { "command": "/Users/smendenh/.local/state/trellage/metric-goal/metric.sh", "epsilon": 10 }
+}

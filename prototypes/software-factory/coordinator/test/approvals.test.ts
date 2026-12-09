@@ -83,6 +83,16 @@ test("a human ship approval only covers a risk assessment made before its answer
   })
   approvals.answer(automated.id, "Approve", null, "cos:R14")
   expect(humanShipApprovalIsCurrent(approvals.get(automated.id), 0)).toBe(false)
+  // A goal runner's ship=auto answer ships the branch but never counts as the human's merge approval.
+  const policy = approvals.open({
+    threadId: "t",
+    title: "Ship",
+    summary: "risk",
+    options: ["Ship", "Hold"],
+    topic: "ship",
+  })
+  approvals.answer(policy.id, "Ship", null, "goal g (policy ship=auto)")
+  expect(humanShipApprovalIsCurrent(approvals.get(policy.id), 0)).toBe(false)
 })
 
 test("an answer to a report decision tells the coordinator to relay it", () => {

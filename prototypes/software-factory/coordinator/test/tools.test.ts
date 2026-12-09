@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
+import { EVALUATOR_CODE } from "../src/evaluate.ts"
 import { Factory, type SpawnSpec } from "../src/factory.ts"
 import { Approvals } from "../src/approvals.ts"
 import { freshTurn } from "../src/report.ts"
@@ -551,6 +552,7 @@ test("step=finish needs an accepted ship approval for this conversation's factor
     verdicts: [],
     workerIds: [],
     notes: [],
+    code: EVALUATOR_CODE,
     at: 3,
   })
   const finish = () => tool(tools, "spawn_worker")({ name: "finish", task: "ship", step: "finish", harness: "claude" })

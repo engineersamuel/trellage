@@ -126,6 +126,8 @@ import {
   childGoalPrompt,
   defectCard,
   goalVerdict,
+  measureMetric,
+  METRIC_LOOP_RULE,
   GoalStates,
   livelockCard,
   LOOP_ANYWAY,
@@ -2809,6 +2811,7 @@ const runRecord = async (threadId: string): Promise<Run | null> => {
         status: a.status,
         answer: a.answer,
         options: a.options,
+        ...(a.humanOnly ? { humanOnly: true } : {}),
       })),
     securityReviews: [...factory.securityReviews.values()]
       .filter((r) => r.threadId === t.id)
@@ -4477,8 +4480,12 @@ const startGoal = async (goalId: string, parentGoalId?: string): Promise<{ threa
       baseCommit = undefined
     }
   }
-  goalStates.set(newGoalState(goalId, t.id, parentGoalId, baseCommit))
-  logFailure(await deliverToThread(t.id, spec.prompt))
+  const metricBase = spec.metric && t.worktree ? await measureMetric(spec.metric.command, t.worktree) : undefined
+  goalStates.set({
+    ...newGoalState(goalId, t.id, parentGoalId, baseCommit),
+    ...(spec.metric ? { metricBase: metricBase ?? null } : {}),
+  })
+  logFailure(await deliverToThread(t.id, spec.metric ? `${spec.prompt}\n\n${METRIC_LOOP_RULE}` : spec.prompt))
   return { threadId: t.id, resumed: false }
 }
 
@@ -4552,18 +4559,25 @@ const goalReported = async (threadId: string, r: Report) => {
   const t = threads.get(threadId)
   const s = t?.goalId ? goalStates.get(t.goalId) : undefined
   if (!t || !s || s.threadId !== t.id || s.status === "stopped" || s.status === "done") return
-  const { state, decision } = afterReport(s, {
-    at: Date.now(),
-    status: r.status,
-    summary: r.summary,
-    gaps: r.gaps,
-    commit: r.commit,
-    diffHash: t.worktree ? normalizedDiffHash(t.worktree, t.base) : null,
-    ...(r.factoryDefect ? { factoryDefect: r.factoryDefect } : {}),
-    ...goalAcs(t),
-    pr: await goalPr(t),
-    usd: goalSpent(t.goalId!),
-  })
+  const metric = (t.goalSpec ?? goals.get(s.goalId))?.metric
+  const { state, decision } = afterReport(
+    s,
+    {
+      at: Date.now(),
+      status: r.status,
+      summary: r.summary,
+      gaps: r.gaps,
+      commit: r.commit,
+      diffHash: t.worktree ? normalizedDiffHash(t.worktree, t.base) : null,
+      ...(r.factoryDefect ? { factoryDefect: r.factoryDefect } : {}),
+      ...goalAcs(t),
+      pr: await goalPr(t),
+      usd: goalSpent(t.goalId!),
+      ...(metric && t.worktree ? { metric: await measureMetric(metric.command, t.worktree) } : {}),
+    },
+    undefined,
+    metric,
+  )
   const saved = goalStates.set(state)
   factory.publish("coordinator", "factory.goal_updated", null, now(), saved)
   if (decision.kind === "done") goalDone(saved)
@@ -4655,7 +4669,7 @@ const startNextLoop = async (s: GoalState) => {
     t.id,
     `${goalLoopPrompt(
       next,
-      { id: s.goalId, prompt: spec.prompt, usd: budgetOf(s.goalId).limitUsd },
+      { id: s.goalId, prompt: spec.prompt, usd: budgetOf(s.goalId).limitUsd, metric: Boolean(spec.metric) },
       s.note,
       // Answers given after the last loop reported are newer than its gaps: the fresh session must see them.
       factory.approvals

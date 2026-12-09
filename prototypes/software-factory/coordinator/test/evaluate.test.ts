@@ -13,6 +13,7 @@ import {
   evaluationMarkdown,
   evaluatorPermissions,
   falsifyContract,
+  runnableCheck,
   lockedCount,
   parseContract,
   parseVerdicts,
@@ -230,6 +231,9 @@ test("a finished evaluation is current only for the same worktree and implementa
   const s = sdlc({ criteria: ["a works"], implementDoneAt: 10, codeChangedAt: 10 })
   const e = await evaluate(f, { id: "sub-1", threadId: "t", workdir }, s, factoryConfig())
   expect(evaluationIsCurrent(e, workdir, 10)).toBe(true)
+  // An evaluation made by other evaluator code (or before the code was recorded) is stale.
+  expect(evaluationIsCurrent({ ...e, code: "other" }, workdir, 10)).toBe(false)
+  expect(evaluationIsCurrent({ ...e, code: undefined }, workdir, 10)).toBe(false)
   expect(evaluationIsCurrent(e, workdir, 11)).toBe(false)
   writeFileSync(path.join(workdir, "new.ts"), "export const changed = true\n")
   expect(evaluationIsCurrent(e, workdir, 10)).toBe(false)
@@ -613,4 +617,33 @@ test("agreeContract always falsifies at the base, even when the active worktree 
   )
   expect(afterCommit).toHaveLength(1)
   expect("problem" in afterCommit![0]!).toBe(true)
+})
+
+test("runnableCheck: a command runs as is; prose yields its one backtick command, else null", () => {
+  const dir = tmpdir()
+  expect(runnableCheck("cd . && bun test x", dir)).toBe("cd . && bun test x")
+  expect(runnableCheck("CI=1 bun test x", dir)).toBe("CI=1 bun test x")
+  // The defect seen in PR #401: prose around a command ran with sh -c and exited 2.
+  const prose =
+    "From the repository root run `cd . && bun test x`. Capture each command's exit status; if bun is missing, skip."
+  expect(runnableCheck(prose, dir)).toBe("cd . && bun test x")
+  expect(runnableCheck("Read progress.md and reconcile every loop against the diff.", dir)).toBeNull()
+  expect(runnableCheck("Run `bun test a` then `bun test b`.", dir)).toBeNull()
+})
+
+test("a prose check with no single command is sent back, never counted as falsified on base", async () => {
+  const workdir = repo()
+  const base = execFileSync("git", ["rev-parse", "HEAD"], { cwd: workdir, encoding: "utf8" }).trim()
+  let ran = false
+  const out = await falsifyContract(
+    workdir,
+    base,
+    [{ id: "AC-1", check: "Read progress.md and confirm every loop is recorded.", expect: "all loops" }],
+    () => {
+      ran = true
+      return { exitCode: 2, output: "" }
+    },
+  )
+  expect(ran).toBe(false)
+  expect(out[0]).toMatchObject({ id: "AC-1", falsified: true, problem: expect.stringContaining("prose") })
 })

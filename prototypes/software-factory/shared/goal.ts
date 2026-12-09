@@ -113,6 +113,8 @@ export type GoalLoop = {
   livelock?: boolean
   /** The goal's spend when this loop reported (all loops so far). */
   usd: number
+  /** Metric goals: the metric's value when this loop reported (lower is better). */
+  metric?: number | null
   /** Monotone progress: more ACs pass, criteria established, or PR checks improved without AC regression. */
   progress: boolean
 }
@@ -156,6 +158,8 @@ export type GoalState = {
   loops: GoalLoop[]
   /** Initial HEAD commit of the goal's worktree when loop 1 started. */
   baseCommit?: string
+  /** Metric goals: the metric's value on the base commit, before loop 1. */
+  metricBase?: number | null
   /** Best-known loop checkpoints for counterfactual backtracking. */
   archive?: GoalArchiveEntry[]
   /** Number of counterfactual backtracks executed so far. */
@@ -182,6 +186,16 @@ export type GoalState = {
 /** Optional gates a goal can require to run or to be skipped (coordinator/src/sdlc.ts GATES). */
 export const SDLC_GATES = ["design", "codeReview", "supplyChain", "docs", "postMerge"] as const
 
+/**
+ * A metric goal lowers a number over many loops. `command` runs in the goal's worktree and prints an integer on its
+ * last line (lower is better). A loop is progress when the metric drops by at least `epsilon` below its best value;
+ * the goal is done when every AC passes, the PR is green and a loop no longer lowers the metric.
+ */
+const GoalMetric = Schema.Struct({
+  command: Schema.String,
+  epsilon: Schema.Number.pipe(withDefault(1)),
+})
+
 export const GoalSpec = Schema.Struct({
   /** Slug; also the file name docs/goals/factory/<id>.json. */
   id: Schema.String,
@@ -199,6 +213,7 @@ export const GoalSpec = Schema.Struct({
   readinessOverride: Schema.optionalKey(Schema.String),
   /** Model profile ([profiles.<name>] in the factory config) for every loop of the goal. Absent: models.profile. */
   profile: Schema.optionalKey(Schema.String),
+  metric: Schema.optionalKey(GoalMetric),
 })
 export type GoalSpec = typeof GoalSpec.Type
 
@@ -223,6 +238,8 @@ export const goalProblems = (
     if (c.min < 0 || (c.max !== undefined && c.max < c.min)) out.push(`step ${s}: need 0 <= min <= max`)
   }
   if (!(g.limits.usd > 0)) out.push("limits: usd above 0")
+  if (g.metric && !g.metric.command.trim()) out.push("metric: command is empty")
+  if (g.metric && !(g.metric.epsilon > 0)) out.push("metric: epsilon above 0")
   if (g.profile !== undefined && knownProfiles && !knownProfiles.includes(g.profile))
     out.push(`unknown profile ${g.profile} (known: ${knownProfiles.join(", ") || "none"})`)
   if (!Number.isInteger(g.improve.maxRetries) || g.improve.maxRetries < 0)
@@ -372,6 +389,8 @@ export type RunApproval = {
   status: string
   answer: string | null
   options: string[]
+  /** Opened for the human only (e.g. a ship card whose merge-risk vector wants a human): never auto-answered. */
+  humanOnly?: boolean
 }
 /** Who answered is null for the human; a goal runner always names itself. */
 export type AnsweredApproval = {
@@ -667,17 +686,14 @@ export const nextImprovementAction = (
 }
 
 /** Pending decisions of the run that the policy leaves to the runner, and those it leaves to the human. */
-const humanOnly = (topic: string) => topic === "budget" || topic === "goal"
+const humanOnly = (a: Pick<RunApproval, "topic" | "humanOnly">) =>
+  a.humanOnly === true || a.topic === "budget" || a.topic === "goal"
 
 export const splitPending = (run: Run, policy: Approvals): { auto: RunApproval[]; human: RunApproval[] } => {
   const pending = run.approvals.filter((a) => a.status === "pending")
   return {
-    auto: pending.filter(
-      (a) => !humanOnly(a.topic) && policy[a.topic as ApprovalTopic] === "auto" && a.options.length > 0,
-    ),
-    human: pending.filter(
-      (a) => humanOnly(a.topic) || policy[a.topic as ApprovalTopic] !== "auto" || a.options.length === 0,
-    ),
+    auto: pending.filter((a) => !humanOnly(a) && policy[a.topic as ApprovalTopic] === "auto" && a.options.length > 0),
+    human: pending.filter((a) => humanOnly(a) || policy[a.topic as ApprovalTopic] !== "auto" || a.options.length === 0),
   }
 }
 

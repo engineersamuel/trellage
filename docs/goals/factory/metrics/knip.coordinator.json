@@ -1,0 +1,22 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "prototypes/software-factory/coordinator/*-cli.ts",
+    "prototypes/software-factory/coordinator/cli.ts",
+    "prototypes/software-factory/coordinator/remote-worker.ts",
+    "prototypes/software-factory/coordinator/src/main.ts",
+    "prototypes/software-factory/coordinator/src/pi-budget-ext.ts",
+    "prototypes/software-factory/coordinator/test/**/*.ts",
+    "prototypes/software-factory/shared/test/**/*.ts",
+    "prototypes/software-factory/web-foldkit/src/main.ts",
+    "prototypes/software-factory/web-foldkit/src/**/*.test.ts",
+    "prototypes/software-factory/web-foldkit/vite.config.ts"
+  ],
+  "project": [
+    "prototypes/software-factory/coordinator/**/*.ts",
+    "prototypes/software-factory/shared/**/*.ts",
+    "prototypes/software-factory/web-foldkit/src/**/*.ts"
+  ],
+  "ignoreBinaries": ["tasklist", "mise", "herdr", "icacls"],
+  "ignoreDependencies": [".*"]
+}

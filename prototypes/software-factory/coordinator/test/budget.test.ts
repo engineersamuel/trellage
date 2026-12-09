@@ -57,11 +57,22 @@ test("a budget pause is always the human's: the runner never auto-answers it, an
     approvals: [
       { id: "budget", title: "Cost limit", topic: "budget", status: "pending", answer: null, options: ["Continue"] },
       { id: "goal", title: "Next loop", topic: "goal", status: "pending", answer: null, options: ["Continue"] },
+      // A ship card whose merge-risk vector wants a human (PR #401 trial: ship=auto merged over a human hold).
+      {
+        id: "risk",
+        title: "Merge",
+        topic: "ship",
+        status: "pending",
+        answer: null,
+        options: ["Merge"],
+        humanOnly: true,
+      },
+      { id: "ship", title: "Ship", topic: "ship", status: "pending", answer: null, options: ["Ship"] },
     ],
   })
   const split = splitPending(r, policy)
-  expect(split.auto).toEqual([])
-  expect(split.human.map((a) => a.id)).toEqual(["budget", "goal"])
+  expect(split.auto.map((a) => a.id)).toEqual(["ship"])
+  expect(split.human.map((a) => a.id)).toEqual(["budget", "goal", "risk"])
   expect(stopReason(r, policy)?.code).toBe(2)
   const stopped = run({ budget: { limitUsd: 250, spentUsd: 251, runUsd: 40, status: "stopped" } })
   expect(stopReason(stopped, policy)).toEqual({
