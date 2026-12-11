@@ -1,4 +1,4 @@
-import { lstatSync, readFileSync } from "node:fs"
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from "node:fs"
 import path from "node:path"
 import { parseEnv } from "node:util"
 import { Option, Schema } from "effect"
@@ -32,19 +32,30 @@ export const userEnv = (name: string, env = process.env): string | undefined => 
 
   for (const file of [".env.local", ".env"].map((entry) => path.join(dir, entry))) {
     try {
-      const st = lstatSync(file)
+      const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0))
 
-      if (!st.isFile()) continue
+      try {
+        const st = fstatSync(descriptor)
+        const entry = process.platform === "win32" ? lstatSync(file) : st
 
-      if (!ownerOnly(file, st.mode)) {
-        console.warn(`trellage: ignoring environment file without owner-only access: ${file}`)
+        if (!entry.isFile() || entry.dev !== st.dev || entry.ino !== st.ino) {
+          console.warn(`trellage: ignoring replaced or nonregular private environment file: ${file}`)
 
-        continue
+          continue
+        }
+
+        if (!ownerOnly(file, st.mode)) {
+          console.warn(`trellage: ignoring environment file without owner-only access: ${file}`)
+
+          continue
+        }
+
+        const value = parseEnv(readFileSync(descriptor, "utf8"))[name]?.trim()
+
+        if (value) return value
+      } finally {
+        closeSync(descriptor)
       }
-
-      const value = parseEnv(readFileSync(file, "utf8"))[name]?.trim()
-
-      if (value) return value
     } catch (cause) {
       const error = fileError(cause)
 
