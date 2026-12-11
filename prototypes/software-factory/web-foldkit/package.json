@@ -21,24 +21,24 @@
     }
   },
   "dependencies": {
-    "@effect/platform-browser": "4.1.2",
-    "@foldkit/ui": "0.170.0",
-    "@openuidev/lang-core": "1.0.1",
+    "@effect/platform-browser": "4.2.0",
+    "@foldkit/ui": "0.171.1",
+    "@openuidev/lang-core": "1.2.1",
     "@plana-solutions/agent-interface": "0.5.0",
-    "effect": "4.1.2",
-    "foldkit": "0.170.0",
-    "highlight.js": "11.11.1",
+    "effect": "4.2.0",
+    "foldkit": "0.171.1",
+    "highlight.js": "11.12.0",
     "micromark": "4.0.3",
     "micromark-extension-gfm": "3.0.0"
   },
   "devDependencies": {
     "@foldkit/oxlint-plugin": "0.15.4",
-    "@foldkit/vite-plugin": "0.29.0",
+    "@foldkit/vite-plugin": "0.29.1",
     "happy-dom": "21.0.4",
-    "oxlint": "1.91.0",
+    "oxlint": "1.96.0",
     "patch-package": "8.0.1",
     "typescript": "5.9.3",
-    "vite": "8.3.5",
+    "vite": "8.4.1",
     "vitest": "4.1.12"
   }
 }
