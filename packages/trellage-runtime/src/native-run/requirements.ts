@@ -10,8 +10,18 @@ export const nativeBinaryNames: Readonly<Record<string, string>> = {
   grok: "grok",
 }
 
-export const resolveNativeBinary = (environment: NodeJS.ProcessEnv, variable: string, fallback: string): string =>
-  environment[variable] && path.isAbsolute(environment[variable]!) ? environment[variable]! : fallback
+export const resolveNativeBinary = (environment: NodeJS.ProcessEnv, variable: string, fallback: string): string => {
+  const override = environment[variable]
+  if (override && path.isAbsolute(override)) return override
+  const local = environment.LOCALAPPDATA
+  if (process.platform === "win32" && variable === "TRELLAGE_CODEX_BIN" && local && path.isAbsolute(local)) {
+    // Already-running shells don't inherit the PATH change made by the standalone installer.
+    const installed = path.join(local, "Programs", "OpenAI", "Codex", "bin")
+    const searchPath = [environment.PATH ?? environment.Path, installed].filter(Boolean).join(path.delimiter)
+    return Bun.which(fallback, { PATH: searchPath }) ?? fallback
+  }
+  return fallback
+}
 
 export const executableOnPath = async (
   command: string,

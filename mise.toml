@@ -58,7 +58,7 @@ run = "./pocs/herdr-trx-guide/macos-overlay/scripts/uninstall.sh"
 [tasks.rebuild-profiles]
 description = "Refresh trx and launch-required Native backends from this worktree"
 run = "./scripts/rebuild-profile-images.sh"
-# Native Windows runs Claude from this checkout and has no private backends.
+# Native Windows runs harnesses from this checkout and has no private backends.
 run_windows = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\rebuild-profiles-windows.ps1"
 
 

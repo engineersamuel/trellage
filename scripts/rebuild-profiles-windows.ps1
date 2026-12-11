@@ -2,7 +2,7 @@
 param()
 
 # Native Windows counterpart of scripts/rebuild-profile-images.sh (mise run rebuild-profiles).
-# Windows has no private backends: trx.cmd runs Claude from this checkout in place. Reinstall it,
+# Windows has no private backends: trx.cmd runs harnesses from this checkout in place. Reinstall it,
 # then prove the installed command routes and that the default Claude profile is ready to launch.
 $ErrorActionPreference = 'Stop'
 # For the child processes: Trellage runtime code reads HOME, which Windows does not set.

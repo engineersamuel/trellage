@@ -41,8 +41,8 @@ export async function installHostFixtures(root: string, environment: NodeJS.Proc
   environment.TRELLAGE_CODEX_BIN = await executable(
     "codex-clean",
     `
-assert.deepEqual(args.slice(0,-3),['-c','project_doc_max_bytes=0','-c','skills.include_instructions=false','-c','skills.bundled.enabled=false','--enable','skip_host_skill_discovery','--disable','apps','--disable','plugins','--disable','hooks','--disable','memories','-c','check_for_update_on_startup=false']);
-assert.equal(args.at(-3),'-c');assert.equal(args.at(-2),'projects.'+JSON.stringify(process.cwd())+'.trust_level="trusted"');assert.equal(args.at(-1),'app-server');
+assert.deepEqual(args,['-c','project_doc_max_bytes=0','-c','skills.include_instructions=false','-c','skills.bundled.enabled=false','--enable','skip_host_skill_discovery','--disable','apps','--disable','plugins','--disable','hooks','--disable','memories','-c','check_for_update_on_startup=false','app-server']);
+const config=Bun.TOML.parse(await Bun.file(process.env.CODEX_HOME+'/config.toml').text());assert.equal(config.projects[process.cwd()]?.trust_level,'trusted');
 const {createInterface}=await import('node:readline');let state=0;
 for await(const line of createInterface({input:process.stdin})){
 const message=JSON.parse(line);

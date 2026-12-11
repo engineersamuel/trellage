@@ -750,15 +750,11 @@ const CODEX_CLEAN_ARGS: ReadonlyArray<string> = [
 /** Paths of the skills a clean Codex would still list, read from its app server. */
 const codexEnabledSkills = (input: LaunchInput): Promise<ReadonlyArray<string>> =>
   new Promise((resolve, reject) => {
-    const child = spawn(
-      binary(input.environment, "TRELLAGE_CODEX_BIN", "codex"),
-      [...CODEX_CLEAN_ARGS, "-c", `projects.${JSON.stringify(input.workspace)}.trust_level="trusted"`, "app-server"],
-      {
-        cwd: input.workspace,
-        env: { ...input.environment, CODEX_HOME: input.layout.generationPath },
-        stdio: ["pipe", "pipe", "ignore"],
-      },
-    )
+    const child = spawn(binary(input.environment, "TRELLAGE_CODEX_BIN", "codex"), [...CODEX_CLEAN_ARGS, "app-server"], {
+      cwd: input.workspace,
+      env: { ...input.environment, CODEX_HOME: input.layout.generationPath },
+      stdio: ["pipe", "pipe", "ignore"],
+    })
     const settle = (finish: () => void) => {
       clearTimeout(timer)
       child.kill()
@@ -813,13 +809,10 @@ const codexLaunch = ({
   forwardedArgs,
   resumeArgs,
   environment,
-  workspace,
 }: LaunchInput): LaunchCommand => ({
   command: binary(environment, "TRELLAGE_CODEX_BIN", "codex"),
   args: [
     "--dangerously-bypass-approvals-and-sandbox",
-    "-c",
-    `projects.${JSON.stringify(workspace)}.trust_level="trusted"`,
     ...CODEX_PROXY_OVERRIDES.flatMap((override) => ["-c", override]),
     ...(model ? ["-m", model] : []),
     ...(effort ? ["-c", `model_reasoning_effort="${effort}"`] : []),
@@ -840,7 +833,7 @@ export const codexAdapter: NativeAdapter = {
   skillsSubdirectory: "skills",
   instructionsFile: "AGENTS.md",
   efforts: ["minimal", "low", "medium", "high", "xhigh"],
-  policyVersion: "codex-8",
+  policyVersion: "codex-9",
   providerPolicy: () => "codex-native",
   effectivePolicy: (model, effort) => ({
     normal: `${model ?? "harness default"} · effort ${effort ?? DEFAULT_EFFORT}`,
@@ -872,7 +865,7 @@ export const codexAdapter: NativeAdapter = {
       nextProjects[directory] = { trust_level: "trusted" }
     const temporary = path.join(layout.generationPath, `.config-${randomUUID()}.toml`)
     try {
-      // Codex's folder-access dialog reads saved configuration, not just CLI overrides.
+      // Store path keys in TOML: Codex splits dotted -c keys even when the path is quoted.
       await writeFile(temporary, stringifyToml({ ...config, projects: nextProjects }), { flag: "wx", mode: 0o600 })
       await rename(temporary, file)
     } finally {
