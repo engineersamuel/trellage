@@ -38,7 +38,7 @@ jobs:
           shortage=0
           while read -r id conclusion name; do
             [[ -n "$id" ]] || continue
-            case "$name" in deterministic-contracts|macos-source-contracts) continue ;; esac
+            case "$name" in prototype-contracts|macos-source-contracts) continue ;; esac
             if [[ "$conclusion" == cancelled ]] &&
               gh api "repos/$REPO/check-runs/$id/annotations" --jq '.[].message' |
                 grep -q 'was not acquired by Runner'; then

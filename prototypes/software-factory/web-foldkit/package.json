@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "overrides": {
+    "katex": "0.18.10",
     "@plana-solutions/agent-interface": {
       "effect": "$effect",
       "@effect/platform-browser": "$@effect/platform-browser",

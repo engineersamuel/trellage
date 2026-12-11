@@ -16,7 +16,7 @@ def finding_keys(report: dict, root: Path = ROOT) -> set[str]:
         source_path = Path(source["source"]["path"])
         if not source_path.is_absolute():
             source_path = root / source_path
-        path = str(source_path.resolve().relative_to(root.resolve()))
+        path = source_path.resolve().relative_to(root.resolve()).as_posix()
         for item in source["packages"]:
             package = item["package"]
             for vulnerability in item.get("vulnerabilities", []):
