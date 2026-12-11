@@ -526,6 +526,8 @@ test("staging reuses ready dependencies with independent files and relative work
   mkdirSync(path.join(root, "node_modules/.bin"), { recursive: true })
   symlinkSync("../../packages/application/src/cli.ts", path.join(root, "node_modules/.bin/fixture-tool"))
   write(root, "node_modules/reuse-probe", "original")
+  write(root, "node_modules/z-target/marker", "target")
+  symlinkSync("z-target", path.join(root, "node_modules/a-link"), "dir")
   writeReadiness(root, DependencyScope.Runtime)
   for (const name of ["environment", "floating", "router"]) {
     const destination = path.join(parent, name)
@@ -537,6 +539,7 @@ test("staging reuses ready dependencies with independent files and relative work
     expect(realpathSync(binary)).toBe(path.join(destination, "packages/application/src/cli.ts"))
     const library = path.join(destination, "packages/application/node_modules/@fixture/library")
     expect(realpathSync(library)).toBe(path.join(destination, "packages/library"))
+    expect(readFileSync(path.join(destination, "node_modules/a-link/marker"), "utf8")).toBe("target")
 
     const copied = path.join(destination, "node_modules/reuse-probe")
     const original = path.join(root, "node_modules/reuse-probe")

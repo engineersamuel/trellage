@@ -1,7 +1,7 @@
 [CmdletBinding(PositionalBinding = $false)]
 param([Parameter(ValueFromRemainingArguments = $true)][string[]]$TrxArgs = @())
 
-# Run trx from this checkout on native Windows, independent of which checkout trx.cmd points at.
+# Run trx from this checkout on native Windows, independent of the copy trx.cmd runs.
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'windows-bun.ps1')
 $sourceRoot = Split-Path $PSScriptRoot -Parent

@@ -7,11 +7,11 @@ fail() {
 }
 
 repo_root="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-# Native Windows trx.cmd runs its checkout in place and prepares dependencies on launch, so nothing goes
-# stale. A commit or pull here must not repoint trx.cmd at this worktree; mise run rebuild-profiles does that.
+# Native Windows trx.cmd runs a published copy that only mise run rebuild-profiles (or mise run pull) refreshes.
+# A commit or pull here must not republish trx from this worktree.
 . "$repo_root/scripts/native-windows.sh"
 if trellage_native_windows; then
-  printf 'refresh-native-if-stale: native Windows runs trx from its checkout; nothing to refresh\n' >&2
+  printf 'refresh-native-if-stale: native Windows refreshes trx only through mise run rebuild-profiles; nothing to refresh\n' >&2
   exit 0
 fi
 cd "$repo_root"
