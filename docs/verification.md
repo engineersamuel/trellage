@@ -108,10 +108,12 @@ unchanged.
 
 Pushes to `main`, manual dispatches, and the weekly schedule run the full Native
 `make test` suite and all prototype jobs, with a 90-minute Linux limit. PRs select
-prototype jobs when their paths, shared inputs, or quality tools change. The stable
-`deterministic-contracts` and `macos-source-contracts` jobs always run. Failure,
-cancellation, an absent required job, or an unexpected skip fails the final gate.
-An intentional skip is accepted only when the saved plan did not select that job.
+prototype jobs when their paths, shared inputs, or quality tools change. GitHub
+requires `plan`, `static`, `linux`, and `dependencies` directly. The dependency
+job runs the scanner only when the plan selects it. `prototype-contracts` and
+`macos-source-contracts` require their selected matrix lanes to succeed, accepting
+a skipped matrix only when the plan did not select it. There is no separate
+`deterministic-contracts` job to repeat failures from other checks.
 
 Jobs save timing summaries, the exact plan, and diagnostic logs in GitHub
 artifacts. There are no blanket test retries. Warm pre-commit checks should stay
@@ -224,7 +226,7 @@ reports until hosted runs establish stable floors; there is no invented
 repository-wide percentage. CodeQL checks maintained JavaScript/TypeScript and
 Python without executing agent harnesses.
 
-GitHub enforcement must require PRs and the two stable check names above,
+GitHub enforcement must require PRs and the six stable check names above,
 preserve deletion protection, and reject force pushes. New workflow files,
 Dependabot, and CodeQL become active only after they reach the default branch.
 

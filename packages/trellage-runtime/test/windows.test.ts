@@ -7,7 +7,7 @@ import { assertWindowsDescriptor, assertWindowsPermissions } from "../src/window
 import { windowsProcessStart } from "../src/windows-process.ts"
 import { windowsRoute } from "../src/windows-router.ts"
 import { windowsUpgradePlan } from "../src/native-run/windows-upgrade-cli.ts"
-import { executableOnPath } from "../src/native-run/requirements.ts"
+import { executableOnPath, resolveNativeBinary } from "../src/native-run/requirements.ts"
 import { admitWindowsClaude } from "../src/native-run/windows-claude.ts"
 import { parseRunArguments, prepareRun } from "../src/native-run/run.ts"
 import { acquireLease, hasLiveLease } from "../src/native-run/lease.ts"
@@ -78,6 +78,11 @@ test("Windows ACLs reject broad writes and private reads without rejecting admin
 test("Windows routing preserves argument vectors and rejects unsupported routes", () => {
   const args = ["run", "claude", "default", "--", "-p", 'spaces & "quotes"']
   expect(windowsRoute(args)?.args).toEqual(args.slice(1))
+  const codex = ["run", "codex", "superpowers", "--", "exec", 'spaces & "quotes"']
+  expect(windowsRoute(codex)).toEqual({
+    script: "packages/trellage-runtime/src/native-run/cli.ts",
+    args: codex.slice(1),
+  })
   expect(windowsRoute(["run", "--help"])).toBeUndefined()
   expect(windowsRoute(["doctor", "claude", "default"])?.args).toEqual(["doctor"])
   expect(() => windowsRoute(["run", "copilot"])).toThrow("native Windows")
@@ -139,6 +144,21 @@ test.skipIf(process.platform !== "win32")(
     expect(await executableOnPath("missing", { PATH: root })).toBeUndefined()
   },
 )
+
+test.skipIf(process.platform !== "win32")("Codex uses the standalone install when the shell PATH is stale", () => {
+  const local = fixture()
+  const installed = path.join(local, "Programs", "OpenAI", "Codex", "bin", "codex.exe")
+  const onPath = path.join(local, "other bin", "codex.exe")
+  const environment = { LOCALAPPDATA: local, Path: path.dirname(onPath) }
+  const resolve = (env: NodeJS.ProcessEnv) => resolveNativeBinary(env, "TRELLAGE_CODEX_BIN", "codex")
+  mkdirSync(path.dirname(installed), { recursive: true })
+  writeFileSync(installed, "")
+  expect(resolve(environment)).toBe(installed)
+  mkdirSync(path.dirname(onPath))
+  writeFileSync(onPath, "")
+  expect(resolve(environment)).toBe(onPath)
+  expect(resolve({ ...environment, TRELLAGE_CODEX_BIN: installed })).toBe(installed)
+})
 
 test.skipIf(process.platform !== "win32")("Windows generation leases preserve a live process identity", async () => {
   const root = fixture()

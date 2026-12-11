@@ -625,7 +625,7 @@ unix("canonical launches preserve signal exit status", async () => {
 unix("Codex saves folder trust before spawning in each new worktree and preserves profile settings", async () => {
   const { root, work, dependencies } = await world()
   await git(work, "commit", "--allow-empty", "-qm", "initial")
-  const linked = path.join(root, 'linked "worktree"')
+  const linked = path.join(root, 'linked.worktree "with quotes"')
   await git(work, "worktree", "add", "-qb", "linked", linked)
   const alias = path.join(root, "worktree-alias")
   await symlink(linked, alias)
@@ -636,6 +636,7 @@ unix("Codex saves folder trust before spawning in each new worktree and preserve
       {
         ...dependencies(async (launch, _environment, cwd, onSpawn) => {
           expect(cwd).toBe(workspace)
+          expect(launch.args.some((arg) => arg.startsWith("projects."))).toBe(false)
           const home = launch.env.CODEX_HOME!
           if (generation) expect(home).toBe(generation)
           generation = home

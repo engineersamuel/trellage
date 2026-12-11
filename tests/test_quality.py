@@ -462,7 +462,7 @@ class RepositoryTests(unittest.TestCase):
         report = {
             "results": [
                 {
-                    "source": {"path": "bun.lock"},
+                    "source": {"path": str(self.root / "prototype" / "bun.lock")},
                     "packages": [
                         {
                             "package": {"ecosystem": "npm", "name": "example", "version": "1.0.0"},
@@ -472,7 +472,7 @@ class RepositoryTests(unittest.TestCase):
                 }
             ]
         }
-        key = "bun.lock|npm|example|1.0.0|GHSA-example"
+        key = "prototype/bun.lock|npm|example|1.0.0|GHSA-example"
         self.assertEqual(advisories.finding_keys(report, self.root), {key})
         exception = {
             key: {"reason": "Reviewed fixture", "reviewBy": (dt.date.today() + dt.timedelta(days=1)).isoformat()}

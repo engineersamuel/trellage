@@ -1,32 +1,4 @@
 {
-  "prototypes/software-factory/coordinator/bun.lock|npm|minimatch|10.2.6|GHSA-g3hv-75wg-m249": {
-    "reviewBy": "2026-12-09",
-    "reason": "Existing Pi SDK transitive dependency. The fix requires minimatch 11 rather than the SDK's supported 10.x; upgrade the owning SDK before removing this exception. No Native workspace dependency is exempt."
-  },
-  "prototypes/software-factory/web-foldkit/package-lock.json|npm|katex|0.16.47|GHSA-238p-pmpm-9mq7": {
-    "reviewBy": "2026-12-09",
-    "reason": "Existing OpenUI transitive dependency. The fix is outside its 0.16.x compatibility range and needs a tested OpenUI upgrade; do not force a renderer API change in the quality-gate migration."
-  },
-  "prototypes/software-factory/web-foldkit/package-lock.json|npm|zod|3.25.76|GHSA-mrhx-c7xc-m3w5": {
-    "reviewBy": "2026-12-09",
-    "reason": "Existing AG-UI dependency requires Zod 3. The fix requires Zod 4 and must be adopted through a compatible AG-UI upgrade, not a global override. The separately used Zod 4 copy is fixed."
-  },
-  "bun.lock|npm|picomatch|4.0.5|GHSA-fc5q-39xc-vjpf": {
-    "reviewBy": "2026-12-09",
-    "reason": "No published picomatch fix (<=4.0.7 affected). Dev and test tools only; renew only after a new review."
-  },
-  "bun.lock|npm|picomatch|4.0.7|GHSA-fc5q-39xc-vjpf": {
-    "reviewBy": "2026-12-09",
-    "reason": "No published picomatch fix (<=4.0.7 affected). Dev and test tools only; renew only after a new review."
-  },
-  "prototypes/software-factory/web-foldkit/package-lock.json|npm|picomatch|2.3.2|GHSA-fc5q-39xc-vjpf": {
-    "reviewBy": "2026-12-09",
-    "reason": "No published picomatch fix (<=4.0.7 affected). Dev and test tools only; renew only after a new review."
-  },
-  "prototypes/software-factory/web-foldkit/package-lock.json|npm|picomatch|4.0.7|GHSA-fc5q-39xc-vjpf": {
-    "reviewBy": "2026-12-09",
-    "reason": "No published picomatch fix (<=4.0.7 affected). Dev and test tools only; renew only after a new review."
-  },
   "bun.lock|npm|tar|7.5.24|GHSA-25mm-r35j-6hgm": {
     "reviewBy": "2026-12-20",
     "reason": "skills (latest 1.10.1) requires tar ^7; no tar 7 release fixes this (fix: tar 8). tar 8 removes the ReadEntry export that skills uses, so an override breaks extraction. Trellage runs skills add only on local checkouts (scripts/floating-skills.ts), not its archive-download path. Remove when skills supports tar 8."
@@ -114,9 +86,5 @@
   "bun.lock|npm|tar|7.5.24|GHSA-5qxq-cgm8-6j7r": {
     "reviewBy": "2026-12-20",
     "reason": "skills (latest 1.10.1) requires tar ^7; no tar 7 release fixes this (fix: tar 8). tar 8 removes the ReadEntry export that skills uses, so an override breaks extraction. Trellage runs skills add only on local checkouts (scripts/floating-skills.ts), not its archive-download path. Remove when skills supports tar 8."
-  },
-  "prototypes/software-factory/coordinator/bun.lock|npm|minimatch|10.2.6|GHSA-c859-jr93-m5j4": {
-    "reviewBy": "2026-12-20",
-    "reason": "Existing Pi SDK transitive dependency. The fix requires minimatch 11 rather than the SDK's supported 10.x; upgrade the owning SDK before removing this exception. No Native workspace dependency is exempt."
   }
 }
