@@ -160,6 +160,102 @@ export const captureGitDiff = (repo: string, sha: string): string => {
   }
 }
 
+export type RevertAttributionThread = {
+  id: string
+  title?: string
+  branch?: string
+  mergedSha?: string
+  mergedPr?: string
+  repoPath?: string
+}
+
+export type RevertAttributionScore = {
+  threadId: string | null
+  at: number
+  configId: string | null
+  promptsId: string | null
+}
+
+export type RevertAttributionSdlc = {
+  configId?: string | null
+  promptsId?: string | null
+  criteria?: readonly string[]
+}
+
+export type RevertAttribution = {
+  threadId: string | null
+  prUrl: string | null
+  configId: string | null
+  promptsId: string | null
+  criteria: string[]
+}
+
+const shaMatches = (a: string | undefined, b: string | null): boolean => {
+  if (!a || !b) return false
+  const left = a.trim().toLowerCase()
+  const right = b.trim().toLowerCase()
+  if (left.length < 7 || right.length < 7) return false
+  return left === right || left.startsWith(right) || right.startsWith(left)
+}
+
+const extractPrNumber = (text: string): string | null => {
+  const m = text.match(/(?:\/pull\/|#)(\d+)\b/)
+  return m?.[1] ?? null
+}
+
+const commitHeader = (repo: string, sha: string): string => {
+  try {
+    return execFileSync("git", ["-C", repo, "log", "-1", "--format=%s%n%b", sha], {
+      encoding: "utf8",
+      maxBuffer: 1 << 20,
+      stdio: ["ignore", "pipe", "ignore"],
+    })
+  } catch {
+    return ""
+  }
+}
+
+/**
+ * Attribute a git revert or red-main commit back to the originating delivery thread and its `(promptsId, configId)`
+ * snapshot so R31 regression detection does not silently drop revert escapes.
+ */
+export const resolveCommitAttribution = (input: {
+  repo: string
+  targetCommit: string
+  subject?: string
+  threads: readonly RevertAttributionThread[]
+  scores: readonly RevertAttributionScore[]
+  sdlcForThread?: (threadId: string) => RevertAttributionSdlc | undefined
+}): RevertAttribution => {
+  const repoThreads = input.threads.filter((t) => !t.repoPath || t.repoPath === input.repo)
+  const commitText = `${input.subject ?? ""}\n${commitHeader(input.repo, input.targetCommit)}`
+  const prNum = extractPrNumber(commitText)
+  const lowerText = commitText.toLowerCase()
+
+  const matched =
+    repoThreads.find((t) => shaMatches(t.mergedSha, input.targetCommit)) ??
+    (prNum ? repoThreads.find((t) => t.mergedPr && extractPrNumber(t.mergedPr) === prNum) : undefined) ??
+    repoThreads.find((t) => t.branch && lowerText.includes(t.branch.toLowerCase())) ??
+    repoThreads.find((t) => t.title && t.title.length >= 12 && lowerText.includes(t.title.toLowerCase()))
+
+  if (!matched) {
+    return { threadId: null, prUrl: null, configId: null, promptsId: null, criteria: [] }
+  }
+
+  const sdlc = input.sdlcForThread?.(matched.id)
+  const latestScore = [...input.scores]
+    .filter((s) => s.threadId === matched.id && s.configId && s.promptsId)
+    .sort((a, b) => b.at - a.at)[0]
+
+  return {
+    threadId: matched.id,
+    prUrl: matched.mergedPr ?? null,
+    configId: sdlc?.configId ?? latestScore?.configId ?? null,
+    promptsId: sdlc?.promptsId ?? latestScore?.promptsId ?? null,
+    criteria: [...(sdlc?.criteria ?? [])],
+  }
+}
+
 export type EscapeReplayResult = {
   kind: "escapes"
   cases: number

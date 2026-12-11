@@ -180,6 +180,7 @@ export const FactoryConfigSchema = Schema.Struct({
     renew_context_share: Probability,
     sub_renew_tokens: Count,
     r31_min_failures: Count,
+    r31_cluster_min_failures: Count,
     r31_budget_growth_max: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
     r31_regression_drop: Probability,
     rules: Schema.Struct({

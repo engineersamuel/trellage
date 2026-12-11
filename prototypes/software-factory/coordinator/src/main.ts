@@ -30,15 +30,24 @@ import { homeAll, homeFor, homeFile, homeWarning, readHome } from "./home.ts"
 import { cardsPrompt, coordinatorPrompt, deskPrompt, globalPrompt, researchPrompt, subPrompt } from "./prompts.ts"
 import { loadPrompt, promptFile } from "./prompt.ts"
 import { configStore, type Scalar } from "./config.ts"
-import { ScorerDb, computeOutcomeMetrics, scoreCompletedWorker, scorerDbPath } from "./scorers.ts"
-import { captureGitDiff, detectRevertCommits, hasEscape, listEscapes, recordEscape } from "./escapes.ts"
+import { ScorerDb, computeOutcomeMetrics, scoreCompletedThread, scoreCompletedWorker, scorerDbPath } from "./scorers.ts"
+import {
+  captureGitDiff,
+  detectRevertCommits,
+  hasEscape,
+  listEscapes,
+  recordEscape,
+  resolveCommitAttribution,
+} from "./escapes.ts"
 import {
   attributeSnapshots,
   buildRedraftPrompt,
   checkRedraftBudget,
   detectSnapshotRegressions,
+  resolveCodeowners,
   runHolisticR31,
   type FailureCitation,
+  type FailureCluster,
   type SnapshotMetrics,
 } from "./r31.ts"
 import {
@@ -1003,8 +1012,10 @@ const cleanMergedThread = async (t: Thread): Promise<void> => {
   try {
     await stopConversationWorkers(t.id)
     removeWorktree(repo, t as Worktree)
-    threads.update(t.id, { cleanedAt: Date.now() })
+    const nowMs = Date.now()
+    threads.update(t.id, { cleanedAt: nowMs, ...(t.mergedAt ? {} : { mergedAt: nowMs }) })
     publishWorktreeCleanup(t)
+    triggerThreadScore(t, true)
   } catch (e) {
     console.error(`cleanup of ${t.worktree} failed: ${e}`)
   }
@@ -1401,9 +1412,15 @@ const feed = (req: Request, url: URL): Response => {
 
 /** Deliver an approval answer to the coordinator of the approval's conversation, so it continues. */
 const answerApproval = (a: ReturnType<typeof factory.approvals.answer>) => {
-  // A config or prompt proposal applies here, on the human's answer, never in the agent's tool call.
+  // A config, prompt, instructions, or infra PR proposal applies here, on the human's answer, never in the agent's tool call.
   try {
-    const settled = settleProposal(factory.root, a)
+    const settled = settleProposal(factory.root, a, {
+      onInfraPr: (p) => {
+        void startConversation(p.folderId, p.task, deskThread().id).catch((err) =>
+          console.error(`infra PR start failed: ${err instanceof Error ? err.message : err}`),
+        )
+      },
+    })
     if (settled) {
       publishConfig()
       a = { ...a, note: [a.note, `factory config ${settled}`].filter(Boolean).join("; ") }
@@ -1946,8 +1963,49 @@ const cosOnReport = async (threadId: string, r: Report): Promise<boolean> => {
   return true
 }
 
+const triggerThreadScore = (t: Thread, merged: boolean) => {
+  const cfg = factoryConfig()
+  if (!cfg.scorers.enabled || !t.worktree) return
+  const sdlc = factory.sdlc.get(subId(t.id))
+  const workerRecords = scorerDb.list({ limit: 500 }).filter((r) => r.threadId === t.id && r.scope !== "thread")
+  const reviewRounds = workerRecords.filter((r) => r.step === "review").length
+  const humanEscalations = factory.approvals
+    .list()
+    .filter((a) => a.threadId === t.id || a.reportThreadId === t.id).length
+  const endAt = t.mergedAt ?? t.cleanedAt ?? Date.now()
+  const cycleMinutes =
+    typeof t.createdAt === "number" && endAt >= t.createdAt ? Number(((endAt - t.createdAt) / 60_000).toFixed(2)) : null
+  void Effect.runPromise(
+    scoreCompletedThread(
+      {
+        threadId: t.id,
+        folderId: t.folderId,
+        title: t.title,
+        configId: sdlc?.configId ?? workerRecords[0]?.configId ?? null,
+        promptsId: sdlc?.promptsId ?? workerRecords[0]?.promptsId ?? null,
+        workerRecords,
+        reviewRounds,
+        humanEscalations,
+        cycleMinutes,
+        merged,
+        db: scorerDb,
+      },
+      cfg,
+    ),
+  )
+    .then((row) => {
+      if (row) factory.publish(row.worker, "factory.worker_scored", null, now(), row)
+    })
+    .catch(() => {})
+}
+
 /** R17 after merge_pr merged: hold the repo's merges until main CI is green. R21/R22 rebase on demand (merge_pr). */
 const afterMerge = (t: Thread, repo: string, m: MergeResult) => {
+  threads.update(t.id, {
+    mergedAt: Date.now(),
+    ...(m.sha ? { mergedSha: m.sha } : {}),
+    ...(m.pr ? { mergedPr: m.pr } : {}),
+  })
   const before = factory.repoGates.get(repo)
   const waiting = (before.waiting ?? []).filter((id) => id !== t.id)
   factory.repoGates.set(repo, {
@@ -1957,6 +2015,7 @@ const afterMerge = (t: Thread, repo: string, m: MergeResult) => {
   })
   const hold = factory.repoGates.get(repo)
   if (hold.red?.fixThread === t.id) factory.repoGates.set(repo, { ...hold, red: { ...hold.red, fixThread: null } })
+  triggerThreadScore(threads.get(t.id) ?? t, true)
 }
 
 /** R15, R16, R17: per repo, check CI on main. Red: one fix conversation, others hold; green: release the holds. */
@@ -2025,22 +2084,37 @@ const watchMain = async () => {
     // R16: no live fix conversation (none yet, or its fix merged and main is still red): start one.
     const folder = threads.folders().find((f) => f.path === repo)
     if (factoryConfig().escapes.enabled) {
-      if (!hasEscape(factory.root, "red-main", repo, main.sha))
+      if (!hasEscape(factory.root, "red-main", repo, main.sha)) {
+        const attr = resolveCommitAttribution({
+          repo,
+          targetCommit: main.sha,
+          threads: threads.list().map((t) => ({
+            id: t.id,
+            title: t.title,
+            branch: t.branch,
+            mergedSha: t.mergedSha,
+            mergedPr: t.mergedPr,
+            repoPath: threads.folder(t.folderId)?.path,
+          })),
+          scores: scorerDb.list({ limit: 500 }),
+          sdlcForThread: (tid) => factory.sdlc.get(subId(tid)),
+        })
         recordEscape(factory.root, {
           kind: "red-main",
           repo,
           commit: main.sha,
           revertedCommit: null,
-          prUrl: null,
-          threadId: null,
-          configId: null,
-          promptsId: null,
+          prUrl: attr.prUrl,
+          threadId: attr.threadId,
+          configId: attr.configId,
+          promptsId: attr.promptsId,
           diff: captureGitDiff(repo, main.sha),
-          criteria: [],
+          criteria: attr.criteria,
           reviewFindings: [],
           evaluatorVerdicts: [],
           ciFailureLog: `main CI ${main.state} at ${main.sha}`,
         })
+      }
     }
     if (!folder || factory.spawnHold) continue
     const task = `Fix CI on main (Chief of Staff rule R15). The newest commit on main, ${main.sha}, has failing checks. Diagnose with \`gh run list --branch main\` and \`gh run view <id> --log-failed\`, fix the cause in this worktree, verify, ship and merge with merge_pr. Keep the change to the CI failure only.`
@@ -2058,26 +2132,44 @@ const watchMain = async () => {
     )
   }
   if (factoryConfig().escapes.enabled) {
+    const allThreads = threads.list().map((t) => ({
+      id: t.id,
+      title: t.title,
+      branch: t.branch,
+      mergedSha: t.mergedSha,
+      mergedPr: t.mergedPr,
+      repoPath: threads.folder(t.folderId)?.path,
+    }))
+    const recentScores = scorerDb.list({ limit: 500 })
     for (const repo of repos) {
       for (const rev of detectRevertCommits(repo)) {
         const targetCommit = rev.revertedCommit ?? rev.revertCommit
-        if (!hasEscape(factory.root, "revert", repo, targetCommit))
+        if (!hasEscape(factory.root, "revert", repo, targetCommit)) {
+          const attr = resolveCommitAttribution({
+            repo,
+            targetCommit,
+            subject: rev.subject,
+            threads: allThreads,
+            scores: recentScores,
+            sdlcForThread: (tid) => factory.sdlc.get(subId(tid)),
+          })
           recordEscape(factory.root, {
             kind: "revert",
             at: rev.at || undefined,
             repo,
             commit: targetCommit,
             revertedCommit: rev.revertedCommit,
-            prUrl: null,
-            threadId: null,
-            configId: null,
-            promptsId: null,
+            prUrl: attr.prUrl,
+            threadId: attr.threadId,
+            configId: attr.configId,
+            promptsId: attr.promptsId,
             diff: captureGitDiff(repo, targetCommit),
-            criteria: [],
+            criteria: attr.criteria,
             reviewFindings: [],
             evaluatorVerdicts: [],
             ciFailureLog: `${rev.subject} (revert ${rev.revertCommit.slice(0, 10)})`,
           })
+        }
       }
     }
   }
@@ -2107,6 +2199,9 @@ const idleSweep = async () => {
     const hasReported = (last?.at ?? 0) >= factory.turn(w.id).start
     // Done = its PR is merged; with no PR (research, plan only), its last report said done (gh is async).
     const { pr } = await prOf(t)
+    if (pr?.state === "MERGED" && !t.mergedAt) {
+      threads.update(t.id, { mergedAt: Date.now(), ...(pr.url ? { mergedPr: pr.url } : {}) })
+    }
     const done = pr ? pr.state === "MERGED" : last?.status === "done"
     const action = r25Action({ idle, quietMs: quiet, done, reported: hasReported }, quietMs)
     if (action === "archive") {
@@ -2121,15 +2216,64 @@ const idleSweep = async () => {
 const archiveDone = (t: Thread) => {
   threads.update(t.id, { archivedAt: Date.now() })
   factory.publish("coordinator", "factory.thread_updated", null, now(), { threadId: t.id })
-  cosLog("R25", t.id, "archive as successful", "done", t.cleanedAt ? "PR merged" : "done")
+  cosLog("R25", t.id, "archive as successful", "done", t.mergedAt || t.cleanedAt ? "PR merged" : "done")
+  triggerThreadScore(threads.get(t.id) ?? t, Boolean(t.mergedAt))
 }
 
 const proposeR31Redraft = async (
   failures: readonly FailureCitation[],
   snapshots: readonly SnapshotMetrics[],
   cfg: ReturnType<typeof factoryConfig>,
+  cluster?: FailureCluster | null,
 ): Promise<{ proposed: boolean; detail: string }> => {
-  const name = "tasks/implement-rules"
+  if (cluster && !cluster.ready) {
+    return {
+      proposed: false,
+      detail: `largest failure cluster ${cluster.key} has ${cluster.failures.length}/${cfg.cos.r31_cluster_min_failures} failures; waiting for a clear root-cause cluster`,
+    }
+  }
+  const activeFailures = cluster ? cluster.failures : failures
+
+  if (cluster?.category === "infra") {
+    const folder = cluster.folderId ? threads.folder(cluster.folderId) : threads.folders().find((f) => f.path)
+    if (!folder?.path) {
+      return {
+        proposed: false,
+        detail: `infra failure cluster ${cluster.key} has no registered repo folder for a PR proposal`,
+      }
+    }
+    const title = `Fix recurring factory tool/env friction (${folder.name})`
+    const existing = factory.approvals
+      .pending()
+      .find((a) => isProposal(factory.root, a.id) && a.title === `Open infra PR: ${title}`)
+    if (existing) {
+      return {
+        proposed: false,
+        detail: `infra PR proposal ${existing.id} is still awaiting a human decision`,
+      }
+    }
+    const reviewers = resolveCodeowners(folder.path)
+    const examples = activeFailures
+      .slice(0, 6)
+      .map((f) => `- ${f.summary}`)
+      .join("\n")
+    const proposal: Proposal = {
+      kind: "infra_pr",
+      folderId: folder.id,
+      title,
+      reviewers,
+      reason: `R31 clustered ${activeFailures.length} recurring tool/command/environment failures in ${folder.name} instead of rewriting agent prompts.`,
+      task: `Investigate and fix the recurring environment/tooling failures detected by R31 in ${folder.name}:\n\n${examples}\n\nFix the underlying setup script, skill, or test harness command, verify the fix locally, and open a PR${reviewers.length ? ` requesting review from ${reviewers.join(", ")}` : ""}.`,
+    }
+    checkProposal(proposal)
+    openProposalCard(proposal, undefined, "Chief of Staff · R31")
+    return {
+      proposed: true,
+      detail: `infra PR proposal for ${folder.name} is awaiting human review`,
+    }
+  }
+
+  const name = cluster?.targetPrompt ?? "tasks/implement-rules"
   const existing = factory.approvals
     .pending()
     .find((a) => isProposal(factory.root, a.id) && a.title === `Change prompt ${name}`)
@@ -2168,7 +2312,7 @@ const proposeR31Redraft = async (
       model: cfg.models.review.gpt,
       workdir: dir,
       permissions: evaluatorPermissions(dir),
-      task: `${buildRedraftPrompt(name, original, failures, cfg.cos.r31_budget_growth_max)}\n\nSnapshot results:\n${snapshotSummary}\n\nReturn only the complete replacement prompt body. Do not use a code fence or add commentary.`,
+      task: `${buildRedraftPrompt(name, original, activeFailures, cfg.cos.r31_budget_growth_max)}\n\nSnapshot results:\n${snapshotSummary}\n\nReturn only the complete replacement prompt body. Do not use a code fence or add commentary.`,
     })
     if (!(await worker.waitIdle(5 * 60_000)) || worker.status !== "idle")
       return { proposed: false, detail: "R31 redraft worker did not finish within five minutes" }
@@ -2180,7 +2324,7 @@ const proposeR31Redraft = async (
       kind: "prompt",
       name,
       text,
-      reason: `R31 found ${failures.length} recent worker failures across ${snapshots.length} prompt/config snapshots. The proposed full rewrite passed the configured size budget.`,
+      reason: `R31 clustered ${activeFailures.length} failure(s) targeting ${name} across ${snapshots.length} prompt/config snapshot(s). The proposed full rewrite passed the configured size budget.`,
     }
     checkProposal(proposal)
     const evaluation = await evaluatePrompt(factory.root, factory.approvals.list(), name, original, text)
@@ -2196,7 +2340,10 @@ const proposeR31Redraft = async (
     })
     saveProposal(factory.root, item.id, proposal)
     factory.publish("coordinator", "factory.approval_requested", null, now(), item)
-    return { proposed: true, detail: `prompt proposal ${item.id} is awaiting human review` }
+    return {
+      proposed: true,
+      detail: `prompt proposal ${item.id} (${name}) is awaiting human review`,
+    }
   } catch (error) {
     return {
       proposed: false,
@@ -2231,7 +2378,7 @@ loop(
         escapes: listEscapes(factory.root, { limit: 200 }),
         config: cfg,
         publish,
-        proposeRedraft: (failures, snapshots) => proposeR31Redraft(failures, snapshots, cfg),
+        proposeRedraft: (failures, snapshots, cluster) => proposeR31Redraft(failures, snapshots, cfg, cluster),
       }),
     ).catch((error) => console.error(`R31 analysis failed: ${error instanceof Error ? error.message : error}`))
   },
@@ -2288,6 +2435,27 @@ loop(
         cosNote(
           `[Chief of Staff · rule R33] Weekly host/ops friction digest (${clusters.length} recurring cluster${clusters.length === 1 ? "" : "s"} in the last 14 days):\n${digest}`,
         ),
+      proposeInfraPr: (cluster) => {
+        const folder =
+          threads.folders().find((f) => f.path && f.name === cluster.repos[0]) ?? threads.folders().find((f) => f.path)
+        if (!folder?.path) return
+        const title = `Eliminate ops blocker: ${cluster.key.slice(0, 60)}`
+        const dup = factory.approvals
+          .pending()
+          .some((a) => isProposal(factory.root, a.id) && a.title === `Open infra PR: ${title}`)
+        if (dup) return
+        const reviewers = resolveCodeowners(folder.path)
+        const proposal: Proposal = {
+          kind: "infra_pr",
+          folderId: folder.id,
+          title,
+          reviewers,
+          reason: `R33 observed "${cluster.key}" ${cluster.count} times across ${cluster.threadCount} threads in the last 14 days.`,
+          task: `Resolve recurring ops/environment blocker "${cluster.key}" (${cluster.count} occurrences across ${cluster.threadCount} threads).\n\nRepresentative report:\n${cluster.sample}\n\nFix the setup script, dependency configuration, or local tooling, verify locally, and open a PR${reviewers.length ? ` requesting review from ${reviewers.join(", ")}` : ""}.`,
+        }
+        checkProposal(proposal)
+        openProposalCard(proposal, undefined, "Chief of Staff · R33")
+      },
       publish: (entry) => factory.publish("coordinator", "factory.cos_action", null, now(), entry),
     })
   },
@@ -3759,13 +3927,22 @@ const routes: [string, RegExp, Handler][] = [
         if (a.role === "worker") workerCount++
         else coordinatorTurns += a.own.calls
       }
+      const allThreads = threads.list()
+      const mergedThreadIds = new Set<string>()
+      for (const t of allThreads) {
+        if (typeof t.mergedAt === "number" && t.mergedAt > 0) mergedThreadIds.add(t.id)
+      }
+      for (const entry of ledgerOf(factory.root).list(5000)) {
+        if (entry.rule === "R3" && entry.result === "done" && entry.threadId) mergedThreadIds.add(entry.threadId)
+      }
       return json(
         computeOutcomeMetrics({
-          threads: threads.list(),
+          threads: allThreads,
           costs,
           records,
           coordinatorTurns,
           workerCount,
+          mergedThreadIds,
         }),
       )
     },
@@ -4669,7 +4846,12 @@ const startNextLoop = async (s: GoalState) => {
     t.id,
     `${goalLoopPrompt(
       next,
-      { id: s.goalId, prompt: spec.prompt, usd: budgetOf(s.goalId).limitUsd, metric: Boolean(spec.metric) },
+      {
+        id: s.goalId,
+        prompt: spec.prompt,
+        usd: budgetOf(s.goalId).limitUsd,
+        metric: Boolean(spec.metric),
+      },
       s.note,
       // Answers given after the last loop reported are newer than its gaps: the fresh session must see them.
       factory.approvals

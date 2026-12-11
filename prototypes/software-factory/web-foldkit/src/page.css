@@ -1218,6 +1218,69 @@ kbd {
   padding: 24px 0;
   color: var(--sf-muted);
 }
+.fk-acct-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--sf-border);
+}
+.fk-tab {
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--sf-border);
+  background: transparent;
+  color: var(--sf-muted);
+  cursor: pointer;
+}
+.fk-tab-active {
+  border-color: var(--sf-accent);
+  color: var(--sf-text);
+  font-weight: 600;
+}
+.fk-tab-refresh {
+  margin-left: auto;
+  font-size: 12px;
+  padding: 4px 8px;
+}
+.fk-health-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.fk-health-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--sf-border);
+  border-radius: 6px;
+}
+.fk-health-kpi-label {
+  font-size: 11px;
+  color: var(--sf-muted);
+}
+.fk-health-kpi-value {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.fk-health-alert {
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border: 1px solid var(--sf-error, #ef4444);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.fk-health-alert p {
+  margin: 4px 0 0;
+}
+.fk-health-rationale {
+  white-space: normal !important;
+  max-width: 320px;
+}
 @media (max-width: 640px) {
   .fk-acct section {
     overflow-x: auto;
