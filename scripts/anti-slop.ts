@@ -193,6 +193,8 @@ const executeLint = async (cwd: string, files: string[], env: NodeJS.ProcessEnv)
   const proc = Bun.spawn(
     [
       bin,
+      "--threads",
+      "1",
       "--config",
       path.join(root, "tools/oxlint/config.mjs"),
       "--disable-nested-config",
