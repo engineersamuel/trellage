@@ -176,7 +176,7 @@ for location in cwd cwd-with-home cwd-with-xdg; do
   assert_help source-shell-trx trx "$repo_root/bin/trx"
   assert_help source-ts-trx trx "$repo_root/bin/trx.ts"
   assert_installer_refusal source-installer "$repo_root/scripts/install-source-runtime.sh"
-  # Native Windows runs the checkout in place (scripts/install-windows.ps1); the installed copy is Unix-only.
+  # Native Windows publishes with scripts/install-windows.ps1; this fixture's installed copy is Unix-only.
   [[ "$OSTYPE" == msys* || "$OSTYPE" == cygwin* ]] && continue
   assert_help installed-shell-trx trx "$fixture_bin/trx"
   assert_help installed-ts-trx trx "$installed_root/bin/trx.ts"

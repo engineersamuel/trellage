@@ -37,25 +37,28 @@ trx run claude
 trx run claude default
 ```
 
-The installer prepares locked runtime dependencies and installs
-`%USERPROFILE%\.local\bin\trx.cmd`, which runs this private checkout
-directly. The source runtime refuses a checkout, or any folder above it, that
+The installer prepares locked runtime dependencies, publishes a private copy
+of the source to `%USERPROFILE%\.local\share\trellage\trx\source`, and installs
+`%USERPROFILE%\.local\bin\trx.cmd`, which runs that copy. Deleting or moving
+the checkout, or the worktree you installed from, does not break `trx`. The
+source runtime refuses a checkout, or any folder above it, that
 other users can write. Folders outside your user profile, such as `C:\data`,
 inherit `Authenticated Users` write access, so the installer removes it from
 the checkout and from the folder itself of each ancestor it owns. Ancestors keep
 their inheritable entries, so access to other folders below them is unchanged.
-Keep the checkout in place. Source-mode launches prepare stale
-dependencies automatically; no compiled bundle or relocated dependency tree is
-needed. Open a new terminal if the command directory was not already on `PATH`.
-Re-run the installer if you move the checkout or change the Bun executable.
+Source-mode launches prepare stale
+dependencies automatically; no compiled bundle is needed. Open a new terminal
+if the command directory was not already on `PATH`. Re-run the installer to
+pick up source changes or a new Bun executable.
 For development checks, invoke the native Bun runtime on
 `packages\trellage-runtime\src\workspace-cli.ts prepare <checkout>`.
 
 The repository's mise tasks also work from PowerShell. `mise run
-rebuild-profiles` reinstalls `trx.cmd` from the current checkout, then requires
+rebuild-profiles` republishes `trx.cmd`'s source from the current checkout, then requires
 `trx list` and `trx doctor claude default` to pass. `mise run pull` pulls,
 does the same, then runs `scripts/upgrade-after-pull.sh`. Commit and pull hooks
-have nothing to refresh, because `trx.cmd` runs its checkout in place, but pull
+do not republish `trx.cmd`'s source; use `mise run pull` or `mise run
+rebuild-profiles` for that. Pull
 hooks run `trx upgrade all --yes` from the checkout: `claude update`, then
 `trx skills update`. Windows has no Copilot plugins to update. Tasks that run
 shell scripts use Git for Windows' bash through `scripts\git-bash.cmd`,

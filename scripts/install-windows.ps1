@@ -16,9 +16,16 @@ $commandDirectory = Join-Path $env:USERPROFILE '.local\bin'
 [System.IO.Directory]::CreateDirectory($commandDirectory) | Out-Null
 & $bunPath @runtimeArgs $workspaceCli validate-command-directory $commandDirectory
 if ($LASTEXITCODE -ne 0) { throw 'Native Windows command directory is unsafe.' }
+# Publish a private copy, as the Unix router does, so trx.cmd survives deleting or moving this checkout.
+$runtimeParent = Join-Path $env:USERPROFILE '.local\share\trellage'
+$installRoot = Join-Path $runtimeParent 'trx'
+$installedSource = Join-Path $installRoot 'source'
+[System.IO.Directory]::CreateDirectory($installRoot) | Out-Null
+& $bunPath @runtimeArgs $workspaceCli install $sourceRoot $installedSource
+if ($LASTEXITCODE -ne 0) { throw "Publishing the trx source runtime failed: $installedSource" }
 $launcher = Join-Path $commandDirectory 'trx.cmd'
-$entrypoint = Join-Path $sourceRoot 'bin\trx.ts'
-$configuration = Join-Path $sourceRoot 'packages\trellage-runtime\bunfig.toml'
+$entrypoint = Join-Path $installedSource 'bin\trx.ts'
+$configuration = Join-Path $installedSource 'packages\trellage-runtime\bunfig.toml'
 # A .ps1 shim consumes the user's bare -- separator before Bun can see it.
 $oldLauncher = Join-Path $commandDirectory 'trx.ps1'
 if (Test-Path $oldLauncher) { Remove-Item -LiteralPath $oldLauncher -Force }
@@ -40,4 +47,4 @@ if (-not $userPath) { $userPath = '' }
 if ($commandDirectory -notin ($userPath -split ';')) {
     [Environment]::SetEnvironmentVariable('PATH', ($userPath.TrimEnd(';') + ';' + $commandDirectory), 'User')
 }
-Write-Output "Installed native trx: $launcher"
+Write-Output "Installed native trx: $launcher (source: $installedSource)"

@@ -408,13 +408,13 @@ wait "${first_refresh}" || concurrent_refresh_failed
 [[ ! -e "${refresh_home}/.local/share/trellage/.native-refresh.lock" ]] || fail "native refresh left its lock behind"
 export PATH="${path_before_unix_uname}"
 
-# Native Windows: trx.cmd runs its checkout in place, so hooks do not refresh; pulls upgrade through the
+# Native Windows: hooks do not republish trx.cmd's source copy; pulls upgrade through the
 # checkout's PowerShell trx wrapper, and Windows has no Copilot plugins to update.
 if [[ "$OSTYPE" == msys* || "$OSTYPE" == cygwin* ]]; then
   rm -f -- "${source_args}" "${native_args}"
   windows_output="$(HOME="${refresh_home}" SOURCE_CONTRACT_ARGS="${source_args}" NATIVE_CONTRACT_ARGS="${native_args}" \
     "${refresh_fixture}/scripts/refresh-native-if-stale.sh" 2>&1)" || fail "native Windows refresh failed: ${windows_output}"
-  [[ "${windows_output}" == *'native Windows runs trx from its checkout'* ]] \
+  [[ "${windows_output}" == *'native Windows refreshes trx only through mise run rebuild-profiles'* ]] \
     || fail "native Windows refresh did not explain the skip"
   [[ ! -e "${source_args}" && ! -e "${native_args}" ]] || fail "native Windows refresh prepared or rebuilt"
   cat >"${lefthook_primary}/scripts/trx-windows.ps1" <<'EOF'

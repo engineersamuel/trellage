@@ -1,5 +1,7 @@
 import {
   closeSync,
+  constants,
+  copyFileSync,
   cpSync,
   fstatSync,
   mkdirSync,
@@ -8,10 +10,13 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   renameSync,
   rmSync,
   rmdirSync,
+  statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs"
 import { lstat } from "node:fs/promises"
@@ -239,6 +244,28 @@ async function installFrozenDependencies(
   })
 }
 
+// cpSync picks a Windows symlink's type from its target inside the copy, so a link copied before its target
+// (as in Bun's node_modules\.bun store) becomes a file symlink that cannot be opened. Take the type from the source.
+function copyDependencies(source: string, destination: string): void {
+  if (process.platform !== "win32") {
+    cpSync(source, destination, { recursive: true, verbatimSymlinks: true, errorOnExist: true, force: false })
+    return
+  }
+  mkdirSync(destination)
+  for (const entry of readdirSync(source, { withFileTypes: true })) {
+    const from = path.join(source, entry.name)
+    const to = path.join(destination, entry.name)
+    if (entry.isSymbolicLink()) {
+      let directory = false
+      try {
+        directory = statSync(from).isDirectory()
+      } catch {}
+      symlinkSync(readlinkSync(from), to, directory ? "dir" : "file")
+    } else if (entry.isDirectory()) copyDependencies(from, to)
+    else copyFileSync(from, to, constants.COPYFILE_EXCL)
+  }
+}
+
 async function stage(root: string, destination: string): Promise<void> {
   mkdirSync(destination, { mode: 0o755 })
   copySources(root, destination)
@@ -265,12 +292,7 @@ async function stage(root: string, destination: string): Promise<void> {
       const source = path.join(root, relative)
       if (!(await present(source))) continue
       // Keep relative workspace links and independent files in each published runtime.
-      cpSync(source, path.join(destination, relative), {
-        recursive: true,
-        verbatimSymlinks: true,
-        errorOnExist: true,
-        force: false,
-      })
+      copyDependencies(source, path.join(destination, relative))
     }
     await requireReadyAsync(root)
     writeReadiness(destination, DependencyScope.Runtime)
