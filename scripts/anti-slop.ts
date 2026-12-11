@@ -15,15 +15,27 @@ const excluded =
 
 const lintable = /\.(?:[cm]?[jt]s|[jt]sx)$/
 
-const git = (cwd: string, args: string[], env = process.env): string =>
+const gitLocalVariables = execFileSync("git", ["rev-parse", "--local-env-vars"], { encoding: "utf8" })
+  .trim()
+  .split(/\r?\n/)
+
+const gitEnvironment = (): NodeJS.ProcessEnv => {
+  const env = { ...process.env }
+
+  for (const name of gitLocalVariables) delete env[name]
+
+  return env
+}
+
+const git = (cwd: string, args: string[], env = gitEnvironment()): string =>
   execFileSync("git", ["-C", cwd, ...args], { env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
 
 export type SourceSnapshot = { base: string | null; files: Map<string, string> }
 
-const isGit = (cwd: string, env = process.env): boolean =>
+const isGit = (cwd: string, env = gitEnvironment()): boolean =>
   spawnSync("git", ["-C", cwd, "rev-parse", "--git-dir"], { env, stdio: "ignore" }).status === 0
 
-const hasHead = (cwd: string, env = process.env): boolean =>
+const hasHead = (cwd: string, env = gitEnvironment()): boolean =>
   spawnSync("git", ["-C", cwd, "rev-parse", "--verify", "HEAD"], { env, stdio: "ignore" }).status === 0
 
 const sourceFile = (cwd: string, file: string): boolean =>
@@ -38,7 +50,7 @@ export const sourceSnapshot = (cwd: string, fromBranch = false): SourceSnapshot 
   const base =
     tracked && hasHead(cwd)
       ? fromBranch
-        ? mergeBaseFor(cwd, undefined, process.env)
+        ? mergeBaseFor(cwd, undefined, gitEnvironment())
         : git(cwd, ["rev-parse", "HEAD"]).trim()
       : null
 
@@ -208,7 +220,7 @@ export const runAntiSlop = (cwd: string, options: LintOptions = {}): Promise<str
   Effect.runPromise(
     Effect.tryPromise({
       try: async () => {
-        const env = { ...process.env }
+        const env = gitEnvironment()
 
         if (options.gitDir) {
           env.GIT_DIR = options.gitDir

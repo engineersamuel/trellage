@@ -71,6 +71,30 @@ test("changed-lines lint leaves old violations alone but detects newly committed
   await runAntiSlop(dir, { base: before.base })
 })
 
+test("Git hook environment cannot redirect lint or expand changed-line scope", async () => {
+  const dir = repo()
+  const foreign = repo()
+
+  mkdirSync(path.join(dir, "src"))
+  writeFileSync(path.join(dir, "src/old.ts"), "export const old = {} as Record<string, string>\n")
+  git(dir, "add", ".")
+  git(dir, "commit", "-qm", "old code")
+  writeFileSync(path.join(dir, "src/new.ts"), "export const added = {} as Record<string, string>\n")
+  process.env.GIT_DIR = path.join(foreign, ".git")
+  process.env.GIT_WORK_TREE = foreign
+  process.env.GIT_INDEX_FILE = path.join(foreign, ".git/index")
+  await expect(runAntiSlop(dir)).rejects.toThrow("require-safety-comment-for-type-assertion")
+  writeFileSync(path.join(dir, "src/new.ts"), "export const added = 1\n")
+  writeFileSync(
+    path.join(dir, "src/old.ts"),
+    "export const old = {} as Record<string, string>\n\nexport const added = 1\n",
+  )
+  process.env.GIT_DIR = ".git"
+  process.env.GIT_WORK_TREE = "."
+  process.env.GIT_INDEX_FILE = ".git/index"
+  await runAntiSlop(dir)
+})
+
 test("Factory baselines include branch changes made before a coordinator restart", () => {
   const dir = repo()
 
