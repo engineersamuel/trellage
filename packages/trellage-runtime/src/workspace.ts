@@ -30,9 +30,13 @@ export const preparationLockName = ".trellage-prepare.lock"
 export const sourceOwnership = "trellage-source-runtime-v1"
 const readyFile = ".trellage-source-ready.json"
 const distributionManifest = "package.source.json"
+
+const jevWorkspace = "tools/oxlint/oxlint-plugin-jev"
+
 const sourceDirectories = ["bin", "packages", "prototypes", "scripts", "profile-guides"]
 // `profiles/` held retired Sandbox profiles; older source trees may still ship it.
-const optionalSourceDirectories = [".agents", "profiles"]
+
+const optionalSourceDirectories = [".agents", "profiles", "tools"]
 const rootFiles = ["package.json", "bun.lock", "bunfig.toml", "tsconfig.base.json", "config.example.toml"]
 function sourceRootFiles(root: string): string[] {
   const legacyCatalogs =
@@ -93,9 +97,12 @@ function excludedSourceName(name: string, parent: string): boolean {
   parent = parent.split(path.sep).join("/")
   const testDirectory =
     (name === "test" || name === "tests") && (parent === "scripts" || /^(?:packages|prototypes)\/[^/]+$/.test(parent))
+
+  const vendoredJev = name === "dist" && parent === jevWorkspace
+
   return (
     testDirectory ||
-    excludedDirectories.has(name) ||
+    (excludedDirectories.has(name) && !vendoredJev) ||
     generatedNativeState(name, parent) ||
     (name.startsWith(".") && !hiddenSourceAssets.has(name))
   )
@@ -125,7 +132,7 @@ export function sourcePackageManifest(root: string): string {
     source.name !== manifest.name ||
     !("workspaces" in source) ||
     !Array.isArray(source.workspaces) ||
-    source.workspaces.length !== 1 ||
+    (source.workspaces.length !== 1 && !(source.workspaces.length === 2 && source.workspaces[1] === jevWorkspace)) ||
     source.workspaces[0] !== "packages/*" ||
     "trellageSourceManifest" in source
   ) {
@@ -328,6 +335,11 @@ function manifests(root: string): string[] {
       result.push(`packages/${entry.name}/package.json`)
     }
   }
+
+  const jevManifest = `${jevWorkspace}/package.json`
+
+  if (existsSync(path.join(root, jevManifest))) result.push(jevManifest)
+
   return result.sort()
 }
 
@@ -386,6 +398,8 @@ function dependencyManifests(root: string, scope: DependencyScope): string[] {
   safePath(path.join(root, "node_modules"), "directory")
   const result = new Set<string>()
   for (const relative of manifests(root)) {
+    if (scope === DependencyScope.Runtime && relative === `${jevWorkspace}/package.json`) continue
+
     const manifestPath = path.join(root, relative)
     const manifest = packageManifest(manifestPath)
     const dependencies =

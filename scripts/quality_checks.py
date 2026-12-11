@@ -21,6 +21,8 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = Path(".quality/baseline.json")
 EXCLUDED = (
+    "tools/oxlint/anti-slop/",
+    "tools/oxlint/oxlint-plugin-jev/",
     "prototypes/software-factory/web-foldkit/repos/",
     "reports/",
     ".quality-results/",
@@ -53,6 +55,7 @@ TOOLS = {
 }
 STATIC = (
     "oxlint",
+    "anti-slop",
     "oxfmt",
     "ruff",
     "ruff-format",
@@ -65,7 +68,7 @@ STATIC = (
     "syntax",
     "config",
 )
-BASELINABLE = set(STATIC) - {"syntax", "config", "jactionlint"}
+BASELINABLE = set(STATIC) - {"syntax", "config", "jactionlint", "anti-slop"}
 
 
 class GateError(RuntimeError):
@@ -212,8 +215,10 @@ def shell(root: Path, path: str) -> str | None:
 def selected(root: Path, name: str, paths: list[str]) -> list[str]:
     def matches(path: str) -> bool:
         suffix = Path(path).suffix
-        if name == "oxlint":
-            return suffix in {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}
+        if name in {"oxlint", "anti-slop"}:
+            return suffix in {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"} or (
+                name == "anti-slop" and suffix in {".mts", ".cts"}
+            )
         if name == "oxfmt":
             return suffix in {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".jsonc"} and Path(
                 path
@@ -260,6 +265,21 @@ def executable(name: str, tools_root: Path = ROOT) -> str:
 
 def command(root: Path, name: str, paths: list[str], tools_root: Path = ROOT) -> list[str]:
     arguments = [f"./{path}" for path in paths]
+    if name == "anti-slop":
+        return [
+            "bun",
+            "--no-env-file",
+            str(tools_root / "scripts/anti-slop.ts"),
+            "--repo",
+            str(root),
+            *(
+                ["--git-dir", os.fsdecode(git(tools_root, "rev-parse", "--absolute-git-dir").stdout).strip()]
+                if root != tools_root
+                else []
+            ),
+            "--",
+            *paths,
+        ]
     if name == "oxlint":
         return [executable(name, tools_root), "-c", str(root / CONFIGS[name]), "--deny-warnings", *arguments]
     if name == "oxfmt":
@@ -368,7 +388,7 @@ def check_one(root: Path, name: str, paths: list[str], baseline: dict, tools_roo
         return [{"name": name, "exitCode": 0, "files": len(paths), "seconds": 0}]
     if name == "syntax":
         return check_syntax(root, paths)
-    paths, accepted = baseline_files(root, name, paths, baseline)
+    paths, accepted = (paths, 0) if name == "anti-slop" else baseline_files(root, name, paths, baseline)
     if accepted:
         print(f"[quality] {name}: {accepted} unchanged legacy file exception(s)", flush=True)
     results = []
@@ -546,6 +566,8 @@ def analysis(root: Path, record: bool = False) -> bool:
     }
     for name, args in checks.items():
         findings, seconds = scan_graph(root, name, args)
+        if name == "knip":
+            findings = {finding for finding in findings if not finding.split(":", 2)[1].startswith(EXCLUDED)}
         group = baseline["checks"].get(name, {})
         known = set(group.get("findings", [])) if group.get("settings") == settings_digest(root, name) else set()
         if record:

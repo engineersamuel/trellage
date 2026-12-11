@@ -66,6 +66,7 @@ import { grantedTools, roleCard } from "./roleCard.ts"
 import { freePortBlock, testPortNote } from "./testPorts.ts"
 import { WorkerRunnerRegistry, type RemoteSession } from "./workerRunner.ts"
 import type { WorkerNode } from "./workerLeases.ts"
+import { workerLint } from "./antiSlop.ts"
 
 const LOG_CAP = 4000
 
@@ -274,6 +275,10 @@ export class Worker {
   clientToolKey = ""
   roleCard: string | null = null
   leaseHeartbeat: ReturnType<typeof setInterval> | null = null
+  beforeIdle: (() => Promise<void>) | null = null
+  private linting = false
+  private pendingIdle: SessionEvent | null = null
+  private turn = 0
 
   constructor(
     readonly id: string,
@@ -323,6 +328,7 @@ export class Worker {
 
   /** Mark running before sending so a reader never sees a stale "idle". */
   async send(prompt: string): Promise<void> {
+    this.turn++
     // The first message after an SDK switch carries the old session's handoff.
     if (this.handoff) {
       prompt = `${this.handoff}\n\n---\n\n${prompt}`
@@ -332,6 +338,62 @@ export class Worker {
     this.collected = false
     this.lastActivity = Date.now()
     await this.session.send(prompt)
+  }
+
+  /** Do not publish idle or fire task-end hooks until changed code passes lint. */
+  receive(factory: Factory, ev: SessionEvent): void {
+    if (ev.type !== "session.idle" || !this.beforeIdle || this.status !== "running") {
+      this.deliver(factory, ev)
+
+      return
+    }
+
+    if (this.linting) {
+      this.pendingIdle = ev
+
+      return
+    }
+
+    this.linting = true
+    this.toolsInFlight++
+
+    const turn = this.turn
+
+    void this.beforeIdle()
+      .then(
+        () => {
+          if (this.status === "running" && this.turn === turn) this.deliver(factory, ev)
+        },
+        (error) => {
+          if (this.status !== "running" || this.turn !== turn) return
+
+          const message = String(error)
+
+          factory.publish(this.id, "factory.lint_failed", null, now(), { message })
+          this.deliver(factory, {
+            id: crypto.randomUUID(),
+            parentId: null,
+            type: "session.error",
+            timestamp: new Date().toISOString(),
+            data: { message, errorType: "anti-slop" },
+          })
+        },
+      )
+      .finally(() => {
+        this.linting = false
+        this.toolsInFlight = Math.max(0, this.toolsInFlight - 1)
+
+        const pending = this.pendingIdle
+
+        this.pendingIdle = null
+
+        if (pending && this.status === "running") this.receive(factory, pending)
+      })
+  }
+
+  private deliver(factory: Factory, ev: SessionEvent): void {
+    this.observe(factory, ev)
+    this.events.send(ev)
   }
 
   observe(factory: Factory, ev: SessionEvent): void {
@@ -767,6 +829,20 @@ export class Factory {
     if (effort) spec = { ...spec, reasoningEffort: effort }
     // Skill preflight runs first, so a worker with an unusable skill fails before any model call.
     const { workdir, setup, skills } = this.prepareSpawn(spec, id, home, step)
+
+    if (spec.role === "worker" && !this.lintChecks.has(workdir))
+      this.lintChecks.set(
+        workdir,
+        workerLint(workdir, (diagnostics) => {
+          this.publish("coordinator", "factory.lint_warning", null, now(), { workdir, diagnostics })
+        }),
+      )
+
+    const lint = this.lintChecks.get(workdir)
+
+    if (spec.role === "worker" && spec.permissions && lint)
+      spec = { ...spec, permissions: withLintGate(lint, spec.permissions) }
+
     let leasedNode: WorkerNode | null = null
     if (spec.role === "worker") {
       const local = this.runners.leases.listNodes().find((node) => node.id === "local")
@@ -922,8 +998,8 @@ export class Factory {
           timestamp: new Date().toISOString(),
           data: ev.data,
         } as unknown as SessionEvent
-        workerRef.observe(this, synthetic)
-        workerRef.events.send(synthetic)
+
+        workerRef.receive(this, synthetic)
       },
       onHeartbeat: () => void this.runners.heartbeat(id),
     })
@@ -970,8 +1046,8 @@ export class Factory {
     const emit = (ev: HarnessEvent) => {
       // Claude and Pi calls carry no Copilot charge: costs.ts estimates it from the model's rates, so get them once.
       if (ev.type === "assistant.usage") void this.ensureRates(String((ev.data as { model?: unknown }).model ?? ""))
-      worker?.observe(this, ev as SessionEvent)
-      worker?.events.send(ev as SessionEvent)
+      // SAFETY: Harness adapters emit the same event types and data consumed by Worker.
+      worker?.receive(this, ev as SessionEvent)
     }
     const stepSkills = [...skills.flatMap((s) => (s.dir ? [{ name: s.name, dir: s.dir }] : [])), ...(spec.skills ?? [])]
     const { session, model, loaded } =
@@ -1475,8 +1551,7 @@ export class Factory {
       ...(Object.keys(mcp).length ? { mcpServers: copilotMcp(mcp) } : {}),
       // Registered before session.create so no startup event is lost.
       onEvent: (ev) => {
-        worker.observe(this, ev)
-        worker.events.send(ev)
+        worker.receive(this, ev)
       },
       ...(spec.system ? { systemMessage: { mode: "append" as const, content: spec.system } } : {}),
       ...(auth === "proxy"
@@ -1499,8 +1574,12 @@ export class Factory {
       .catch(() => client.createSession({ ...config, sessionId: spec.sessionId! }))
   }
 
+  private readonly lintChecks = new Map<string, () => Promise<void>>()
+
   /** Register a started worker and send its first prompt. A worker whose prompt fails is stopped, and the error rethrown. */
   async register(worker: Worker, prompt?: string | null): Promise<Worker> {
+    worker.beforeIdle =
+      worker.role === "worker" && worker.spec ? (this.lintChecks.get(worker.spec.workdir) ?? null) : null
     if (worker.role === "coordinator") worker.handoff = takeHandoff(this.root, worker.id)
     this.workers.set(worker.id, worker)
     if (worker.role === "worker" && this.runners.leases.getLease(worker.id)?.status === "active") {
@@ -1930,6 +2009,21 @@ export const touchesFactoryConfig = (request: {
 
 /** The first push plus this many fix rounds per ship approval; then the human decides. */
 export const maxFixRounds = (c: FactoryConfig = factoryConfig()) => c.sdlc.max_fix_rounds
+
+/** Finish workers must pass lint before a push, not only when the session becomes idle. */
+export const withLintGate =
+  (lint: () => Promise<void>, gate: PermissionHandler): PermissionHandler =>
+  async (request, invocation) => {
+    if (request.kind === "shell" && forbiddenCommand(request.fullCommandText)) {
+      try {
+        await lint()
+      } catch (error) {
+        return { kind: "reject", feedback: String(error) }
+      }
+    }
+
+    return gate(request, invocation)
+  }
 
 /**
  * Gate for a finish worker: it fixes, commits, and pushes only its approved branch; it never merges or deletes.
