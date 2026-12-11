@@ -58,11 +58,30 @@ function write(root: string, relative: string, value: string): void {
 
 test("source archive preserves locked workspace and assets without registry workspace dependencies", () => {
   const { root } = sourceFixture()
+  const sourceManifest = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"))
+  sourceManifest.workspaces.push("tools/oxlint/oxlint-plugin-jev")
+  write(root, "package.json", JSON.stringify(sourceManifest))
   write(root, "README.md", "Source fixture")
   write(root, "LICENSE", "MIT")
   write(root, ".agents/rules.md", "canonical rules")
   write(root, "packages/application/dist/ignored.js", "generated")
-  expect(run("prepare", root).status).toBe(0)
+  write(root, "tools/oxlint/oxlint-plugin-jev/dist/index.mjs", 'export const upstream = "jev"\n')
+  write(
+    root,
+    "tools/oxlint/oxlint-plugin-jev/package.json",
+    JSON.stringify({ name: "oxlint-plugin-jev", version: "0.1.3" }),
+  )
+
+  const locked = spawnSync(bunExecutable(), ["--no-env-file", "install", "--lockfile-only"], {
+    cwd: root,
+    encoding: "utf8",
+  })
+
+  expect(locked.status, locked.stderr).toBe(0)
+
+  const prepared = run("prepare", root)
+
+  expect(prepared.status, prepared.stderr).toBe(0)
   const fingerprint = sourceFingerprint(root)
   write(root, "scripts/__pycache__/helper.cpython-314.pyc", "generated Python bytecode")
   expect(sourceFingerprint(root)).toBe(fingerprint)
@@ -82,6 +101,9 @@ test("source archive preserves locked workspace and assets without registry work
   expect(published.scripts.postinstall).toBe("bash scripts/install-source-runtime.sh --package")
   expect(readFileSync(path.join(packaged, ".agents/rules.md"), "utf8")).toBe("canonical rules")
   expect(existsSync(path.join(packaged, "packages/application/dist"))).toBe(false)
+  expect(readFileSync(path.join(packaged, "tools/oxlint/oxlint-plugin-jev/dist/index.mjs"), "utf8")).toBe(
+    'export const upstream = "jev"\n',
+  )
   expect(existsSync(path.join(packaged, "scripts/__pycache__"))).toBe(false)
   expect(sourceFingerprint(packaged)).toBe(sourceFingerprint(root))
 })
@@ -559,7 +581,20 @@ function developmentFixture() {
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"))
   writeFileSync(
     manifestPath,
-    JSON.stringify({ ...manifest, devDependencies: { "fixture-dev-tool": "file:../dev-tool.tgz" } }),
+    JSON.stringify({
+      ...manifest,
+      workspaces: [...manifest.workspaces, "tools/oxlint/oxlint-plugin-jev"],
+      devDependencies: { "fixture-dev-tool": "file:../dev-tool.tgz", "oxlint-plugin-jev": "workspace:*" },
+    }),
+  )
+  write(
+    f.root,
+    "tools/oxlint/oxlint-plugin-jev/package.json",
+    JSON.stringify({
+      name: "oxlint-plugin-jev",
+      version: "0.1.3",
+      dependencies: { "fixture-dev-tool": "file:../../../../dev-tool.tgz" },
+    }),
   )
   const locked = spawnSync(
     bunExecutable(),

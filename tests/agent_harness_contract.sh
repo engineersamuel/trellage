@@ -60,13 +60,14 @@ jq -e '
   .devDependencies.oxfmt and
   (.devDependencies["@biomejs/biome"] | not) and
   .devDependencies.lefthook and
-  (.scripts.lint | contains("quality_checks.py --check oxlint --all")) and
+  (.scripts.lint | contains("quality_checks.py --check oxlint --check anti-slop --all")) and
   (.scripts["format:check"] | contains("quality_checks.py --check oxfmt --all"))
 ' package.json >/dev/null || fail "root package scripts or dependencies do not use Oxc"
 
 jq -e '
   .packageManager == "bun@1.4.4"
-  and .workspaces == ["packages/*"]
+  and .workspaces == ["packages/*", "tools/oxlint/oxlint-plugin-jev"]
+  and .devDependencies["oxlint-plugin-jev"] == "workspace:*"
   and (.scripts.build | not)
   and (.scripts.prepare | not)
   and (.scripts.check | contains("--workspaces check"))

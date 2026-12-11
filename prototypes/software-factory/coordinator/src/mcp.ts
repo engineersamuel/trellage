@@ -1,21 +1,9 @@
 // MCP servers a step asks for (`mcp = [...]` in its front matter), rendered for each worker SDK.
 // Keys come from the process environment, then the private Trellage env file; a server whose required key is
 // missing is left out and named in the task, so the worker uses its fallback instead of failing.
-import { lstatSync, readFileSync } from "node:fs"
-import path from "node:path"
-import { parseEnv } from "node:util"
-import { assertWindowsPermissions } from "../../../../packages/trellage-runtime/src/windows-permissions.ts"
+import { userEnv } from "@trellage/runtime/user-env"
 
-/** Only the owner may read or write it: Unix mode bits, or on Windows the NTFS owner and ACL (mode bits mean nothing). */
-const ownerOnly = (file: string, mode: number): boolean => {
-  if (process.platform !== "win32") return (mode & 0o077) === 0
-  try {
-    assertWindowsPermissions(file, true)
-    return true
-  } catch {
-    return false
-  }
-}
+export { userEnv }
 
 /** A server ready to start: every value resolved. */
 export type McpServer =
@@ -24,23 +12,6 @@ export type McpServer =
 
 /** perplexity_research can run for minutes; one tool call may take up to this long. */
 export const MCP_TIMEOUT_MS = 600_000
-
-/** A value from the process environment, then from ~/.config/trellage/.env.local or .env (owner-only files). */
-export const userEnv = (name: string, env = process.env): string | undefined => {
-  if (env[name]?.trim()) return env[name]!.trim()
-  const dir = env.XDG_CONFIG_HOME
-    ? path.join(env.XDG_CONFIG_HOME, "trellage")
-    : path.join(env.HOME ?? "", ".config", "trellage")
-  for (const file of [".env.local", ".env"].map((f) => path.join(dir, f))) {
-    try {
-      const st = lstatSync(file)
-      if (!st.isFile() || !ownerOnly(file, st.mode)) continue
-      const v = parseEnv(readFileSync(file, "utf8"))[name]?.trim()
-      if (v) return v
-    } catch {}
-  }
-  return undefined
-}
 
 type Known = { required?: string; build: (key: (n: string) => string | undefined) => McpServer }
 

@@ -6,7 +6,8 @@
   "type": "module",
   "packageManager": "bun@1.4.4",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "tools/oxlint/oxlint-plugin-jev"
   ],
   "bin": {
     "trx": "bin/trx"
@@ -27,6 +28,7 @@
     "profiles",
     "prototypes",
     "scripts",
+    "tools/oxlint",
     "config.example.toml"
   ],
   "scripts": {
@@ -39,7 +41,9 @@
     "check:changed-quality": "uv run --offline --no-project python scripts/quality.py changed",
     "check:architecture": "uv run --offline --no-project python scripts/quality_checks.py --analysis",
     "check:unused": "uv run --offline --no-project python scripts/quality_checks.py --analysis",
-    "lint": "uv run --offline --no-project python scripts/quality_checks.py --check oxlint --all",
+    "lint": "uv run --offline --no-project python scripts/quality_checks.py --check oxlint --check anti-slop --all",
+    "lint:anti-slop": "bun --no-env-file scripts/anti-slop.ts",
+    "lint:jev": "bun --no-env-file scripts/anti-slop.ts --jev",
     "format:check": "uv run --offline --no-project python scripts/quality_checks.py --check oxfmt --all"
   },
   "dependencies": {
@@ -67,6 +71,7 @@
   },
   "devDependencies": {
     "@interfere/landmines": "0.4.0",
+    "@oxlint/plugins": "1.83.0",
     "@swc/core": "1.16.22",
     "@types/bun": "1.4.4",
     "@types/node": "26.5.1",
@@ -76,6 +81,7 @@
     "lefthook": "^2.1.14",
     "oxfmt": "0.68.0",
     "oxlint": "1.83.0",
+    "oxlint-plugin-jev": "workspace:*",
     "typescript": "7.0.2"
   }
 }

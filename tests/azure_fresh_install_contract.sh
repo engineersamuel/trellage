@@ -96,6 +96,9 @@ for asset in \
   packages/trellage-runtime/bunfig.toml \
   packages/trellage-conversation-source/package.json \
   packages/trellage-launcher/src/guide-ui.tsx \
+  tools/oxlint/oxlint-plugin-jev/package.json \
+  tools/oxlint/oxlint-plugin-jev/LICENSE \
+  tools/oxlint/oxlint-plugin-jev/dist/index.mjs \
   scripts/bun-runtime.json \
   prototypes/trellage-claude-common/native-claude; do
   [[ -f "$candidate/$asset" && ! -L "$candidate/$asset" ]] \
@@ -103,7 +106,8 @@ for asset in \
   cmp -s "$repo_root/$asset" "$candidate/$asset" \
     || fail "local candidate changed source asset bytes: $asset"
 done
-[[ -z "$(find "$candidate" -type d \( -name node_modules -o -name dist \) -print -quit)" ]] \
+[[ -z "$(find "$candidate" -type d \( -name node_modules -o -name dist \) \
+  ! -path "$candidate/tools/oxlint/oxlint-plugin-jev/dist" -print -quit)" ]] \
   || fail 'local candidate includes host dependencies or generated application output'
 grep -Fq 'GH_CONFIG_DIR="$gh_config" gh auth login --hostname github.com --with-token' "$script" \
   || fail 'acceptance does not create ephemeral GitHub CLI authentication'
