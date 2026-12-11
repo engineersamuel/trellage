@@ -128,7 +128,7 @@ const strArr = { type: "array", items: { type: "string" } }
 const asPatch = (p: { section: string; text: string }) => ({ section: p.section, add: p.text })
 /** How often the Goal page checks a deep research worker, and when it stops waiting. */
 const WEB_POLL_MS = 5000
-const WEB_MAX_MS = 30 * 60_000
+const WEB_MAX_MS = 60 * 60_000
 
 export type GoalPageDeps = {
   proxyUrl: () => string
@@ -826,7 +826,7 @@ export const makeGoalPage = (d: GoalPageDeps) => {
         throw new PageError(502, `deep research failed: ${(w.lastMessage ?? "worker failed").slice(0, 300)}`)
       if (!w || ["idle", "stopped", "done"].includes(w.status)) break
       if (Date.now() - t0 > WEB_MAX_MS)
-        throw new PageError(504, "deep research took over 30 min; see its draft in the Inbox")
+        throw new PageError(504, "deep research took over 60 min; see its draft in the Inbox")
       send("status", {
         text: `Deep research is working (${Math.round((Date.now() - t0) / 1000)} s, ${w.eventCount} events)…`,
       })
