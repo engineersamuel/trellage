@@ -8,7 +8,10 @@ import {
   ControlId,
   Dimension,
   LabelReply,
+  OutcomeMetrics,
+  ScorerList,
   Series,
+  SnapshotReport,
   WorkerPage,
   toCells,
 } from "./domain"
@@ -74,4 +77,28 @@ export const SaveLabel = Command.define("SaveLabel", {
       Effect.as(Message.SucceededLabel()),
       Effect.catch((error) => Effect.succeed(Message.FailedLabel({ error }))),
     ),
+})
+
+export const FetchOutcomes = Command.define("FetchOutcomes", {
+  messages: [Message.SucceededFetchOutcomes, Message.FailedFetchOutcomes],
+  execute: getJson("/api/metrics/outcomes", OutcomeMetrics).pipe(
+    Effect.map((outcomes) => Message.SucceededFetchOutcomes({ outcomes })),
+    Effect.catch((error) => Effect.succeed(Message.FailedFetchOutcomes({ error }))),
+  ),
+})
+
+export const FetchScorers = Command.define("FetchScorers", {
+  messages: [Message.SucceededFetchScorers, Message.FailedFetchScorers],
+  execute: getJson("/api/scorers?limit=50", ScorerList).pipe(
+    Effect.map((scorers) => Message.SucceededFetchScorers({ scorers })),
+    Effect.catch((error) => Effect.succeed(Message.FailedFetchScorers({ error }))),
+  ),
+})
+
+export const FetchSnapshots = Command.define("FetchSnapshots", {
+  messages: [Message.SucceededFetchSnapshots, Message.FailedFetchSnapshots],
+  execute: getJson("/api/r31/snapshots", SnapshotReport).pipe(
+    Effect.map((snapshots) => Message.SucceededFetchSnapshots({ snapshots })),
+    Effect.catch((error) => Effect.succeed(Message.FailedFetchSnapshots({ error }))),
+  ),
 })

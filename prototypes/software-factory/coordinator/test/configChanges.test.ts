@@ -79,3 +79,25 @@ test("coordinators cannot write the human's factory config folder; other writes 
   expect(touchesFactoryConfig({ kind: "shell", fullCommandText: "git status" })).toBe(false)
   expect(touchesFactoryConfig({ kind: "read", fileName: path.join(dir, "config.toml") })).toBe(false)
 })
+
+test("infra_pr proposal validates, describes CODEOWNERS, and only invokes onInfraPr on human Apply", () => {
+  const proposal: Proposal = {
+    kind: "infra_pr",
+    folderId: "f1",
+    title: "Fix missing bun setup",
+    task: "Add setup step to Makefile",
+    reviewers: ["@factory-team"],
+    reason: "Observed 5 repeated failures",
+  }
+  checkProposal(proposal)
+  saveProposal(root, "a-infra-1", proposal)
+  let started = ""
+  const rejected = settleProposal(root, { id: "a-infra-1", answer: REJECT }, { onInfraPr: (p) => (started = p.title) })
+  expect(rejected).toContain("rejected")
+  expect(started).toBe("")
+
+  saveProposal(root, "a-infra-2", proposal)
+  const applied = settleProposal(root, { id: "a-infra-2", answer: APPLY }, { onInfraPr: (p) => (started = p.title) })
+  expect(applied).toContain("started infra PR")
+  expect(started).toBe("Fix missing bun setup")
+})

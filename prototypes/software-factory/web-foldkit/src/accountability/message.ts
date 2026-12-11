@@ -1,12 +1,26 @@
 import { Schema } from "effect"
 import { defineMessageUnion } from "foldkit/message"
 import { Dialog } from "@foldkit/ui"
-import { Bucket, CalibrationList, ControlId, Dimension, Series, Table, WorkerPage } from "./domain"
+import {
+  Bucket,
+  CalibrationList,
+  ControlId,
+  Dimension,
+  OutcomeMetrics,
+  ScorerList,
+  Series,
+  SnapshotReport,
+  Tab,
+  Table,
+  WorkerPage,
+} from "./domain"
 
 export const Message = defineMessageUnion({
   ClickedOpenAccountability: {},
   ClickedWorker: { worker: Schema.String, thread: Schema.String },
   GotDialogMessage: { message: Dialog.Message },
+  SelectedTab: { tab: Tab },
+  ClickedRefreshHealth: {},
   // Pickers
   SelectedDimension: { value: Dimension },
   SelectedBucket: { value: Bucket },
@@ -22,6 +36,12 @@ export const Message = defineMessageUnion({
   FailedFetchWorst: { error: Schema.String },
   SucceededFetchCalibration: { calibration: CalibrationList },
   FailedFetchCalibration: { error: Schema.String },
+  SucceededFetchOutcomes: { outcomes: OutcomeMetrics },
+  FailedFetchOutcomes: { error: Schema.String },
+  SucceededFetchScorers: { scorers: ScorerList },
+  FailedFetchScorers: { error: Schema.String },
+  SucceededFetchSnapshots: { snapshots: SnapshotReport },
+  FailedFetchSnapshots: { error: Schema.String },
   // Human labels for calibration
   ClickedLabel: {
     worker: Schema.String,
