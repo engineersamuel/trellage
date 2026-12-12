@@ -14,15 +14,22 @@ const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-
 const choicePrefix = "trellage-guide-conversation-choice:v1:"
 
 const stateRoot = (value: string) => {
-  if (typeof value !== "string" || !path.isAbsolute(value) || path.resolve(value) !== value ||
-    value.length > 4096 || /[\u0000-\u001f\u007f-\u009f]/u.test(value)) {
+  if (
+    // oxlint-disable-next-line anti-slop/no-runtime-typeof -- This parser validates the filesystem path at its input boundary.
+    typeof value !== "string" ||
+    !path.isAbsolute(value) ||
+    path.resolve(value) !== value ||
+    value.length > 4096 ||
+    /[\u0000-\u001f\u007f-\u009f]/u.test(value)
+  ) {
     throw new Error("HERDR_PLUGIN_STATE_DIR must be an absolute normalized path.")
   }
   return value
 }
 
 const owned = (status: Stats, mode: number) =>
-  !status.isSymbolicLink() && (status.mode & 0o7777) === mode &&
+  !status.isSymbolicLink() &&
+  (status.mode & 0o7777) === mode &&
   (process.getuid === undefined || status.uid === process.getuid())
 
 const safeStateAncestors = async (directory: string) => {
@@ -69,16 +76,27 @@ const stateDirectories = async (stateDir: string, bucket: string, create: boolea
 }
 
 const checkedFile = (status: Stats) => {
-  if (!status.isFile() || !owned(status, 0o600) || status.nlink !== 1 ||
-    status.size === 0 || status.size > conversationCapturePolicy.maximumRequestBytes) {
+  if (
+    !status.isFile() ||
+    !owned(status, 0o600) ||
+    status.nlink !== 1 ||
+    status.size === 0 ||
+    status.size > conversationCapturePolicy.maximumRequestBytes
+  ) {
     throw new Error("The conversation request must be a bounded private owned regular file with one link.")
   }
 }
 
 const sameFile = (before: Stats, after: Stats) => {
   checkedFile(after)
-  if (before.dev !== after.dev || before.ino !== after.ino || before.size !== after.size ||
-    before.mtimeMs !== after.mtimeMs || before.ctimeMs !== after.ctimeMs) {
+
+  if (
+    before.dev !== after.dev ||
+    before.ino !== after.ino ||
+    before.size !== after.size ||
+    before.mtimeMs !== after.mtimeMs ||
+    before.ctimeMs !== after.ctimeMs
+  ) {
     throw new Error("The private conversation record changed while it was being read.")
   }
 }
@@ -131,12 +149,14 @@ const writeLockedJson = async (directory: string, value: unknown) => {
     lockfilePath: lockPath,
     stale: 300_000,
     update: 30_000,
-    retries: { retries: 20, factor: 1, minTimeout: 25, maxTimeout: 50 },
+    retries: { retries: 100, factor: 1, minTimeout: 25, maxTimeout: 50, randomize: true },
     fs: {
       ...fs,
       mkdir: (target: PathLike, callback: NoParamCallback) => fs.mkdir(target, { mode: 0o700 }, callback),
     },
-    onCompromised: () => { compromised = true },
+    onCompromised: () => {
+      compromised = true
+    },
   })
   const target = path.join(directory, `${randomUUID()}.json`)
   const staging = path.join(directory, `.${randomUUID()}.part`)
@@ -144,7 +164,12 @@ const writeLockedJson = async (directory: string, value: unknown) => {
   try {
     if (compromised) throw new Error("The conversation state lock was compromised.")
     await privateDirectory(directory, false)
-    const handle = await open(staging, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600)
+
+    const handle = await open(
+      staging,
+      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
+      0o600,
+    )
     stagingExists = true
     try {
       await handle.writeFile(content, "utf8")
@@ -156,21 +181,22 @@ const writeLockedJson = async (directory: string, value: unknown) => {
     await privateDirectory(directory, false)
     await rename(staging, target)
     stagingExists = false
-    return target
   } finally {
     if (stagingExists) {
       const status = await lstat(staging)
       if (status.isFile() && owned(status, 0o600) && status.nlink === 1) await unlink(staging)
     }
+
     await release()
-    if (compromised) throw new Error("The conversation state lock was compromised.")
   }
+
+  if (compromised) throw new Error("The conversation state lock was compromised.")
+
+  return target
 }
 
 export const writeConversationRequest = async (stateDir: string, snapshot: ConversationSnapshot): Promise<string> =>
-  writeLockedJson(
-    await stateDirectories(stateDir, "requests", true), parseConversationSnapshot(snapshot),
-  )
+  writeLockedJson(await stateDirectories(stateDir, "requests", true), parseConversationSnapshot(snapshot))
 
 const assertRequestLocation = (stateDir: string, target: string) => {
   const base = path.join(stateRoot(stateDir), "continuations")
@@ -178,9 +204,15 @@ const assertRequestLocation = (stateDir: string, target: string) => {
     throw new Error("The conversation request path is invalid.")
   }
   const parts = path.relative(base, target).split(path.sep)
-  if (parts.length === 2 && parts[0] === "requests" &&
+
+  if (
+    parts.length === 2 &&
+    parts[0] === "requests" &&
     parts[1] !== undefined &&
-    parts[1].endsWith(".json") && uuid.test(parts[1].slice(0, -5))) return
+    parts[1].endsWith(".json") &&
+    uuid.test(parts[1].slice(0, -5))
+  )
+    return
   throw new Error("The conversation request path is outside the owned continuation store.")
 }
 
@@ -190,11 +222,15 @@ export const readConversationRequest = async (stateDir: string, target: string):
   return parseConversationSnapshot(await readPrivateJson(target))
 }
 
-export const writeConversationChoice = async (stateDir: string, source: FocusedConversationBinding): Promise<string> => {
-  const target = await writeLockedJson(
-    await stateDirectories(stateDir, "choices", true),
-    { schemaVersion: 1, source: parseConversationBinding(source) },
-  )
+export const writeConversationChoice = async (
+  stateDir: string,
+  source: FocusedConversationBinding,
+): Promise<string> => {
+  const target = await writeLockedJson(await stateDirectories(stateDir, "choices", true), {
+    schemaVersion: 1,
+    source: parseConversationBinding(source),
+  })
+
   return `${choicePrefix}${path.basename(target, ".json")}`
 }
 
@@ -202,16 +238,21 @@ const choicePath = async (stateDir: string, token: string) => {
   if (typeof token !== "string" || !token.startsWith(choicePrefix) || !uuid.test(token.slice(choicePrefix.length))) {
     throw new Error("The focused conversation choice token is invalid.")
   }
-  return path.join(
-    await stateDirectories(stateDir, "choices", false),
-    `${token.slice(choicePrefix.length)}.json`,
-  )
+
+  return path.join(await stateDirectories(stateDir, "choices", false), `${token.slice(choicePrefix.length)}.json`)
 }
 
-export const consumeConversationChoice = async (stateDir: string, token: string): Promise<FocusedConversationBinding> => {
+export const consumeConversationChoice = async (
+  stateDir: string,
+  token: string,
+): Promise<FocusedConversationBinding> => {
   const value = await readPrivateJson(await choicePath(stateDir, token), true)
-  if (!isRecord(value) ||
-    value.schemaVersion !== 1 || Object.keys(value).some((key) => !["schemaVersion", "source"].includes(key))) {
+
+  if (
+    !isRecord(value) ||
+    value.schemaVersion !== 1 ||
+    Object.keys(value).some((key) => !["schemaVersion", "source"].includes(key))
+  ) {
     throw new Error("The focused conversation choice is invalid.")
   }
   return parseConversationBinding(value.source)

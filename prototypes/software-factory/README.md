@@ -81,6 +81,7 @@ per gate against its threshold, `GATES` in `coordinator/src/sdlc.ts`); a risk ti
 
 | Gate | When | What it checks |
 |---|---|---|
+| anti-slop | source changes, all worker steps | Core, Effect and Fowler AST rules plus paid Jev questions, before worker completion; see [verification](../../docs/verification.md#anti-slop-linting) |
 | Criteria + evidence | always (floor) | `sdlc_plan` writes `.factory/acceptance.md`; verify writes `AC-n: PASS` lines to `.factory/evidence.md` |
 | Verify after implement | always (floor) | runs the repo's CI commands (`.github/workflows`, `AGENTS.md`) |
 | Security review | always (floor) | `security.ts` |

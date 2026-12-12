@@ -17,6 +17,7 @@
 .env.*
 !.env.example
 node_modules/
+.cache/oxlint-plugin-jev/
 /package-lock.json
 .vitest/
 *.tsbuildinfo

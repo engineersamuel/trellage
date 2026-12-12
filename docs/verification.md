@@ -12,6 +12,52 @@ and installs worktree-aware Lefthook hooks. It does not install or update agent
 harnesses. Lefthook remains the only hook runner; hk is not installed.
 Rust is installed separately, only for the Rust prototype lane.
 
+## anti-slop linting
+
+The pinned [anti-slop](https://github.com/k-mistele/anti-slop) source is in
+`tools/oxlint/`. Its core and Fowler AST rules run on changed lines in the
+normal static gates, staged checks, and `bun run lint`. Effect rules are
+enabled for packages that declare Effect. Existing Oxlint checks still run.
+Vendored source is excluded from first-party static checks.
+
+```sh
+mise exec -- bun run lint:anti-slop
+mise exec -- bun run lint:jev
+```
+
+The first command is free and offline. The second adds paid Jev checks for
+changed JavaScript and TypeScript files. Use `--base REF` to select a comparison
+base, or `--repo PATH` to check another repository. The default compares with
+`origin/main`, `origin/master`, `main`, or `master`, then `HEAD`. Both staged and
+unstaged edits and untracked source files are included. Staged quality checks
+read the staged bytes, not unstaged replacements.
+
+Lefthook runs the paid check before a push, after the affected offline checks.
+It requires `TYPESAFE_API_KEY` or `TYPESAFE_AI_API_KEY` from the process
+environment or the private host `~/.config/trellage/.env.local` (then `.env`).
+The existing host reader requires owner-only file access and rejects symlinks.
+No key is copied into repository or worker files. Jev sends changed source
+files to TypeSafe, not just changed lines; do not run it on restricted code.
+Answers are cached under the target's `node_modules/.cache/oxlint-plugin-jev`.
+AST and Effect findings, missing credentials, and request failures fail the paid
+check. Subjective Fowler model findings are warnings, as upstream recommends.
+Factory publishes them as `factory.lint_warning`. Located file findings apply
+only to changed lines; function questions cover changed functions.
+Files over 200,000 characters fail rather than receive a truncated review.
+Paid checks are not part of CI or `make test`; tests mock transport without sockets.
+
+Factory uses the same rules for all worker steps in Copilot, Claude, and Pi.
+Before a worker can report idle or complete its task, changed source must pass
+the AST and Jev checks. Finish workers are checked before a push too.
+Remote patches are checked after local application.
+Failures appear in `factory.lint_failed` and the worker error; the coordinator
+must fix them before completion. The baseline is shared by workers in the same
+worktree, so starting a new worker does not clear a failed check. Existing branch
+changes are included after a restart. Work without source changes sends no
+model requests. Other languages still use the target repository's own linters.
+
+## Source workspace
+
 To prepare only the source workspace, use Bun 1.4.4 and run:
 
 ```bash

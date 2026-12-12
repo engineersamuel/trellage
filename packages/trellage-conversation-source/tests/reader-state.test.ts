@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
-import { appendFile, chmod, lstat, symlink, writeFile } from "node:fs/promises"
+import { appendFile, chmod, lstat, mkdir, rmdir, symlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { test } from "node:test"
+import { setTimeout } from "node:timers/promises"
 import { captureFocusedConversation } from "../src/conversation-capture.ts"
 import { conversationCapturePolicy } from "../src/conversation-policy.ts"
 import { readStableConversationRecords } from "../src/conversation-reader.ts"
@@ -36,9 +37,12 @@ test("module-relative policy remains unchanged and source budgets are enforced",
   assert.equal(conversationCapturePolicy.maximumTranscriptBytes, 67_108_864)
   assert.equal(conversationCapturePolicy.maximumRequestBytes, 67_108_864)
   assert.equal(Object.isFrozen(conversationCapturePolicy), true)
-  await assert.rejects(readStableConversationRecords(fixture.transcriptPath, [fixture.home], {
-    policy: { ...conversationCapturePolicy, maximumRecordBytes: 10 },
-  }), /record byte limit/)
+  await assert.rejects(
+    readStableConversationRecords(fixture.transcriptPath, [fixture.home], {
+      policy: { ...conversationCapturePolicy, maximumRecordBytes: 10 },
+    }),
+    /record byte limit/,
+  )
 })
 
 test("concurrent private requests retain exact snapshots with owned file modes", async (t) => {
@@ -51,6 +55,26 @@ test("concurrent private requests retain exact snapshots with owned file modes",
     assert.equal((await lstat(path.dirname(requestPath))).mode & 0o7777, 0o700)
     assert.deepEqual(await readConversationRequest(fixture.root, requestPath), snapshot)
   }
+})
+
+test("private requests wait for a busy writer beyond the short retry window", async (t) => {
+  const fixture = await captureFixture(t)
+  const snapshot = await captureFocusedConversation(fixture.context, fixture.dependencies)
+  const firstPath = await writeConversationRequest(fixture.root, snapshot)
+  const lockPath = path.join(path.dirname(firstPath), ".write.lock")
+  await mkdir(lockPath, { mode: 0o700 })
+
+  const releasing = setTimeout(1_000).then(() => rmdir(lockPath))
+  let requestPath: string
+
+  try {
+    requestPath = await writeConversationRequest(fixture.root, snapshot)
+  } finally {
+    await releasing
+  }
+
+  assert.notEqual(requestPath, firstPath)
+  assert.deepEqual(await readConversationRequest(fixture.root, requestPath), snapshot)
 })
 
 test("unowned request locations, links, and public file modes are not repaired or followed", async (t) => {
