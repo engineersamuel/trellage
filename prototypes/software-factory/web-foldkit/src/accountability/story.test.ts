@@ -3,9 +3,19 @@ import { AsyncData } from "foldkit"
 import { Command, given, message, model, story } from "foldkit/story"
 import { Dialog } from "@foldkit/ui"
 import { describe, expect, test } from "vitest"
-import { FetchCalibration, FetchSeries, FetchTable, FetchWorst, SaveLabel, query } from "./command"
+import {
+  FetchCalibration,
+  FetchOutcomes,
+  FetchScorers,
+  FetchSeries,
+  FetchSnapshots,
+  FetchTable,
+  FetchWorst,
+  SaveLabel,
+  query,
+} from "./command"
 import { CONTROLS, toCells } from "./domain"
-import { calibration } from "./fixture"
+import { calibration, outcomeMetrics, scorerRecords, snapshotReport } from "./fixture"
 import { Message } from "./message"
 import { init, update } from "./update"
 
@@ -135,6 +145,46 @@ describe("labels", () => {
       Command.resolve(SaveLabel, Message.FailedLabel({ error: "unknown worker w-1" })),
       Command.expectNone(),
       model((m) => expect(m.maybeLabelError).toEqual(Option.some("unknown worker w-1"))),
+    )
+  })
+})
+
+describe("factory health tab", () => {
+  test("switching to Factory health fetches outcomes, scorers, and snapshots", () => {
+    story(
+      update,
+      given(start),
+      message(Message.SelectedTab({ tab: "health" })),
+      Command.expectExact(FetchOutcomes(), FetchScorers(), FetchSnapshots()),
+      Command.resolveAll(
+        [FetchOutcomes, Message.SucceededFetchOutcomes({ outcomes: outcomeMetrics })],
+        [FetchScorers, Message.SucceededFetchScorers({ scorers: scorerRecords })],
+        [FetchSnapshots, Message.SucceededFetchSnapshots({ snapshots: snapshotReport })],
+      ),
+      model((m) => {
+        expect(m.tab).toBe("health")
+        expect(AsyncData.getData(m.outcomes)).toEqual(Option.some(outcomeMetrics))
+        expect(AsyncData.getData(m.scorers)).toEqual(Option.some(scorerRecords))
+        expect(AsyncData.getData(m.snapshots)).toEqual(Option.some(snapshotReport))
+      }),
+    )
+  })
+
+  test("refreshing Factory health refetches all three endpoints and preserves errors", () => {
+    story(
+      update,
+      given(start),
+      message(Message.ClickedRefreshHealth()),
+      Command.expectExact(FetchOutcomes(), FetchScorers(), FetchSnapshots()),
+      Command.resolveAll(
+        [FetchOutcomes, Message.FailedFetchOutcomes({ error: "metrics offline" })],
+        [FetchScorers, Message.SucceededFetchScorers({ scorers: [] })],
+        [FetchSnapshots, Message.SucceededFetchSnapshots({ snapshots: { snapshots: [], regressions: [] } })],
+      ),
+      model((m) => {
+        expect(m.tab).toBe("health")
+        expect(AsyncData.getError(m.outcomes)).toEqual(Option.some("metrics offline"))
+      }),
     )
   })
 })

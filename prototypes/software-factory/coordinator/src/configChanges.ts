@@ -20,10 +20,20 @@ import { appendInstructions, instructionsPath } from "./shadow.ts"
 export const APPLY = "Apply"
 export const REJECT = "Reject"
 
+export type InfraPrProposal = {
+  kind: "infra_pr"
+  folderId: string
+  title: string
+  task: string
+  reviewers: string[]
+  reason: string
+}
+
 export type Proposal =
   | { kind: "config"; key: string; value: Scalar; reason: string }
   | { kind: "prompt"; name: string; text: string; reason: string }
   | { kind: "instructions"; additions: string[]; reason: string }
+  | InfraPrProposal
 
 const file = (root: string) => path.join(root, "config-proposals.json")
 const rejectedInstructionsFile = (root: string) => path.join(root, "rejected-instruction-proposals.json")
@@ -75,6 +85,12 @@ export const checkProposal = (p: Proposal): void => {
     if (!p.additions.some((l) => l.trim())) throw new Error("instructions additions are empty")
     return
   }
+  if (p.kind === "infra_pr") {
+    if (!p.folderId.trim()) throw new Error("infra_pr folderId is empty")
+    if (!p.title.trim()) throw new Error("infra_pr title is empty")
+    if (!p.task.trim()) throw new Error("infra_pr task is empty")
+    return
+  }
   if (!PROMPT_NAME.test(p.name) || !existsSync(path.join(defaultPromptsDir, `${p.name}.md`)))
     throw new Error(`unknown prompt ${p.name}; see get_factory_config`)
   if (!p.text.trim()) throw new Error("prompt text is empty")
@@ -99,10 +115,15 @@ export const describe = (p: Proposal, evaluation?: Evaluation): { title: string;
           title: `Add ${p.additions.length} rule${p.additions.length === 1 ? "" : "s"} to INSTRUCTIONS.md`,
           summary: `Why: ${p.reason}\n\n${evaluation ? `${describeEvaluation(evaluation)}\n\n` : ""}Apply appends these rules to ${instructionsPath()} (used live by Jev shadow mode and all coordinators).\n\n\`\`\`markdown\n${p.additions.join("\n")}\n\`\`\``,
         }
-      : {
-          title: `Change prompt ${p.name}`,
-          summary: `Why: ${p.reason}\n\n${evaluation ? `${describeEvaluation(evaluation)}\n\n` : ""}Apply writes ${path.join(userPromptsDir(), `${p.name}.md`)} (overrides the shipped prompt; new delivery runs use it).\n\nNew text:\n\`\`\`\n${p.text}\n\`\`\`\n\nCurrent text:\n\`\`\`\n${promptFile(p.name).body}\n\`\`\``,
-        }
+      : p.kind === "infra_pr"
+        ? {
+            title: `Open infra PR: ${p.title}`,
+            summary: `Why: ${p.reason}\n\n${p.reviewers.length ? `CODEOWNERS reviewers: ${p.reviewers.join(", ")}\n\n` : ""}Apply starts a delivery conversation to prepare and open this PR for review.\n\nTask:\n${p.task}`,
+          }
+        : {
+            title: `Change prompt ${p.name}`,
+            summary: `Why: ${p.reason}\n\n${evaluation ? `${describeEvaluation(evaluation)}\n\n` : ""}Apply writes ${path.join(userPromptsDir(), `${p.name}.md`)} (overrides the shipped prompt; new delivery runs use it).\n\nNew text:\n\`\`\`\n${p.text}\n\`\`\`\n\nCurrent text:\n\`\`\`\n${promptFile(p.name).body}\n\`\`\``,
+          }
 
 export const saveProposal = (root: string, approvalId: string, p: Proposal) =>
   writeAll(root, { ...readAll(root), [approvalId]: p })
@@ -111,7 +132,11 @@ export const saveProposal = (root: string, approvalId: string, p: Proposal) =>
 export const isProposal = (root: string, id: string): boolean => id in readAll(root)
 
 /** Apply or drop the proposal an answered decision belongs to. Returns what happened, or null when it is not one. */
-export const settleProposal = (root: string, a: Pick<Approval, "id" | "answer">): string | null => {
+export const settleProposal = (
+  root: string,
+  a: Pick<Approval, "id" | "answer">,
+  hooks?: { onInfraPr?: (p: InfraPrProposal) => void },
+): string | null => {
   const all = readAll(root)
   const p = all[a.id]
   if (!p) return null
@@ -122,7 +147,7 @@ export const settleProposal = (root: string, a: Pick<Approval, "id" | "answer">)
   delete all[a.id]
   writeAll(root, all)
   if (a.answer !== APPLY)
-    return `rejected: ${p.kind === "config" ? p.key : p.kind === "instructions" ? "INSTRUCTIONS.md" : p.name}`
+    return `rejected: ${p.kind === "config" ? p.key : p.kind === "instructions" ? "INSTRUCTIONS.md" : p.kind === "infra_pr" ? p.title : p.name}`
   if (p.kind === "config") {
     configStore().setOverride(p.key, p.value)
     return `applied: ${p.key} = ${JSON.stringify(p.value)}`
@@ -130,6 +155,10 @@ export const settleProposal = (root: string, a: Pick<Approval, "id" | "answer">)
   if (p.kind === "instructions") {
     const added = appendInstructions(p.additions)
     return `applied: ${added.length} rule(s) to ${instructionsPath()}`
+  }
+  if (p.kind === "infra_pr") {
+    hooks?.onInfraPr?.(p)
+    return `started infra PR: ${p.title}`
   }
   const out = path.join(userPromptsDir(), `${p.name}.md`)
   mkdirSync(path.dirname(out), { recursive: true })

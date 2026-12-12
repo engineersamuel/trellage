@@ -239,6 +239,8 @@ renew_context_share = 0.6
 sub_renew_tokens = 200000
 # R31 holistic self-improvement: minimum failures in window before proposing a holistic redraft.
 r31_min_failures = 3
+# R31 per-cluster floor: minimum failures in one root-cause cluster before routing a targeted prompt redraft or infra PR.
+r31_cluster_min_failures = 5
 # R31 redraft line budget: maximum allowed relative line growth (0.0 = net-neutral or shorter).
 r31_budget_growth_max = 0.0
 # R31 snapshot regression: pass-rate drop between consecutive snapshots that flags a revert.

@@ -2,9 +2,33 @@
 import { Schema } from "effect"
 import { AsyncData } from "foldkit"
 import { CONTROLS, Calibration, ControlId, SeriesPoint, WorkerPage } from "../../../shared/accountability"
+import {
+  OutcomeMetrics,
+  ScorerPassRate,
+  SnapshotMetrics,
+  SnapshotRegression,
+  SnapshotReport,
+  WorkerWasteRecord,
+} from "../../../shared/health"
 
-export { CONTROLS, Calibration, ControlId, SeriesPoint, WorkerPage }
+export {
+  CONTROLS,
+  Calibration,
+  ControlId,
+  OutcomeMetrics,
+  ScorerPassRate,
+  SeriesPoint,
+  SnapshotMetrics,
+  SnapshotRegression,
+  SnapshotReport,
+  WorkerPage,
+  WorkerWasteRecord,
+}
 export type { Grade } from "../../../shared/accountability"
+
+export const TABS = ["accountability", "health"] as const
+export const Tab = Schema.Literals(TABS)
+export type Tab = typeof Tab.Type
 
 export const DIMENSIONS = ["model", "harness", "step", "repo", "goal", "modelSource"] as const
 export const Dimension = Schema.Literals(DIMENSIONS)
@@ -38,6 +62,11 @@ export const SeriesAsyncData = AsyncData.Schema(Series, Schema.String)
 export const TableAsyncData = AsyncData.Schema(Table, Schema.String)
 export const WorkerPageAsyncData = AsyncData.Schema(WorkerPage, Schema.String)
 export const CalibrationAsyncData = AsyncData.Schema(CalibrationList, Schema.String)
+export const ScorerList = Schema.Array(WorkerWasteRecord)
+export type ScorerList = typeof ScorerList.Type
+export const OutcomeMetricsAsyncData = AsyncData.Schema(OutcomeMetrics, Schema.String)
+export const ScorerListAsyncData = AsyncData.Schema(ScorerList, Schema.String)
+export const SnapshotReportAsyncData = AsyncData.Schema(SnapshotReport, Schema.String)
 
 /** Pass rates per bucket and value, merged to one rate per value: each point's rate counts n times. */
 export const toCells = (control: ControlId, points: ReadonlyArray<SeriesPoint>): ReadonlyArray<TableCell> => {

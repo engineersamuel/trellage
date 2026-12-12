@@ -8,8 +8,12 @@ import {
   type ControlId,
   DIMENSIONS,
   type Grade,
+  type OutcomeMetrics,
   SCORE,
+  type ScorerList,
   type SeriesPoint,
+  type SnapshotReport,
+  type Tab,
   type TableCell,
 } from "./domain"
 import { Message } from "./message"
@@ -436,6 +440,217 @@ const body = (model: Model, h: HtmlBuilder<Message>): ReadonlyArray<Html> =>
         ),
       ]
 
+// ---------- Factory health ----------
+
+const usd = (value: number | null) => (value === null ? "-" : `$${value.toFixed(2)}`)
+const mins = (value: number | null) => (value === null ? "-" : `${Math.round(value)}m`)
+const num = (value: number | null) => (value === null ? "-" : value.toFixed(1))
+
+const kpi = (label: string, value: string, detail: string, h: HtmlBuilder<Message>): Html =>
+  h.div(
+    [h.Class("fk-health-kpi")],
+    [
+      h.span([h.Class("fk-health-kpi-label")], [label]),
+      h.strong([h.Class("fk-health-kpi-value")], [value]),
+      h.span([h.Class("fk-muted")], [detail]),
+    ],
+  )
+
+const outcomesView = (m: OutcomeMetrics, h: HtmlBuilder<Message>): Html =>
+  h.div(
+    [],
+    [
+      h.div(
+        [h.Class("fk-health-grid")],
+        [
+          kpi("Merged PRs", String(m.mergedPrCount), `${m.workerCount} workers total`, h),
+          kpi("Delivery $/PR", usd(m.deliveryCostPerMergedPr), `delivery spend ${usd(m.deliveryUsd)}`, h),
+          kpi("Total $/PR", usd(m.costPerMergedPr), `all factory ${usd(m.totalUsd)}`, h),
+          kpi("Cycle time", `${mins(m.medianCycleMinutes)} / ${mins(m.p90CycleMinutes)}`, "median / p90", h),
+          kpi("Coord turns / worker", num(m.coordinatorTurnsPerWorker), `${m.coordinatorTurns} coordinator turns`, h),
+          kpi("Waste warnings", String(m.workersWithWasteWarnings), `${m.workersScored} scored workers`, h),
+        ],
+      ),
+      ...(Object.keys(m.scorerPassRates).length > 0
+        ? [
+            h.table(
+              [h.Class("fk-acct-table"), h.AriaLabel("Waste scorer pass rates")],
+              [
+                h.thead(
+                  [],
+                  [
+                    h.tr(
+                      [],
+                      ["scorer", "pass rate", "passed / total"].map((c) => h.th([h.Scope("col")], [c])),
+                    ),
+                  ],
+                ),
+                h.tbody(
+                  [],
+                  Object.entries(m.scorerPassRates).map(([id, rate]) =>
+                    h.keyed("tr")(
+                      id,
+                      [],
+                      [
+                        h.th([h.Scope("row")], [id]),
+                        h.td([], [pct(rate.rate)]),
+                        h.td([], [`${rate.passed} / ${rate.total}`]),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ]
+        : []),
+    ],
+  )
+
+const recentWasteTable = (records: ScorerList, h: HtmlBuilder<Message>): Html => {
+  const flagged = records
+    .filter(
+      (r) =>
+        r.scores.some((s) => !s.passed) || r.metrics.warnings.length > 0 || Object.keys(r.rationales ?? {}).length > 0,
+    )
+    .slice(0, 12)
+  if (flagged.length === 0) {
+    return h.p([h.Class("fk-muted")], ["No waste failures recorded."])
+  }
+  return h.table(
+    [h.Class("fk-acct-table"), h.AriaLabel("Recent waste failures")],
+    [
+      h.thead(
+        [],
+        [
+          h.tr(
+            [],
+            ["subject", "scope", "failing scorers", "rationale"].map((c) => h.th([h.Scope("col")], [c])),
+          ),
+        ],
+      ),
+      h.tbody(
+        [],
+        flagged.map((r) => {
+          const failedAxes = r.scores.filter((s) => !s.passed)
+          const rationaleEntries = Object.entries(r.rationales ?? {})
+          const rationaleText =
+            rationaleEntries.map(([id, text]) => `${id}: ${text}`).join(" · ") || r.metrics.warnings.join(" · ")
+          return h.keyed("tr")(
+            `${r.worker}-${r.at}`,
+            [],
+            [
+              h.td([], [r.worker]),
+              h.td([], [r.scope === "thread" ? "thread" : r.step || "worker"]),
+              h.td([], [failedAxes.map((s) => `${s.id} (${pct(s.probability)})`).join(", ") || "-"]),
+              h.td([h.Class("fk-health-rationale")], [rationaleText || "-"]),
+            ],
+          )
+        }),
+      ),
+    ],
+  )
+}
+
+const snapshotsView = (report: SnapshotReport, h: HtmlBuilder<Message>): Html =>
+  h.div(
+    [],
+    [
+      ...report.regressions.map((reg) =>
+        h.keyed("div")(
+          `${reg.current.key}-${reg.previous.key}`,
+          [h.Class("fk-health-alert"), h.Role("alert")],
+          [
+            h.strong([], [`Regression detected (${reg.current.key} vs ${reg.previous.key})`]),
+            h.p([], [reg.recommendation]),
+          ],
+        ),
+      ),
+      report.snapshots.length === 0
+        ? h.p([h.Class("fk-muted")], ["No prompt/config snapshots recorded yet."])
+        : h.table(
+            [h.Class("fk-acct-table"), h.AriaLabel("R31 snapshots")],
+            [
+              h.thead(
+                [],
+                [
+                  h.tr(
+                    [],
+                    ["snapshot", "workers", "pass rate", "waste", "escapes"].map((c) => h.th([h.Scope("col")], [c])),
+                  ),
+                ],
+              ),
+              h.tbody(
+                [],
+                report.snapshots.map((snap) =>
+                  h.keyed("tr")(
+                    snap.key,
+                    [],
+                    [
+                      h.th([h.Scope("row")], [snap.key]),
+                      h.td([], [String(snap.workers)]),
+                      h.td([], [pct(snap.passRate)]),
+                      h.td([], [String(snap.wasteWarnings)]),
+                      h.td([], [String(snap.escapes)]),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+    ],
+  )
+
+const healthBody = (model: Model, h: HtmlBuilder<Message>): ReadonlyArray<Html> => [
+  section("Outcome metrics", [loading(model.outcomes, "outcome metrics", (m) => outcomesView(m, h), h)], h),
+  section(
+    "Recent waste failures",
+    [loading(model.scorers, "waste scorers", (records) => recentWasteTable(records, h), h)],
+    h,
+  ),
+  section(
+    "Prompt & config snapshots",
+    [loading(model.snapshots, "snapshots", (report) => snapshotsView(report, h), h)],
+    h,
+  ),
+]
+
+const tabButton = (tab: Tab, label: string, current: Tab, h: HtmlBuilder<Message>): Html =>
+  Button.view(
+    {
+      onClick: Message.SelectedTab({ tab }),
+      toView: (attributes) =>
+        h.button(
+          [
+            ...attributes.button,
+            h.Class(current === tab ? "fk-tab fk-tab-active" : "fk-tab"),
+            h.AriaPressed(current === tab ? "true" : "false"),
+          ],
+          [label],
+        ),
+    },
+    h,
+  )
+
+const tabBar = (model: Model, h: HtmlBuilder<Message>): Html =>
+  h.div(
+    [h.Class("fk-acct-tabs")],
+    [
+      tabButton("accountability", "Accountability", model.tab, h),
+      tabButton("health", "Factory health", model.tab, h),
+      ...(model.tab === "health"
+        ? [
+            Button.view(
+              {
+                onClick: Message.ClickedRefreshHealth(),
+                toView: (attributes) => h.button([...attributes.button, h.Class("fk-tab-refresh")], ["Refresh"]),
+              },
+              h,
+            ),
+          ]
+        : []),
+    ],
+  )
+
 const content = (model: Model, render: Dialog.RenderInfo, h: HtmlBuilder<Message>): ReadonlyArray<Html> => [
   h.header(
     [],
@@ -445,8 +660,8 @@ const content = (model: Model, render: Dialog.RenderInfo, h: HtmlBuilder<Message
       h.button([...render.closeButton, h.AriaLabel("Close accountability")], ["✕"]),
     ],
   ),
-  pickers(model, h),
-  ...body(model, h),
+  tabBar(model, h),
+  ...(model.tab === "health" ? healthBody(model, h) : [pickers(model, h), ...body(model, h)]),
 ]
 
 export const view = Submodel.defineView<Model, Message>((model, h) =>

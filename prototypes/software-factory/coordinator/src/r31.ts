@@ -1,13 +1,15 @@
 // Feature #2: Snapshot-attributed holistic self-improvement (R31).
 // Attributes worker outcomes, waste warnings, and post-merge escapes to pinned (promptsId, configId) snapshots,
 // detects snapshot regressions, batches concrete failures, and enforces net-neutral prompt redraft budgets.
+import { existsSync, readFileSync } from "node:fs"
+import path from "node:path"
 import { Effect } from "effect"
 import type { ControlId, Grade } from "../../shared/accountability.ts"
 import type { FactoryConfig } from "./config.ts"
 import { ledgerOf, type LedgerEntry } from "./cos.ts"
 import type { EscapeCase } from "./escapes.ts"
-import { loadPrompt } from "./prompt.ts"
-import type { WorkerWasteRecord } from "./scorers.ts"
+import { defaultPromptsDir, loadPrompt } from "./prompt.ts"
+import { loadScorerCatalog, type WorkerWasteRecord } from "./scorers.ts"
 
 export type SnapshotMetrics = {
   key: string
@@ -30,6 +32,8 @@ export type SnapshotRegression = {
   recommendation: string
 }
 
+export type FailureCategory = "prompt" | "infra" | "review" | "stage"
+
 export type FailureCitation = {
   source: "accountability" | "scorer" | "escape"
   folderId: string | null
@@ -38,6 +42,85 @@ export type FailureCitation = {
   promptsId: string | null
   configId: string | null
   at: number
+  step?: string | null
+  category?: FailureCategory
+  targetPrompt?: string | null
+  rationale?: string | null
+  scorerId?: string | null
+}
+
+export type FailureCluster = {
+  key: string
+  category: FailureCategory
+  targetPrompt: string | null
+  folderId: string | null
+  failures: FailureCitation[]
+  ready: boolean
+}
+
+export type CodeownersRule = {
+  pattern: string
+  owners: string[]
+}
+
+/** Parse a GitHub CODEOWNERS file into ordered pattern → owners rules. */
+export const parseCodeowners = (content: string): CodeownersRule[] => {
+  const rules: CodeownersRule[] = []
+  for (const raw of content.split(/\r?\n/)) {
+    const line = raw.replace(/(^|\s)#.*$/, "").trim()
+    if (!line) continue
+    const parts = line.split(/\s+/)
+    const pattern = parts[0]
+    const owners = parts.slice(1).filter((o) => o.startsWith("@") || o.includes("@"))
+    if (pattern && owners.length) rules.push({ pattern, owners })
+  }
+  return rules
+}
+
+const globToRegExp = (pattern: string): RegExp => {
+  const anchored = pattern.startsWith("/")
+  const dirOnly = pattern.endsWith("/")
+  let body = pattern.replace(/^\/+/, "").replace(/\/+$/, "")
+  body = body
+    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+    .replace(/\*\*\//g, "(?:.*/)?")
+    .replace(/\*\*/g, ".*")
+    .replace(/\*/g, "[^/]*")
+    .replace(/\?/g, "[^/]")
+  const prefix = anchored ? "^" : "(?:^|/)"
+  const suffix = dirOnly ? "(?:/.*)?$" : "(?:$|/.*$)"
+  return new RegExp(`${prefix}${body}${suffix}`)
+}
+
+const matchesCodeownersPattern = (pattern: string, relPath: string): boolean => {
+  if (pattern === "*") return true
+  const normalized = relPath.replace(/^\/+/, "")
+  return globToRegExp(pattern).test(normalized)
+}
+
+/** Resolve GitHub CODEOWNERS reviewers for `changedPaths` (or default `*` owners when omitted). */
+export const resolveCodeowners = (repoPath: string, changedPaths: readonly string[] = []): string[] => {
+  const candidates = [
+    path.join(repoPath, ".github", "CODEOWNERS"),
+    path.join(repoPath, "CODEOWNERS"),
+    path.join(repoPath, "docs", "CODEOWNERS"),
+  ]
+  const file = candidates.find((p) => existsSync(p))
+  if (!file) return []
+  const rules = parseCodeowners(readFileSync(file, "utf8"))
+  if (!rules.length) return []
+  const paths = changedPaths.length ? changedPaths : ["*"]
+  const owners = new Set<string>()
+  for (const target of paths) {
+    let matched: string[] = []
+    for (const rule of rules) {
+      if (target === "*" ? rule.pattern === "*" : matchesCodeownersPattern(rule.pattern, target)) {
+        matched = rule.owners
+      }
+    }
+    for (const o of matched) owners.add(o)
+  }
+  return [...owners]
 }
 
 export type RedraftBudgetCheck = {
@@ -208,6 +291,13 @@ export const checkRedraftBudget = (
   }
 }
 
+const shippedPromptExists = (name: string): boolean => existsSync(path.join(defaultPromptsDir, `${name}.md`))
+
+const stepPromptTarget = (step: string | null): string => {
+  if (step && shippedPromptExists(`steps/${step}`)) return `steps/${step}`
+  return "tasks/implement-rules"
+}
+
 /** Collect concrete failures from calibrated accountability grades, waste scorers, and recorded escapes. */
 export const collectFailureBatch = (input: {
   grades: readonly Grade[]
@@ -218,6 +308,7 @@ export const collectFailureBatch = (input: {
 }): FailureCitation[] => {
   const out: FailureCitation[] = []
   const scoreByWorker = new Map(input.scores.map((s) => [s.worker, s]))
+  const catalogById = new Map(loadScorerCatalog().map((s) => [s.id, s]))
 
   for (const g of input.grades) {
     if (g.stoppedAt < input.since) continue
@@ -232,28 +323,57 @@ export const collectFailureBatch = (input: {
         promptsId: linked?.promptsId ?? null,
         configId: linked?.configId ?? null,
         at: g.stoppedAt,
+        step: g.step ?? null,
+        category: "prompt",
+        targetPrompt: stepPromptTarget(g.step ?? null),
       })
     }
   }
 
   for (const s of input.scores) {
     if (s.at < input.since) continue
-    const failedScorers = s.scores.filter((r) => !r.passed).map((r) => `${r.id} (${r.probability.toFixed(2)})`)
+    const eligibleFailed = s.scores.filter((r) => !r.passed && catalogById.get(r.id)?.selfImprovement !== false)
+    const failedScorers = eligibleFailed.map((r) => `${r.id} (${r.probability.toFixed(2)})`)
     if (s.metrics.warnings.length || failedScorers.length) {
+      const primaryScorer = eligibleFailed[0]?.id ?? null
+      const primarySpec = primaryScorer ? catalogById.get(primaryScorer) : undefined
+      const isInfra =
+        s.metrics.repeatedFailingCommands > 0 ||
+        (primaryScorer === "silent-workaround" && s.metrics.failedToolCalls > 1)
+      const category: FailureCategory =
+        s.scope === "thread" || primaryScorer === "stage-efficiency" ? "stage" : isInfra ? "infra" : "prompt"
+      const targetPrompt =
+        category === "infra"
+          ? null
+          : primarySpec?.targetPrompt && shippedPromptExists(primarySpec.targetPrompt)
+            ? primarySpec.targetPrompt
+            : stepPromptTarget(s.step)
+      const rationale =
+        (primaryScorer ? s.rationales?.[primaryScorer] : undefined) ??
+        Object.values(s.rationales ?? {})[0] ??
+        (s.metrics.warnings.length ? s.metrics.warnings.join("; ") : null)
       out.push({
         source: "scorer",
         folderId: s.folderId,
         id: s.worker,
-        summary: `Worker ${s.worker} (${s.step ?? "step"}) waste: ${[...s.metrics.warnings, ...failedScorers].join("; ")}`,
+        summary: rationale
+          ? `Worker ${s.worker} (${s.step ?? "step"}): ${rationale}`
+          : `Worker ${s.worker} (${s.step ?? "step"}) waste: ${[...s.metrics.warnings, ...failedScorers].join("; ")}`,
         promptsId: s.promptsId,
         configId: s.configId,
         at: s.at,
+        step: s.step,
+        category,
+        targetPrompt,
+        rationale,
+        scorerId: primaryScorer,
       })
     }
   }
 
   for (const e of input.escapes) {
     if (e.at < input.since) continue
+    const targetPrompt = shippedPromptExists("lenses/correctness") ? "lenses/correctness" : "tasks/implement-rules"
     out.push({
       source: "escape",
       folderId: null,
@@ -262,11 +382,37 @@ export const collectFailureBatch = (input: {
       promptsId: e.promptsId,
       configId: e.configId,
       at: e.at,
+      category: "review",
+      targetPrompt,
     })
   }
 
   return out.sort((a, b) => b.at - a.at)
 }
+
+/** Group failures by root-cause category, target prompt, and repo folder to prevent cross-domain prompt rewrites. */
+export const clusterFailureBatch = (failures: readonly FailureCitation[], minClusterSize = 5): FailureCluster[] => {
+  const groups = new Map<string, FailureCluster>()
+  for (const f of failures) {
+    const category: FailureCategory = f.category ?? (f.source === "escape" ? "review" : "prompt")
+    const targetPrompt = f.targetPrompt ?? (category === "infra" ? null : "tasks/implement-rules")
+    const folderId = category === "infra" ? (f.folderId ?? null) : null
+    const key = `${category}:${targetPrompt ?? "infra"}:${folderId ?? "global"}`
+    let g = groups.get(key)
+    if (!g) {
+      g = { key, category, targetPrompt, folderId, failures: [], ready: false }
+      groups.set(key, g)
+    }
+    g.failures.push(f)
+  }
+  return [...groups.values()]
+    .map((g) => ({ ...g, ready: g.failures.length >= minClusterSize }))
+    .sort((a, b) => Number(b.ready) - Number(a.ready) || b.failures.length - a.failures.length)
+}
+
+/** Pick the highest-impact cluster: prefers ready clusters meeting `minClusterSize`, else largest cluster. */
+export const selectR31Cluster = (failures: readonly FailureCitation[], minClusterSize = 5): FailureCluster | null =>
+  clusterFailureBatch(failures, minClusterSize)[0] ?? null
 
 /** Build the holistic redraft prompt payload for a target prompt file. */
 export const buildRedraftPrompt = (
@@ -294,6 +440,8 @@ export type HolisticR31Result = {
   snapshots: SnapshotMetrics[]
   regressions: SnapshotRegression[]
   failures: FailureCitation[]
+  clusters: FailureCluster[]
+  selectedCluster: FailureCluster | null
   redraftProposed: boolean
   reason: string
 }
@@ -313,6 +461,7 @@ export const runHolisticR31 = (input: {
   proposeRedraft?: (
     failures: readonly FailureCitation[],
     snapshots: readonly SnapshotMetrics[],
+    cluster?: FailureCluster | null,
   ) => Promise<{ proposed: boolean; detail: string }>
 }): Effect.Effect<HolisticR31Result, never> =>
   Effect.promise(async () => {
@@ -323,6 +472,8 @@ export const runHolisticR31 = (input: {
         snapshots: [],
         regressions: [],
         failures: [],
+        clusters: [],
+        selectedCluster: null,
         redraftProposed: false,
         reason: "R31 is disabled by config",
       }
@@ -379,12 +530,16 @@ export const runHolisticR31 = (input: {
       escapes,
       since,
     })
+    const clusters = clusterFailureBatch(failures, input.config.cos.r31_cluster_min_failures)
+    const selectedCluster = clusters[0] ?? null
 
     if (failures.length < input.config.cos.r31_min_failures) {
       return {
         snapshots,
         regressions,
         failures,
+        clusters,
+        selectedCluster,
         redraftProposed: false,
         reason: `only ${failures.length} failure(s); need ${input.config.cos.r31_min_failures} before holistic redraft`,
       }
@@ -395,12 +550,14 @@ export const runHolisticR31 = (input: {
         snapshots,
         regressions,
         failures,
+        clusters,
+        selectedCluster,
         redraftProposed: false,
         reason: `${failures.length} failures ready for holistic redraft`,
       }
     }
 
-    const res = await input.proposeRedraft(failures, snapshots)
+    const res = await input.proposeRedraft(failures, snapshots, selectedCluster)
     const previousRedraft = holisticHistory.find((entry) => entry.action === "holistic prompt redraft")
     if (
       !previousRedraft ||
@@ -423,6 +580,8 @@ export const runHolisticR31 = (input: {
       snapshots,
       regressions,
       failures,
+      clusters,
+      selectedCluster,
       redraftProposed: res.proposed,
       reason: res.detail,
     }
