@@ -402,7 +402,11 @@ class RepositoryTests(unittest.TestCase):
             patch.object(checks, "run_command", return_value={"exitCode": 0}),
             patch.object(checks, "write_report"),
         ):
-            for added, expected in [(set(), True), ({"exports:source.ts:new"}, False)]:
+            for added, expected in [
+                (set(), True),
+                ({"exports:tools/oxlint/oxlint-plugin-jev/dist/index.mjs:thirdParty"}, True),
+                ({"exports:source.ts:new"}, False),
+            ]:
                 with (
                     self.subTest(added=added),
                     patch.object(

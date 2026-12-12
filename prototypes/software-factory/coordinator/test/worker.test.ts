@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os"
 import path from "node:path"
 import type { PermissionHandler } from "@github/copilot-sdk"
-import { Factory, Worker } from "../src/factory.ts"
+import { Factory, Worker, finishPermissions as finishGate, withLintGate } from "../src/factory.ts"
 
 type Request = Parameters<PermissionHandler>[0]
 type Invocation = Parameters<PermissionHandler>[1]
@@ -39,6 +39,101 @@ test("onDone fires once, on the first idle after the task's turn starts", () => 
   w.observe(factory, ev("assistant.turn_start"))
   w.observe(factory, ev("session.idle"))
   expect(done).toEqual(["w1"])
+})
+
+test("lint holds idle, waiters and task-end hooks until it passes", async () => {
+  const w = new Worker("lint-pass", "impl", "worker", "native", "/tmp/h", "task", as<Client>({}), "m")
+  const pending = Promise.withResolvers<void>()
+
+  const done: string[] = []
+
+  w.beforeIdle = () => pending.promise
+  w.onDone = (worker) => done.push(worker.id)
+  w.receive(factory, ev("assistant.turn_start"))
+
+  const idle = w.waitIdle(5_000)
+
+  w.receive(factory, ev("session.idle"))
+  expect(w.status).toBe("running")
+  expect(done).toEqual([])
+  pending.resolve()
+  expect(await idle).toBe(true)
+  expect(w.status).toBe("idle")
+  expect(done).toEqual(["lint-pass"])
+})
+
+test("failed lint returns diagnostics, does not complete the task, and can pass after a fix", async () => {
+  const w = new Worker("lint-fail", "impl", "worker", "native", "/tmp/h", "task", as<Client>({}), "m")
+  const done: string[] = []
+
+  w.beforeIdle = async () => {
+    throw new Error("anti-slop/no-conditional-spread: use a complete value")
+  }
+
+  w.onDone = (worker) => done.push(worker.id)
+  w.receive(factory, ev("assistant.turn_start"))
+
+  const failed = w.waitIdle(5_000)
+
+  w.receive(factory, ev("session.idle"))
+  expect(await failed).toBe(true)
+  expect(w.status).toBe("error")
+  expect(w.lastError).toContain("no-conditional-spread")
+  expect(done).toEqual([])
+  await Promise.resolve()
+  w.beforeIdle = async () => {}
+
+  w.receive(factory, ev("assistant.turn_start"))
+
+  const fixed = w.waitIdle(5_000)
+
+  w.receive(factory, ev("session.idle"))
+  expect(await fixed).toBe(true)
+  expect(done).toEqual(["lint-fail"])
+})
+
+test("stopping a worker during lint does not publish a later successful completion", async () => {
+  const w = new Worker("lint-stop", "impl", "worker", "native", "/tmp/h", "task", as<Client>({}), "m")
+  const pending = Promise.withResolvers<void>()
+
+  const done: string[] = []
+
+  w.beforeIdle = () => pending.promise
+  w.onDone = (worker) => done.push(worker.id)
+  w.receive(factory, ev("assistant.turn_start"))
+  w.receive(factory, ev("session.idle"))
+  w.status = "stopped"
+  pending.resolve()
+  await pending.promise
+  expect(w.status).toBe("stopped")
+  expect(done).toEqual([])
+})
+
+test("a new turn that finishes during lint gets its own check before idle", async () => {
+  const w = new Worker("lint-next", "impl", "worker", "native", "/tmp/h", "task", as<Client>({}), "m")
+  const pending = Promise.withResolvers<void>()
+
+  let checks = 0
+
+  w.session = as<Worker["session"]>({ send: async () => {} })
+  w.beforeIdle = async () => {
+    checks++
+
+    if (checks === 1) await pending.promise
+  }
+
+  w.receive(factory, ev("assistant.turn_start"))
+
+  const idle = w.waitIdle(5_000)
+
+  w.receive(factory, ev("session.idle"))
+  await w.send("next turn")
+  w.receive(factory, ev("assistant.turn_start"))
+  w.receive(factory, ev("session.idle"))
+  pending.resolve()
+  expect(await idle).toBe(true)
+  expect(checks).toBe(2)
+  expect(w.status).toBe("idle")
 })
 
 test("a worker whose first prompt fails is stopped and unregistered, and the error is rethrown", async () => {
@@ -79,6 +174,26 @@ test("finish workers push only their branch, may edit files, and never merge", a
   expect(decision(gate(shell("git push --force origin factory/x"), inv)).kind).toBe("reject")
   expect(decision(gate(shell("gh pr merge"), inv)).kind).toBe("reject")
   expect(gate(write, inv)).toEqual({ kind: "approve-once" })
+})
+
+test("finish lint blocks a push before it consumes a grant, but does not block ordinary checks", async () => {
+  const grant = { id: "lint-grant", scopeId: "s", branch: "factory/x", pushes: 0 }
+
+  let fails = true
+
+  const gate = withLintGate(async () => {
+    if (fails) throw new Error("anti-slop: fix the cast")
+  }, finishGate(grant))
+
+  expect(decision(await gate(shell("git push -u origin factory/x"), inv))).toEqual({
+    kind: "reject",
+    feedback: "Error: anti-slop: fix the cast",
+  })
+  expect(grant.pushes).toBe(0)
+  expect(await gate(shell("bun test"), inv)).toEqual({ kind: "approve-once" })
+  fails = false
+  expect(await gate(shell("git push -u origin factory/x"), inv)).toEqual({ kind: "approve-once" })
+  expect(grant.pushes).toBe(1)
 })
 
 test("finish workers may --force-with-lease their branch while the setting is on; unchecking it applies at the next push", async () => {
@@ -503,7 +618,7 @@ test("UI implement with routing.implement_model set still launches on claude-opu
   f.lowComplexity = async () => ({ p: 0.1, ui: true })
   f.routeModel = async () => ({ id: "impl-sentinel", confidence: 0.5, routedBy: "jev", ranked: ["impl-sentinel"] })
   f.prepareSpawn = () => ({
-    workdir: "/tmp/wt",
+    workdir: mkdtempSync(path.join(tmpdir(), "sf-ui-work-")),
     setup: { skillDirectories: [], extraPath: [], prefix: "" },
     skills: [],
   })

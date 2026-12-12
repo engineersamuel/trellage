@@ -28,6 +28,8 @@ const spawnFactory = () => {
     spawn: Factory["spawn"]
   }
   const spy = f as unknown as Spy
+  const workdir = mkdtempSync(path.join(tmpdir(), "sf-role-work-"))
+
   const configs: SessionConfig[] = []
   const session = {
     send: async () => {},
@@ -41,7 +43,7 @@ const spawnFactory = () => {
   spy.isUiImplement = async () => false
   spy.spawnModel = async () => ({ model: "gpt-x", source: { kind: "pinned" } })
   spy.prepareSpawn = () => ({
-    workdir: "/tmp/work",
+    workdir,
     setup: { skillDirectories: [], extraPath: [], prefix: "" },
     skills: [],
   })

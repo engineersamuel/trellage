@@ -140,8 +140,10 @@ test("spawn under a profile: Claude SDK gets claude_worker, reviewers keep their
   f.lowComplexity = async () => ({ p: 0.1, ui: false })
   f.routeModel = async () => ({ id: "claude-opus-5.5", confidence: 0.6, routedBy: "jev", ranked: ["claude-opus-5.5"] })
   f.acceptsThinking = async () => true
+  const workdir = dir()
+
   f.prepareSpawn = () => ({
-    workdir: "/tmp/wt",
+    workdir,
     setup: { skillDirectories: [], extraPath: [], prefix: "" },
     skills: [],
   })

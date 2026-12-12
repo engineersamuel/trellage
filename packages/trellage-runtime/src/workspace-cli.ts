@@ -198,20 +198,19 @@ async function installFrozenDependencies(
       cancellation.signal.throwIfAborted()
       let diagnostics = ""
       let normalFailure = false
-      const child = spawn(
-        bunExecutable(),
-        [
-          "--no-env-file",
-          "install",
-          "--frozen-lockfile",
-          "--ignore-scripts",
-          "--no-progress",
-          ...(scope === DependencyScope.Runtime ? ["--production"] : []),
-          `--backend=${backend}`,
-          `--config=${path.join(root, "bunfig.toml")}`,
-        ],
-        { cwd: root, env: { ...env, HOME: installHome }, stdio: ["ignore", 2, "pipe"], signal: cancellation.signal },
-      )
+
+      const args = ["--no-env-file", "install", "--frozen-lockfile", "--ignore-scripts", "--no-progress"]
+
+      if (scope === DependencyScope.Runtime) args.push("--production", "--filter", "!oxlint-plugin-jev")
+
+      args.push(`--backend=${backend}`, `--config=${path.join(root, "bunfig.toml")}`)
+
+      const child = spawn(bunExecutable(), args, {
+        cwd: root,
+        env: { ...env, HOME: installHome },
+        stdio: ["ignore", 2, "pipe"],
+        signal: cancellation.signal,
+      })
       child.stderr!.on("data", (data: Buffer) => {
         diagnostics += data.toString()
         process.stderr.write(data)

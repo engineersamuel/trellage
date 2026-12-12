@@ -5,6 +5,8 @@ pre-commit:
     - name: format staged files
       glob: "*.{ts,tsx,js,jsx,mjs,cjs,json,jsonc}"
       exclude:
+        - "tools/oxlint/anti-slop/**"
+        - "tools/oxlint/oxlint-plugin-jev/**"
         - "prototypes/software-factory/web-foldkit/repos/**"
         - "reports/**"
         - ".quality-results/**"
@@ -24,3 +26,5 @@ pre-push:
   jobs:
     - name: affected quality checks
       run: mise run quality:push
+    - name: anti-slop Jev checks
+      run: mise exec -- bun --no-env-file scripts/anti-slop.ts --jev
