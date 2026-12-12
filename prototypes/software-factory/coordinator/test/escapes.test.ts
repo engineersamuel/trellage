@@ -3,7 +3,7 @@ import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { setDecisionEngine } from "../src/decide.ts"
-import { hasEscape, listEscapes, parseRevertLog, recordEscape } from "../src/escapes.ts"
+import { hasEscape, listEscapes, parseRevertLog, recordEscape, resolveCommitAttribution } from "../src/escapes.ts"
 import { describeEvaluation, evaluatePrompt } from "../src/promptEval.ts"
 
 test("recordEscape deduplicates by kind + repo + commit and lists newest first", () => {
@@ -123,4 +123,42 @@ test("evaluatePrompt replays lenses/* and gates/* proposals against recorded esc
     fetchMock.mockRestore()
     setDecisionEngine("jev")
   }
+})
+
+test("resolveCommitAttribution links revert commits to originating thread and snapshot ids", () => {
+  const bySha = resolveCommitAttribution({
+    repo: "/repo/a",
+    targetCommit: "bbbb2222222",
+    subject: 'Revert "Add cache"',
+    threads: [
+      {
+        id: "t-1",
+        title: "Add cache",
+        mergedSha: "bbbb2222222999999",
+        mergedPr: "https://github.com/org/repo/pull/42",
+        repoPath: "/repo/a",
+      },
+    ],
+    scores: [{ threadId: "t-1", at: 100, configId: "cfg-1", promptsId: "p-1" }],
+    sdlcForThread: () => ({ criteria: ["AC-1: cache hits"] }),
+  })
+  expect(bySha).toEqual({
+    threadId: "t-1",
+    prUrl: "https://github.com/org/repo/pull/42",
+    configId: "cfg-1",
+    promptsId: "p-1",
+    criteria: ["AC-1: cache hits"],
+  })
+
+  const byPr = resolveCommitAttribution({
+    repo: "/repo/a",
+    targetCommit: "deadbeef123",
+    subject: 'Revert "Fix auth (#99)"',
+    threads: [{ id: "t-2", title: "Auth", mergedPr: "https://github.com/org/repo/pull/99", repoPath: "/repo/a" }],
+    scores: [],
+    sdlcForThread: () => ({ configId: "cfg-2", promptsId: "p-2", criteria: [] }),
+  })
+  expect(byPr.threadId).toBe("t-2")
+  expect(byPr.promptsId).toBe("p-2")
+  expect(byPr.configId).toBe("cfg-2")
 })

@@ -812,12 +812,13 @@ export const blockersOf = (root: string): BlockerStore => {
   return s
 }
 
-/** R33: weekly digest of recurring hands-on ops blockers across conversations. */
+/** R33: weekly digest of recurring hands-on ops blockers across conversations, with optional infra-PR proposals. */
 export const r33Tick = (opts: {
   blockers: BlockerStore
   state: CosState
   ledger: Ledger
   notify: (digest: string, clusters: BlockerCluster[]) => void
+  proposeInfraPr?: (cluster: BlockerCluster) => void
   now?: number
   force?: boolean
   publish?: (e: LedgerEntry) => void
@@ -841,6 +842,11 @@ export const r33Tick = (opts: {
       }).trim(),
     )
     opts.notify(lines.join("\n"), found)
+    if (opts.proposeInfraPr) {
+      for (const cluster of found) {
+        if (cluster.count >= 3 && cluster.threadCount >= 2) opts.proposeInfraPr(cluster)
+      }
+    }
   }
   const entry = opts.ledger.add(
     {

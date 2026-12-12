@@ -10,6 +10,8 @@ import {
   ScorerDb,
   analyzeWorkerWaste,
   computeOutcomeMetrics,
+  loadScorerCatalog,
+  scoreCompletedThread,
   scoreCompletedWorker,
   shouldSampleWorker,
   type SystemOneFn,
@@ -237,4 +239,180 @@ test("computeOutcomeMetrics normalizes cost per merged PR, cycle time, coordinat
   expect(out.coordinatorTurnsPerWorker).toBe(4)
   expect(out.scorerPassRates["redundant-tests"].rate).toBe(1)
   expect(out.scorerPassRates["tool-efficiency"].rate).toBe(0)
+})
+
+test("computeOutcomeMetrics excludes abandoned cleaned worktrees when mergedThreadIds is given and separates deliveryUsd", () => {
+  const threads: Thread[] = [
+    {
+      id: "t-merged",
+      title: "Verified merge",
+      createdAt: 0,
+      mergedAt: 15 * 60_000,
+      cleanedAt: 20 * 60_000,
+      folderId: "f1",
+      worktree: "/wt/1",
+    },
+    {
+      id: "t-abandoned",
+      title: "Cleaned but abandoned",
+      createdAt: 0,
+      cleanedAt: 10 * 60_000,
+      folderId: "f1",
+      worktree: "/wt/2",
+    },
+  ]
+  const zero = {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    totalTokens: 0,
+    calls: 0,
+    aicReported: 0,
+    aicEstimated: 0,
+    aic: 0,
+    usd: 0,
+    unpricedCalls: 0,
+  }
+  const costs = new Map<string, AgentCost>([
+    [
+      "desk",
+      {
+        id: "desk",
+        name: "desk",
+        role: "coordinator",
+        owner: "",
+        step: "",
+        harness: "copilot",
+        own: { ...zero, usd: 8, calls: 4 },
+        total: { ...zero, usd: 8, calls: 4 },
+        byModel: {},
+        children: [],
+      },
+    ],
+    [
+      "sub-t-merged",
+      {
+        id: "sub-t-merged",
+        name: "sub",
+        role: "sub-coordinator",
+        owner: "desk",
+        step: "",
+        harness: "copilot",
+        own: { ...zero, usd: 1, calls: 2 },
+        total: { ...zero, usd: 3, calls: 4 },
+        byModel: {},
+        children: [],
+      },
+    ],
+    [
+      "w-1",
+      {
+        id: "w-1",
+        name: "w-1",
+        role: "worker",
+        owner: "sub-t-merged",
+        step: "implement",
+        harness: "copilot",
+        own: { ...zero, usd: 2, calls: 2 },
+        total: { ...zero, usd: 2, calls: 2 },
+        byModel: {},
+        children: [],
+      },
+    ],
+  ])
+
+  const out = computeOutcomeMetrics({
+    threads,
+    costs,
+    records: [],
+    coordinatorTurns: 6,
+    workerCount: 1,
+    mergedThreadIds: new Set(["t-merged"]),
+  })
+  expect(out.mergedPrCount).toBe(1)
+  expect(out.totalUsd).toBe(11)
+  expect(out.costPerMergedPr).toBe(11)
+  expect(out.deliveryUsd).toBe(3)
+  expect(out.deliveryCostPerMergedPr).toBe(3)
+  expect(out.medianCycleMinutes).toBe(15)
+})
+
+test("scorer catalog loads TOML metadata, gates N/A steps/no-diff, saves rationales, and scores threads", async () => {
+  const workerSpecs = loadScorerCatalog("worker")
+  const threadSpecs = loadScorerCatalog("thread")
+  expect(workerSpecs.map((s) => s.id)).toEqual(["redundant-tests", "tool-efficiency", "silent-workaround"])
+  expect(threadSpecs.map((s) => s.id)).toContain("stage-efficiency")
+
+  const dir = mkdtempSync(path.join(tmpdir(), "sf-scorer-cat-"))
+  const db = new ScorerDb(path.join(dir, "scorers.db"))
+  const cfg = { ...factoryConfig(), scorers: { ...factoryConfig().scorers, sample_rate: 1 } }
+  const askedQuestions: string[][] = []
+  const fakeAsk: SystemOneFn = (async (req: { questions: Record<string, unknown> }) => {
+    askedQuestions.push(Object.keys(req.questions))
+    return {
+      answers: {
+        "tool-efficiency": { noul: 0.15 },
+        "silent-workaround": { noul: 0.9 },
+        "stage-efficiency": { noul: 0.25 },
+      },
+    }
+  }) as unknown as SystemOneFn
+
+  const workerRec = await Effect.runPromise(
+    scoreCompletedWorker(
+      {
+        workerId: "w-plan-1",
+        threadId: "t-1",
+        folderId: "f1",
+        step: "plan",
+        task: "Plan feature",
+        lastMessage: "Plan ready",
+        configId: "cfg-1",
+        promptsId: "p-1",
+        store: {
+          load: () => [
+            ev(1, "tool.execution_start", { toolName: "view", arguments: { path: "a.ts" } }),
+            ev(2, "tool.execution_start", { toolName: "view", arguments: { path: "a.ts" } }),
+          ],
+        },
+        db,
+        diff: [],
+        at: 100,
+      },
+      cfg,
+      { available: () => true, ask: fakeAsk, record: () => {} },
+    ),
+  )
+  // redundant-tests is skipped (N/A) on plan step / no diff.
+  expect(askedQuestions[0]).toEqual(["tool-efficiency", "silent-workaround"])
+  expect(workerRec?.skippedScorers).toEqual(["redundant-tests"])
+  expect(workerRec?.rationales?.["tool-efficiency"]).toContain("tool-efficiency failed")
+  expect(db.get("w-plan-1")?.rationales?.["tool-efficiency"]).toContain("duplicate reads=1")
+
+  const threadRec = await Effect.runPromise(
+    scoreCompletedThread(
+      {
+        threadId: "t-1",
+        folderId: "f1",
+        title: "Add feature",
+        configId: "cfg-1",
+        promptsId: "p-1",
+        workerRecords: workerRec ? [workerRec] : [],
+        reviewRounds: 3,
+        humanEscalations: 2,
+        cycleMinutes: 45,
+        merged: true,
+        db,
+        at: 200,
+      },
+      cfg,
+      { available: () => true, ask: fakeAsk, record: () => {} },
+    ),
+  )
+  expect(threadRec?.scope).toBe("thread")
+  expect(threadRec?.scores).toEqual([{ id: "stage-efficiency", probability: 0.25, passed: false }])
+  expect(threadRec?.metrics.warnings.some((w) => w.includes("review-fix loops"))).toBe(true)
+  expect(db.get("thread:t-1")?.rationales?.["stage-efficiency"]).toContain("reviewRounds=3")
+  db.close()
 })

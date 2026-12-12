@@ -41,6 +41,9 @@ export type Thread = {
   title: string
   createdAt: number
   folderId: string
+  /** Set when the thread's PR was verified merged into main. */ mergedAt?: number
+  /** Verified merge commit SHA on main when known. */ mergedSha?: string
+  /** Verified merged PR URL or number when known. */ mergedPr?: string
   /** Set when the merged worktree was removed. */ cleanedAt?: number
   /** Set when hidden from the org canvas. */ archivedAt?: number
   /** General chat that started this repo conversation; its report goes back there. */ parentThreadId?: string
@@ -249,7 +252,15 @@ export class Threads {
 
   update(id: string, patch: Partial<Thread>): Thread | undefined {
     const t = this.get(id)
-    if (t) Object.assign(t, { title: patch.title ?? t.title }, patch.cleanedAt ? { cleanedAt: patch.cleanedAt } : {})
+    if (t)
+      Object.assign(
+        t,
+        { title: patch.title ?? t.title },
+        patch.cleanedAt ? { cleanedAt: patch.cleanedAt } : {},
+        patch.mergedAt ? { mergedAt: patch.mergedAt } : {},
+        patch.mergedSha ? { mergedSha: patch.mergedSha } : {},
+        patch.mergedPr ? { mergedPr: patch.mergedPr } : {},
+      )
     if (t && "archivedAt" in patch) {
       if (patch.archivedAt) t.archivedAt = patch.archivedAt
       else delete t.archivedAt

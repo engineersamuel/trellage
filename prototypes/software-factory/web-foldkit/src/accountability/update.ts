@@ -2,7 +2,16 @@ import { Option, Result } from "effect"
 import { AsyncData, Update } from "foldkit"
 import { modifyFields } from "foldkit/struct"
 import { Dialog } from "@foldkit/ui"
-import { FetchCalibration, FetchSeries, FetchTable, FetchWorst, SaveLabel } from "./command"
+import {
+  FetchCalibration,
+  FetchOutcomes,
+  FetchScorers,
+  FetchSeries,
+  FetchSnapshots,
+  FetchTable,
+  FetchWorst,
+  SaveLabel,
+} from "./command"
 import { SCORE } from "./domain"
 import { Message } from "./message"
 import type { Model } from "./model"
@@ -16,6 +25,7 @@ export const DIALOG_ID = "accountability"
 export const init = (): UpdateReturn => ({
   model: {
     dialog: Dialog.init({ id: DIALOG_ID }),
+    tab: "accountability",
     dimension: "model",
     bucket: "day",
     from: "",
@@ -26,6 +36,9 @@ export const init = (): UpdateReturn => ({
     worst: AsyncData.Idle(),
     calibration: AsyncData.Idle(),
     maybeLabelError: Option.none(),
+    outcomes: AsyncData.Idle(),
+    scorers: AsyncData.Idle(),
+    snapshots: AsyncData.Idle(),
   },
 })
 
@@ -79,6 +92,16 @@ const pick = (model: Model, next: Model, what: { table: boolean; worst: boolean 
   commands: [fetchSeries(next), ...(what.table ? [fetchTable(next)] : []), ...(what.worst ? [fetchWorst(next)] : [])],
 })
 
+const loadHealth = (model: Model): UpdateReturn => ({
+  model: modifyFields(model, {
+    tab: () => "health",
+    outcomes: reload,
+    scorers: reload,
+    snapshots: reload,
+  }),
+  commands: [FetchOutcomes(), FetchScorers(), FetchSnapshots()],
+})
+
 /** Opening loads every panel fresh. */
 const open: Step = (model) =>
   Update.combine(modifyFields(model, { series: reload, table: reload, worst: reload, calibration: reload }), [
@@ -97,6 +120,13 @@ export const update = (model: Model, message: Message): UpdateReturn =>
     ClickedOpenAccountability: () => (model.dialog.isOpen ? dialogStep(Dialog.close)(model) : open(model)),
     ClickedWorker: () => ({ model }),
     GotDialogMessage: ({ message: dialogMessage }) => foldDialog(model, dialogMessage),
+    SelectedTab: ({ tab }) =>
+      tab === model.tab
+        ? { model }
+        : tab === "health"
+          ? loadHealth(model)
+          : { model: modifyFields(model, { tab: () => tab }) },
+    ClickedRefreshHealth: () => loadHealth(model),
     SelectedDimension: ({ value }) =>
       pick(model, modifyFields(model, { dimension: () => value }), { table: true, worst: false }),
     SelectedBucket: ({ value }) =>
@@ -128,6 +158,24 @@ export const update = (model: Model, message: Message): UpdateReturn =>
     }),
     FailedFetchCalibration: ({ error }) => ({
       model: modifyFields(model, { calibration: (c) => fail(c, error) }),
+    }),
+    SucceededFetchOutcomes: ({ outcomes }) => ({
+      model: modifyFields(model, { outcomes: () => AsyncData.succeed(outcomes) }),
+    }),
+    FailedFetchOutcomes: ({ error }) => ({
+      model: modifyFields(model, { outcomes: (c) => fail(c, error) }),
+    }),
+    SucceededFetchScorers: ({ scorers }) => ({
+      model: modifyFields(model, { scorers: () => AsyncData.succeed(scorers) }),
+    }),
+    FailedFetchScorers: ({ error }) => ({
+      model: modifyFields(model, { scorers: (c) => fail(c, error) }),
+    }),
+    SucceededFetchSnapshots: ({ snapshots }) => ({
+      model: modifyFields(model, { snapshots: () => AsyncData.succeed(snapshots) }),
+    }),
+    FailedFetchSnapshots: ({ error }) => ({
+      model: modifyFields(model, { snapshots: (c) => fail(c, error) }),
     }),
     ClickedLabel: ({ worker, control, label }) => ({
       model: modifyFields(model, { maybeLabelError: () => Option.none() }),

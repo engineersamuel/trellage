@@ -34,9 +34,18 @@ import type { Model } from "../model"
 import { document } from "../settings/fixture"
 import { update as appUpdate, init } from "../update"
 import { view as appView } from "../view"
-import { FetchCalibration, FetchSeries, FetchTable, FetchWorst, SaveLabel } from "./command"
+import {
+  FetchCalibration,
+  FetchOutcomes,
+  FetchScorers,
+  FetchSeries,
+  FetchSnapshots,
+  FetchTable,
+  FetchWorst,
+  SaveLabel,
+} from "./command"
 import { type CalibrationList, type Grade, type SeriesPoint, toCells } from "./domain"
-import { calibration, grade, series } from "./fixture"
+import { calibration, grade, outcomeMetrics, scorerRecords, series, snapshotReport } from "./fixture"
 import { Message } from "./message"
 import * as Accountability from "."
 import { update } from "./update"
@@ -237,6 +246,31 @@ describe("accountability view", () => {
       expect(role("status")).toHaveText("No graded workers yet. Run `sf accountability backfill`."),
       expect(role("table", { name: "Worst workers" })).toBeAbsent(),
       expect(selector(".fk-acct-svg")).toBeAbsent(),
+    )
+  })
+
+  test("Factory health tab shows outcome KPIs, waste scorer rationales, and snapshot regressions", () => {
+    scene(
+      { update, view },
+      given(start),
+      ...open({ series, rows: worst, calibration }),
+      click(role("button", { name: "Factory health" })),
+      Command.resolveAll(
+        [FetchOutcomes, Message.SucceededFetchOutcomes({ outcomes: outcomeMetrics })],
+        [FetchScorers, Message.SucceededFetchScorers({ scorers: scorerRecords })],
+        [FetchSnapshots, Message.SucceededFetchSnapshots({ snapshots: snapshotReport })],
+      ),
+      expect(role("heading", { name: "Outcome metrics" })).toExist(),
+      expect(
+        within(role("table", { name: "Waste scorer pass rates" }), role("row", { name: /^stage-efficiency/ })),
+      ).toContainText("83%5 / 6"),
+      expect(
+        within(role("table", { name: "Recent waste failures" }), role("row", { name: /^sub-t1-w2/ })),
+      ).toContainText("Added three overlapping unit tests for the same parser branch."),
+      expect(role("alert")).toContainText("Consider rolling back p-v2/c-v1 to p-v1/c-v1"),
+      expect(within(role("table", { name: "R31 snapshots" }), role("row", { name: /^p-v2\/c-v1/ }))).toContainText(
+        "1060%31",
+      ),
     )
   })
 })

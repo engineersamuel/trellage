@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { Effect } from "effect"
-import { mkdtempSync } from "node:fs"
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { factoryConfig } from "../src/config.ts"
@@ -11,8 +11,11 @@ import {
   attributeSnapshots,
   buildRedraftPrompt,
   checkRedraftBudget,
+  clusterFailureBatch,
   collectFailureBatch,
   detectSnapshotRegressions,
+  parseCodeowners,
+  resolveCodeowners,
   runHolisticR31,
 } from "../src/r31.ts"
 import type { WorkerWasteRecord } from "../src/scorers.ts"
@@ -238,5 +241,50 @@ describe("Feature #2: snapshot-attributed holistic R31", () => {
         .list(100)
         .filter((entry) => entry.rule === "R31H" && entry.action === "holistic prompt redraft"),
     ).toHaveLength(1)
+  })
+
+  test("clusterFailureBatch routes infra, stage, and review failures separately and resolves CODEOWNERS", () => {
+    const now = Date.now()
+    const infraScores: WorkerWasteRecord[] = Array.from({ length: 5 }, (_, i) => ({
+      ...mkScore(`w-infra-${i}`, "p-1", false, now - i * 1000, ["repeated failing commands: bun test (3x)"]),
+      metrics: {
+        ...mkScore(`w-infra-${i}`, "p-1", false, now).metrics,
+        repeatedFailingCommands: 2,
+        warnings: ["repeated failing commands: bun test (3x)"],
+      },
+    }))
+    const stageScore: WorkerWasteRecord = {
+      ...mkScore("thread:t-1", "p-1", false, now - 500, ["repeated review-fix loops (3 review rounds)"]),
+      scope: "thread",
+      step: "thread",
+      scores: [{ id: "stage-efficiency", probability: 0.2, passed: false }],
+    }
+    const batch = collectFailureBatch({
+      grades: [],
+      calibrated: new Set(),
+      scores: [...infraScores, stageScore],
+      escapes: [],
+      since: now - 60_000,
+    })
+    const clusters = clusterFailureBatch(batch, 5)
+    expect(clusters[0]?.category).toBe("infra")
+    expect(clusters[0]?.ready).toBe(true)
+    expect(clusters[0]?.targetPrompt).toBeNull()
+    const stageCluster = clusters.find((c) => c.category === "stage")
+    expect(stageCluster?.targetPrompt).toBe("sub-coordinator")
+    expect(stageCluster?.ready).toBe(false)
+
+    const repo = mkdtempSync(path.join(tmpdir(), "sf-codeowners-"))
+    mkdirSync(path.join(repo, ".github"), { recursive: true })
+    writeFileSync(
+      path.join(repo, ".github", "CODEOWNERS"),
+      "# Default\n* @default-owner\nprototypes/software-factory/ @factory-team @alice\n",
+    )
+    expect(parseCodeowners("* @a\n*.ts @b").length).toBe(2)
+    expect(resolveCodeowners(repo)).toEqual(["@default-owner"])
+    expect(resolveCodeowners(repo, ["prototypes/software-factory/coordinator/src/r31.ts"])).toEqual([
+      "@factory-team",
+      "@alice",
+    ])
   })
 })
