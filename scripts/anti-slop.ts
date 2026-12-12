@@ -195,6 +195,9 @@ const executeLint = async (cwd: string, files: string[], env: NodeJS.ProcessEnv)
       bin,
       "--threads",
       "1",
+      // Other formatters can omit Jev request error details.
+      "--format",
+      "default",
       "--config",
       path.join(root, "tools/oxlint/config.mjs"),
       "--disable-nested-config",

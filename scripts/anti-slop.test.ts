@@ -173,6 +173,8 @@ test("paid lint batches real Jev questions, reports findings and fails on reques
   const control = path.join(dir, "control.json")
   const requests = path.join(dir, "requests.jsonl")
 
+  process.env.CI = "true"
+  process.env.GITHUB_ACTIONS = "true"
   process.env.TYPESAFE_API_KEY = "fixture-not-a-real-key"
   process.env.TYPESAFE_BASE_URL = "http://anti-slop.test"
   process.env.ANTI_SLOP_TEST_CONTROL = control
@@ -182,7 +184,11 @@ test("paid lint batches real Jev questions, reports findings and fails on reques
   delete process.env.TYPESAFE_AI_BASE_URL
   writeFileSync(control, "{}")
   writeFileSync(path.join(dir, "code.ts"), "export const value = 1\n")
-  await expect(runAntiSlop(dir, { jev: true })).resolves.toMatch(/\bwarning\b[^\n]*anti-slop-jev\(/)
+
+  const findings = await runAntiSlop(dir, { jev: true })
+
+  expect(findings).toContain("anti-slop-jev(")
+  expect(findings).toMatch(/Found [1-9]\d* warnings? and 0 errors\./)
   expect(readFileSync(requests, "utf8").trim().split("\n")).toHaveLength(1)
   writeFileSync(control, JSON.stringify({ onlySwitches: true, location: "L3" }))
 
@@ -198,7 +204,7 @@ test("paid lint batches real Jev questions, reports findings and fails on reques
   writeFileSync(control, "{}")
   writeFileSync(path.join(dir, "package.json"), '{"dependencies":{"effect":"4.1.2"}}\n')
   writeFileSync(path.join(dir, "code.ts"), "export const value = 3\n")
-  await expect(runAntiSlop(dir, { jev: true })).rejects.toThrow(/\berror\b[^\n]*anti-slop-jev\(/)
+  await expect(runAntiSlop(dir, { jev: true })).rejects.toThrow("anti-slop-jev(")
   writeFileSync(control, '{"reject":true}')
   writeFileSync(path.join(dir, "code.ts"), "export const value = 2\n")
   await expect(runAntiSlop(dir, { jev: true })).rejects.toThrow("401")
