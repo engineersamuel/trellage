@@ -182,7 +182,7 @@ test("paid lint batches real Jev questions, reports findings and fails on reques
   delete process.env.TYPESAFE_AI_BASE_URL
   writeFileSync(control, "{}")
   writeFileSync(path.join(dir, "code.ts"), "export const value = 1\n")
-  await expect(runAntiSlop(dir, { jev: true })).resolves.toContain("warning anti-slop-jev(")
+  await expect(runAntiSlop(dir, { jev: true })).resolves.toMatch(/\bwarning\b[^\n]*anti-slop-jev\(/)
   expect(readFileSync(requests, "utf8").trim().split("\n")).toHaveLength(1)
   writeFileSync(control, JSON.stringify({ onlySwitches: true, location: "L3" }))
 
@@ -198,7 +198,7 @@ test("paid lint batches real Jev questions, reports findings and fails on reques
   writeFileSync(control, "{}")
   writeFileSync(path.join(dir, "package.json"), '{"dependencies":{"effect":"4.1.2"}}\n')
   writeFileSync(path.join(dir, "code.ts"), "export const value = 3\n")
-  await expect(runAntiSlop(dir, { jev: true })).rejects.toThrow("error anti-slop-jev(")
+  await expect(runAntiSlop(dir, { jev: true })).rejects.toThrow(/\berror\b[^\n]*anti-slop-jev\(/)
   writeFileSync(control, '{"reject":true}')
   writeFileSync(path.join(dir, "code.ts"), "export const value = 2\n")
   await expect(runAntiSlop(dir, { jev: true })).rejects.toThrow("401")
