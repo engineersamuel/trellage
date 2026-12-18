@@ -80,6 +80,8 @@ export interface NativeAdapter {
   readonly isolation: IsolationStatus
   readonly skillsSubdirectory: string
   readonly instructionsFile: string
+  /** Line placed before composed instructions so the harness still reads the host's own instruction file. */
+  readonly hostInstructionsImport?: string
   readonly efforts: ReadonlyArray<string>
   readonly planDefaults?: Readonly<{ model: string; effort: string }>
   /** Extensions installed and loaded on every launch. */
@@ -992,11 +994,21 @@ const claudeInteractiveProfiles = new Set([
 ])
 
 // Skip first-run onboarding (theme picker) and the bypass-permissions confirmation in a fresh config directory.
+// Claude Code 2.1.352 warns once per config directory that ~/.claude/CLAUDE.md no longer loads under
+// CLAUDE_CONFIG_DIR; trx composes instructions into the generation on purpose, so mark it seen.
 const writeClaudeState = async (stage: string): Promise<void> => {
   await mkdir(stage, { recursive: true })
   await writeFile(
     path.join(stage, ".claude.json"),
-    `${JSON.stringify({ hasCompletedOnboarding: true, shiftEnterKeyBindingInstalled: true }, null, 2)}\n`,
+    `${JSON.stringify(
+      {
+        hasCompletedOnboarding: true,
+        shiftEnterKeyBindingInstalled: true,
+        seenNotifications: { "home-instructions-not-loaded": 1 },
+      },
+      null,
+      2,
+    )}\n`,
     { mode: 0o600 },
   )
 }
@@ -1078,9 +1090,11 @@ export const claudeAdapter: NativeAdapter = {
   isolation: unprovenEvidence("no model-free native proof exists for Claude Code discovery yet"),
   skillsSubdirectory: "skills",
   instructionsFile: "CLAUDE.md",
+  // CLAUDE_CONFIG_DIR stops Claude Code from reading ~/.claude/CLAUDE.md; import it back.
+  hostInstructionsImport: "@~/.claude/CLAUDE.md",
   efforts: ["low", "medium", "high", "xhigh", "max"],
   planDefaults: { model: "claude-opus-5.5", effort: "max" },
-  policyVersion: process.platform === "win32" ? "claude-11-windows" : "claude-10",
+  policyVersion: process.platform === "win32" ? "claude-12-windows" : "claude-11",
   providerPolicy: () => "claude-native",
   effectivePolicy: (model, effort) => ({
     normal: `${model ?? "claude-opus-5.5"} · effort ${effort ?? DEFAULT_EFFORT}`,

@@ -105,6 +105,7 @@ test("a profile working directory replaces the invocation directory for launch a
   expect(spawnedIn).toBe(fleet)
   const state = JSON.parse(await readFile(path.join(prepared.layout.generationPath, ".claude.json"), "utf8"))
   expect(Object.keys(state.projects)).toContain(claudeProjectKey(fleet))
+  expect(state.seenNotifications).toEqual({ "home-instructions-not-loaded": 1 })
 })
 
 test("without a profile working directory the invocation directory is used", async () => {
