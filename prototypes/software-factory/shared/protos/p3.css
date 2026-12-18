@@ -633,6 +633,9 @@
 .sfp-p3 .p3-draft-form[hidden] {
   display: none;
 }
+.sfp-p3 .p3-draft-form select[hidden] {
+  display: none;
+}
 .sfp-p3 .p3-draft-form select,
 .sfp-p3 .p3-draft-form textarea {
   background: var(--sf-bg);

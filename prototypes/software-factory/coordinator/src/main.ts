@@ -18,7 +18,6 @@ import { Translator } from "./agui.ts"
 import { Factory, now, type FeedEvent, type Worker, type WorkerSummary } from "./factory.ts"
 import {
   createWorktree,
-  currentBase,
   discardWorktree,
   fullyMerged,
   GENERAL,
@@ -222,6 +221,8 @@ import { makeTournaments, STOP_TOURNAMENT } from "./tournamentRun.ts"
 import { assetUrl, leaderboardTable, thumbUrl, tournamentTools } from "./tournamentTools.ts"
 import { presetOf, presetPrompt, PRESETS } from "./tournamentPresets.ts"
 import { checkNames } from "./uiJudge.ts"
+import { cannedPrompts } from "./cannedPrompts.ts"
+import { baseOf, cookieFolder, repoRoot, tournamentOwner, uiFormat } from "./conversationHelpers.ts"
 import {
   AccountabilityDb,
   AccountabilityGrades,
@@ -612,16 +613,7 @@ const uiContext = (context: unknown): string => {
   return `\n\n<ui-context>\n${items.map(line).join("\n")}\n</ui-context>`
 }
 
-// Both UIs share one coordinator session, so every turn says which format the
-// current UI renders. Without this the agent copies the format of earlier turns.
-const uiFormat = (p: string, answer: string | null) =>
-  `${p}\n\n${loadPrompt(answer === "openui" ? "ui-format-openui" : "ui-format-markdown")}`
-
 // ---------- conversations ----------
-
-/** Folder a browser picked for new conversations (cookie sf_folder), so both UIs need no API change. */
-const cookieFolder = (req: Request): string =>
-  req.headers.get("cookie")?.match(/(?:^|;\s*)sf_folder=([\w-]+)/)?.[1] ?? GENERAL.id
 
 /** Worktree maker for a new conversation in a repo folder; none for the General folder. `base` overrides origin's default branch. */
 const worktreeFor = (folderId: string, base?: string) => {
@@ -630,10 +622,6 @@ const worktreeFor = (folderId: string, base?: string) => {
   return (id: string) =>
     createWorktree(f.path, path.join(worktreeRoot(), f.id, id.slice(0, 8)), `factory/${f.id}-${id.slice(0, 8)}`, base)
 }
-
-/** The conversation's base now: it follows the branch after a rebase (gates, reviews and diffs use it). */
-const baseOf = (t: Thread): string | undefined =>
-  t.base && t.worktree ? currentBase(t.worktree, t.base, t.prBase) : t.base
 
 const createThread = (text: string | null, folderId: string, base?: string) => {
   const t = threads.create(text, folderId, worktreeFor(folderId, base))
@@ -2649,6 +2637,7 @@ const todoRoutes = makeTodoRoutes({
 /** Read one payload shape from a feed event; a payload of another shape gives None. */
 const decodeOwner = Schema.decodeUnknownOption(Schema.Struct({ owner: Schema.NullOr(Schema.String) }))
 const decodeId = Schema.decodeUnknownOption(Schema.Struct({ id: Schema.String }))
+
 const decodeToolStart = Schema.decodeUnknownOption(
   Schema.Struct({ toolName: Schema.String, arguments: Schema.optionalKey(Schema.Unknown) }),
 )
@@ -3037,10 +3026,6 @@ const {
   publish: (type, data) => factory.publish("coordinator", type, null, now(), data),
 })
 
-/** The sub-coordinator that runs a tournament: the agent of its conversation. */
-const tournamentOwner = (t: { threadId?: string; id: string }) =>
-  t.threadId ? subId(t.threadId) : `tournament-${t.id}`
-
 /**
  * USD of a tournament: its sub-coordinator, every agent it started, and its judge calls. Start events keep the
  * original owner, because the roll-up moves agents whose owner is gone to the root.
@@ -3311,6 +3296,7 @@ const routes: [string, RegExp, Handler][] = [
         securityReviews: [...factory.securityReviews.values()].slice(-20),
       }),
   ],
+  ["GET", /^\/api\/canned-prompts$/, () => json(cannedPrompts())],
   ["GET", /^\/api\/approvals$/, () => json(factory.approvals.list().slice(-50))],
   [
     // "Start" on a report finding card: a new conversation in the report's repo runs that finding (same as the viewer).
@@ -4608,16 +4594,6 @@ const checkBudgets = async () => {
 loop("goal-budgets", "30 seconds", checkBudgets)
 
 // ---------- goal loops (goalLoop.ts, ADR 0007): code runs the loops; each loop is a fresh sub-coordinator ----------
-
-const repoRoot = (dir: string) => {
-  try {
-    return execFileSync("git", ["-C", dir, "rev-parse", "--show-toplevel"], {
-      encoding: "utf8",
-    }).trim()
-  } catch {
-    return dir
-  }
-}
 
 /** Start a goal (a new conversation and loop 1), or return its live conversation. */
 const startGoal = async (goalId: string, parentGoalId?: string): Promise<{ threadId: string; resumed: boolean }> => {
