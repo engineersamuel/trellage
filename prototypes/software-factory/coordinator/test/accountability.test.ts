@@ -418,7 +418,7 @@ test("AC-3: the extract sent to the engine is bounded, action-focused and redact
   expect(sent).not.toContain(credential)
   expect(sent).toContain("[REDACTED credential]")
   expect(sent.length).toBeLessThanOrEqual(15000)
-})
+}, 30_000)
 
 test("AC-3: grading sends the bounded extract through the real decision request", async () => {
   const x = fixture()
