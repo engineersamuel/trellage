@@ -570,6 +570,15 @@ const COPILOT_CLEAN_ARGS: ReadonlyArray<string> = [
   "--excluded-tools=task,read_agent,list_agents,write_agent",
 ]
 
+const writeCopilotSettings = async (stage: string): Promise<void> => {
+  await mkdir(stage, { recursive: true })
+  await writeFile(
+    path.join(stage, "settings.json"),
+    `${JSON.stringify({ contextTier: "long_context", planContextTier: "long_context" }, null, 2)}\n`,
+    { mode: 0o600 },
+  )
+}
+
 export const copilotAdapter: NativeAdapter = {
   id: "copilot",
   sandbox: false,
@@ -580,7 +589,7 @@ export const copilotAdapter: NativeAdapter = {
   skillsSubdirectory: "skills",
   instructionsFile: "copilot-instructions.md",
   efforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
-  policyVersion: "copilot-7",
+  policyVersion: "copilot-8",
   providerPolicy: () => "copilot-native",
   effectivePolicy: (model, effort) => ({
     normal: `${model ?? "gpt-6-astra"} · effort ${effort ?? DEFAULT_EFFORT}`,
@@ -604,9 +613,7 @@ export const copilotAdapter: NativeAdapter = {
       "--available-tools",
       "--excluded-tools",
     ],
-    writeAdapterFiles: async (stage) => {
-      await mkdir(stage, { recursive: true })
-    },
+    writeAdapterFiles: writeCopilotSettings,
     launch: (input) => {
       const base = copilotLaunch(input)
       return { ...base, args: [...COPILOT_CLEAN_ARGS, ...base.args] }
@@ -663,7 +670,10 @@ export const copilotAdapter: NativeAdapter = {
       )
     },
   },
-  writeAdapterFiles: (stage) => allowCopilotModelInvocation(path.join(stage, "skills")),
+  writeAdapterFiles: async (stage) => {
+    await writeCopilotSettings(stage)
+    await allowCopilotModelInvocation(path.join(stage, "skills"))
+  },
   trustWorkspace: async (layout, workspace) => {
     await mergeJson(path.join(layout.generationPath, "config.json"), (current) => {
       const folders = Array.isArray(current.trustedFolders) ? (current.trustedFolders as unknown[]) : []

@@ -514,6 +514,23 @@ test("Copilot one-shot prompts skip autopilot so the reply is printed", async ()
   }
 })
 
+test("Copilot defaults both context tiers to long context and keeps explicit overrides", async () => {
+  const { dependencies } = await world()
+
+  for (const profile of ["superpowers", "clean"]) {
+    const options = { ...base, harness: "copilot", profiles: [profile] }
+    const prepared = await prepareRun(options, dependencies())
+    const settingsPath = path.join(prepared.layout.generationPath, "settings.json")
+    const settings = JSON.parse(await readFile(settingsPath, "utf8"))
+    expect(settings).toMatchObject({ contextTier: "long_context", planContextTier: "long_context" })
+
+    await writeFile(settingsPath, JSON.stringify({ ...settings, contextTier: "default" }))
+    const overridden = await prepareRun({ ...options, forwardedArgs: ["--context", "default"] }, dependencies())
+    expect(JSON.parse(await readFile(settingsPath, "utf8")).contextTier).toBe("default")
+    expect(overridden.launch.args.slice(-2)).toEqual(["--context", "default"])
+  }
+})
+
 test("Copilot customer workflows keep ask_user and drop guide-only flags", async () => {
   const { dependencies } = await world()
   const run = await prepareRun(
@@ -1398,7 +1415,12 @@ esac
     "host-server",
   ])
   const settings = JSON.parse(await readFile(path.join(launch.env.COPILOT_HOME!, "settings.json"), "utf8"))
-  expect(settings).toEqual({ disabledSkills: ["repo-skill", "host-skill"], memory: false })
+  expect(settings).toEqual({
+    contextTier: "long_context",
+    planContextTier: "long_context",
+    disabledSkills: ["repo-skill", "host-skill"],
+    memory: false,
+  })
   expect(existsSync(path.join(launch.env.COPILOT_HOME!, "installed-plugins"))).toBe(false)
   await expect(
     prepareRun(
