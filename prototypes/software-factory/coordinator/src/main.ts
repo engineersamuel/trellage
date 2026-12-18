@@ -2035,7 +2035,7 @@ const watchMain = async () => {
     const hold = factory.repoGates.get(repo)
     if (main.state !== "NONE") reposWithChecks.set(repo, true)
     // R17: a merge hold whose main CI never finishes (skipped or path-filtered checks) ends after 30 min.
-    const stale = !hold.red && hold.settling && settleDone(main.state, hold.settling.at, Date.now())
+    const stale = !hold.red && hold.settling && settleDone(main, hold.settling.at, Date.now())
     if (stale && main.state !== "SUCCESS")
       cosLog(
         "R17",

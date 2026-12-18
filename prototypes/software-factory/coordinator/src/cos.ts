@@ -716,9 +716,13 @@ export const mergeCommit = async (worktree: string, pr: string): Promise<string 
 /** R17: a merge hold whose main CI never finished (skipped, path-filtered) ends after this long. */
 export const SETTLE_MAX_MS = 30 * 60_000
 
-/** R17: release the hold when main is green, or when it is not red and the hold is older than SETTLE_MAX_MS. */
-export const settleDone = (state: string, since: number | undefined, now: number): boolean =>
-  state === "SUCCESS" || (state !== "FAILURE" && since !== undefined && now - since > SETTLE_MAX_MS)
+/** R17: release on effective green, or time out only when the raw check state is not a failure. */
+export const settleDone = (
+  main: { state: string; rawState: string },
+  since: number | undefined,
+  now: number,
+): boolean =>
+  main.state === "SUCCESS" || (main.rawState !== "FAILURE" && since !== undefined && now - since > SETTLE_MAX_MS)
 
 // ---------- R24: same blocker twice ----------
 

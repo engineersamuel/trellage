@@ -526,6 +526,10 @@ test("AC-3: main cancellation grace expires at 60 minutes", async () => {
   expect(secondSha?.firstRedAt).toBe(first + 30 * 60_000)
   expect(secondRepo?.firstRedAt).toBe(first + 30 * 60_000)
   expect((await poll("/one", "sha-one", first + 60 * 60_000))?.state).toBe("FAILURE")
+
+  const duringGrace = await poll("/one", "sha-one", first + SETTLE_MAX_MS + 1)
+  expect(duringGrace?.state).toBe("PENDING")
+  expect(settleDone(duringGrace!, 0, first + SETTLE_MAX_MS + 1)).toBe(false)
 })
 
 test("AC-4: preserve failure Dependabot and PR semantics", () => {
@@ -643,13 +647,16 @@ test("R6 stops only a worker that did nothing since its nudge; real work after i
   expect(stallNudges(1000, 1001 + NUDGE_ECHO_MS)).toBe(0)
 })
 
-test("R17 releases a hold on green, or after 30 min without a red main", () => {
-  expect(settleDone("SUCCESS", 0, 1)).toBe(true)
-  expect(settleDone("PENDING", 0, SETTLE_MAX_MS)).toBe(false)
-  expect(settleDone("PENDING", 0, SETTLE_MAX_MS + 1)).toBe(true)
-  expect(settleDone("NONE", 0, SETTLE_MAX_MS + 1)).toBe(true)
-  expect(settleDone("FAILURE", 0, SETTLE_MAX_MS + 1)).toBe(false)
-  expect(settleDone("PENDING", undefined, Number.MAX_SAFE_INTEGER)).toBe(false)
+test("R17 only times out non-failed raw states and always releases green main", () => {
+  expect(settleDone({ state: "SUCCESS", rawState: "SUCCESS" }, 0, 1)).toBe(true)
+  expect(settleDone({ state: "PENDING", rawState: "PENDING" }, 0, SETTLE_MAX_MS)).toBe(false)
+  expect(settleDone({ state: "PENDING", rawState: "PENDING" }, 0, SETTLE_MAX_MS + 1)).toBe(true)
+  expect(settleDone({ state: "NONE", rawState: "NONE" }, 0, SETTLE_MAX_MS + 1)).toBe(true)
+  expect(settleDone({ state: "FAILURE", rawState: "FAILURE" }, 0, SETTLE_MAX_MS + 1)).toBe(false)
+  expect(settleDone({ state: "PENDING", rawState: "PENDING" }, undefined, Number.MAX_SAFE_INTEGER)).toBe(false)
+
+  for (const state of ["PENDING", "NONE"])
+    expect(settleDone({ state, rawState: "FAILURE" }, 0, SETTLE_MAX_MS + 1)).toBe(false)
 })
 
 test("the default branch comes from origin/HEAD; R3a then checks that branch, not main", async () => {
