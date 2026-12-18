@@ -440,6 +440,9 @@ exit "${TRX_AGY_EXIT:-0}"
 EOF
 chmod +x "$fixture_bin/agy"
 export TRX_AGY_ARGUMENT_LOG="$fixture_root/agy-arguments"
+if [[ "${TRELLAGE_TEST_OFFLINE-}" == 1 ]]; then
+  export TRELLAGE_ANTIGRAVITY_TEST_PROXY_BASE="http://127.0.0.1:1"
+fi
 "$fixture_bin/trx" run antigravity -- -p 'Reply exactly OK'
 printf '%s\0' --no-server --settings '{"modelProvider":"gemini"}' --model gemini-4-neon --effort high -p 'Reply exactly OK' >"$fixture_root/agy-expected"
 cmp -s "$fixture_root/agy-expected" "$TRX_AGY_ARGUMENT_LOG" || fail 'antigravity default arguments changed'

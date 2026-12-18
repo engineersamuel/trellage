@@ -381,70 +381,87 @@ function streamResponse(upstream: Response): Response {
   return new Response(stream, { headers: { "content-type": "text/event-stream" } })
 }
 
+export interface AntigravityProxyHandlerOptions {
+  readonly token: string
+  readonly upstreamBase?: string
+  readonly defaultEffort?: string
+  readonly upstreamFetch?: (input: string, init?: RequestInit) => Promise<Response>
+}
+
+export function createAntigravityProxyHandler(
+  options: AntigravityProxyHandlerOptions,
+): (request: Request) => Promise<Response> {
+  const token = options.token
+  const upstreamBase = options.upstreamBase ?? "http://127.0.0.1:8080/v1"
+  const defaultEffort = options.defaultEffort ?? "high"
+  const upstreamFetch = options.upstreamFetch ?? ((input: string, init?: RequestInit) => fetch(input, init))
+  const routePattern = new RegExp(`^/${token}/v1beta/models/([^/:]+):(streamGenerateContent|generateContent)$`)
+
+  return async (request: Request): Promise<Response> => {
+    const url = new URL(request.url)
+    const route = routePattern.exec(url.pathname)
+
+    if (!route?.[1] || !route[2] || request.method !== "POST" || request.headers.get("x-goog-api-key") !== token) {
+      return new Response("Not found", { status: 404 })
+    }
+
+    let payload: ObjectValue
+
+    try {
+      const requestBody: Json = await request.json()
+      payload = translateRequest(
+        object(requestBody, "request"),
+        decodeURIComponent(route[1]),
+        route[2] === "streamGenerateContent",
+        defaultEffort,
+      )
+    } catch (error) {
+      return Response.json({ error: { message: String(error) } }, { status: 400 })
+    }
+
+    try {
+      const upstream = await upstreamFetch(`${upstreamBase}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: "Bearer local-copilot-proxy",
+        },
+        body: JSON.stringify(payload),
+        signal: request.signal,
+      })
+
+      if (!upstream.ok) {
+        return new Response(await upstream.text(), {
+          status: upstream.status,
+          headers: { "content-type": "application/json" },
+        })
+      }
+
+      if (payload.stream) return streamResponse(upstream)
+
+      const upstreamBody: Json = await upstream.json()
+      const body = object(upstreamBody, "upstream response")
+      const choice = object(array(body.choices, "upstream choices")[0], "upstream choice")
+
+      return Response.json(
+        candidate(
+          responseParts(object(choice.message, "upstream message")),
+          text(choice.finish_reason, "finish reason"),
+        ),
+      )
+    } catch (error) {
+      return Response.json({ error: { message: `Local proxy request failed: ${String(error)}` } }, { status: 502 })
+    }
+  }
+}
+
 export function startAntigravityProxy(upstreamBase = "http://127.0.0.1:8080/v1", defaultEffort = "high") {
   const token = randomBytes(32).toString("hex")
 
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    async fetch(request) {
-      const url = new URL(request.url)
-
-      const route = new RegExp(`^/${token}/v1beta/models/([^/:]+):(streamGenerateContent|generateContent)$`).exec(
-        url.pathname,
-      )
-
-      if (!route?.[1] || !route[2] || request.method !== "POST" || request.headers.get("x-goog-api-key") !== token) {
-        return new Response("Not found", { status: 404 })
-      }
-
-      let payload: ObjectValue
-
-      try {
-        const requestBody: Json = await request.json()
-        payload = translateRequest(
-          object(requestBody, "request"),
-          decodeURIComponent(route[1]),
-          route[2] === "streamGenerateContent",
-          defaultEffort,
-        )
-      } catch (error) {
-        return Response.json({ error: { message: String(error) } }, { status: 400 })
-      }
-
-      try {
-        const upstream = await fetch(`${upstreamBase}/chat/completions`, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            authorization: "Bearer local-copilot-proxy",
-          },
-          body: JSON.stringify(payload),
-          signal: request.signal,
-        })
-
-        if (!upstream.ok) {
-          return new Response(await upstream.text(), {
-            status: upstream.status,
-            headers: { "content-type": "application/json" },
-          })
-        }
-
-        if (payload.stream) return streamResponse(upstream)
-        const upstreamBody: Json = await upstream.json()
-        const body = object(upstreamBody, "upstream response")
-        const choice = object(array(body.choices, "upstream choices")[0], "upstream choice")
-
-        return Response.json(
-          candidate(
-            responseParts(object(choice.message, "upstream message")),
-            text(choice.finish_reason, "finish reason"),
-          ),
-        )
-      } catch (error) {
-        return Response.json({ error: { message: `Local proxy request failed: ${String(error)}` } }, { status: 502 })
-      }
-    },
+    fetch: createAntigravityProxyHandler({ token, upstreamBase, defaultEffort }),
   })
 
   return { server, token, baseUrl: `http://127.0.0.1:${server.port}/${token}` }

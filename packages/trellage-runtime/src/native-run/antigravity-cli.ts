@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process"
+import { randomBytes } from "node:crypto"
 import path from "node:path"
 import { Predicate } from "effect"
 import { mirrorHostCopilotMcps, resolveAntigravityHostHome } from "./antigravity-mcp.ts"
@@ -147,6 +148,21 @@ const signalExitCode = (signal: NodeJS.Signals | null): number => {
   return 1
 }
 
+const startLaunchProxy = (environment: NodeJS.ProcessEnv, effort: string) => {
+  // Offline contract suites deny AF_INET sockets via seccomp/Seatbelt; allow a test-only stub base there.
+  if (environment.TRELLAGE_TEST_OFFLINE === "1" && environment.TRELLAGE_ANTIGRAVITY_TEST_PROXY_BASE) {
+    const token = randomBytes(32).toString("hex")
+    const base = environment.TRELLAGE_ANTIGRAVITY_TEST_PROXY_BASE.replace(/\/+$/, "")
+
+    return { token, baseUrl: `${base}/${token}`, stop: () => {} }
+  }
+
+  const upstreamBase = environment.TRELLAGE_ANTIGRAVITY_UPSTREAM_BASE || undefined
+  const { server, token, baseUrl } = startAntigravityProxy(upstreamBase, effort)
+
+  return { token, baseUrl, stop: () => server.stop(true) }
+}
+
 const runAntigravityCli = async (
   args: readonly string[],
   environment: NodeJS.ProcessEnv = process.env,
@@ -174,8 +190,7 @@ const runAntigravityCli = async (
     console.error(`trx: warning: ${warning}`)
   }
 
-  const upstreamBase = environment.TRELLAGE_ANTIGRAVITY_UPSTREAM_BASE || undefined
-  const { server, token, baseUrl } = startAntigravityProxy(upstreamBase, parsed.effort)
+  const { token, baseUrl, stop } = startLaunchProxy(environment, parsed.effort)
 
   const childEnv: NodeJS.ProcessEnv = {
     ...environment,
@@ -211,7 +226,7 @@ const runAntigravityCli = async (
     const cleanup = () => {
       process.off("SIGINT", onSigint)
       process.off("SIGTERM", onSigterm)
-      server.stop(true)
+      stop()
     }
 
     process.on("SIGINT", onSigint)

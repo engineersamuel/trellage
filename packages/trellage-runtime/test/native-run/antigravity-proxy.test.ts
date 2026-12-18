@@ -1,11 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test"
-import { startAntigravityProxy, translateRequest } from "../../src/native-run/antigravity-proxy.ts"
-
-const servers: ReturnType<typeof Bun.serve>[] = []
-
-afterEach(() => {
-  for (const server of servers.splice(0)) server.stop(true)
-})
+import { describe, expect, test } from "bun:test"
+import { createAntigravityProxyHandler, translateRequest } from "../../src/native-run/antigravity-proxy.ts"
 
 const gemini = {
   contents: [{ role: "user", parts: [{ text: "Hello" }] }],
@@ -84,15 +78,19 @@ describe("Antigravity proxy", () => {
   })
 
   test("streams tool calls and errors without exposing an unauthenticated route", async () => {
-    let received: unknown
+    let receivedUrl = ""
+    let receivedBody = ""
     const receivedAuth: Array<string | null> = []
+    const token = "a".repeat(64)
 
-    const upstream = Bun.serve({
-      hostname: "127.0.0.1",
-      port: 0,
-      async fetch(request) {
+    const handler = createAntigravityProxyHandler({
+      token,
+      upstreamBase: "http://127.0.0.1:8080/v1",
+      upstreamFetch: async (input, init) => {
+        receivedUrl = input
+        const request = new Request(input, init)
         receivedAuth.push(request.headers.get("authorization"))
-        received = await request.json()
+        receivedBody = await request.text()
 
         return new Response(
           [
@@ -107,25 +105,28 @@ describe("Antigravity proxy", () => {
       },
     })
 
-    servers.push(upstream)
-    const proxy = startAntigravityProxy(`http://127.0.0.1:${upstream.port}/v1`)
-    servers.push(proxy.server)
-    const url = `${proxy.baseUrl}/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse`
-    expect((await fetch(url, { method: "POST", body: JSON.stringify(gemini) })).status).toBe(404)
+    const url = `http://127.0.0.1:9999/${token}/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse`
 
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "x-goog-api-key": proxy.token },
-      body: JSON.stringify(gemini),
-    })
+    const unauthenticated = await handler(new Request(url, { method: "POST", body: JSON.stringify(gemini) }))
+    expect(unauthenticated.status).toBe(404)
+
+    const response = await handler(
+      new Request(url, {
+        method: "POST",
+        headers: { "x-goog-api-key": token },
+        body: JSON.stringify(gemini),
+      }),
+    )
 
     expect(response.status).toBe(200)
+    expect(receivedUrl).toBe("http://127.0.0.1:8080/v1/chat/completions")
     expect(receivedAuth).toEqual(["Bearer local-copilot-proxy"])
-    expect(received).toMatchObject({
+    expect(JSON.parse(receivedBody)).toMatchObject({
       model: "gemini-4-neon",
       reasoning_effort: "high",
       stream: true,
     })
+
     const output = await response.text()
     expect(output).toContain('"text":"Hello "')
     expect(output).toContain('"functionCall":{"id":"call_a","name":"read","args":{"path":"a"}}')
@@ -134,21 +135,21 @@ describe("Antigravity proxy", () => {
   })
 
   test("propagates upstream errors", async () => {
-    const upstream = Bun.serve({
-      hostname: "127.0.0.1",
-      port: 0,
-      fetch: () => Response.json({ error: { message: "no" } }, { status: 429 }),
+    const token = "b".repeat(64)
+
+    const handler = createAntigravityProxyHandler({
+      token,
+      upstreamBase: "http://127.0.0.1:8080/v1",
+      upstreamFetch: async () => Response.json({ error: { message: "no" } }, { status: 429 }),
     })
 
-    servers.push(upstream)
-    const proxy = startAntigravityProxy(`http://127.0.0.1:${upstream.port}/v1`)
-    servers.push(proxy.server)
-
-    const response = await fetch(`${proxy.baseUrl}/v1beta/models/gemini-4-neon:generateContent`, {
-      method: "POST",
-      headers: { "x-goog-api-key": proxy.token },
-      body: JSON.stringify(gemini),
-    })
+    const response = await handler(
+      new Request(`http://127.0.0.1:9999/${token}/v1beta/models/gemini-4-neon:generateContent`, {
+        method: "POST",
+        headers: { "x-goog-api-key": token },
+        body: JSON.stringify(gemini),
+      }),
+    )
 
     expect(response.status).toBe(429)
     expect(await response.json()).toEqual({ error: { message: "no" } })
