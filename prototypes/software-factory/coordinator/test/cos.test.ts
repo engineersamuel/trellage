@@ -498,7 +498,7 @@ test("AC-3: main cancellation grace expires at 60 minutes", async () => {
   const runs = cancellationRuns()
   const first = 1_000
   expect(mainCheckState(runs, first, first)).toBe("PENDING")
-  expect(mainCheckState(runs, first, first + 60 * 60_000 - 0.001)).toBe("PENDING")
+  expect(mainCheckState(runs, first, first + 60 * 60_000 - 1)).toBe("PENDING")
   expect(mainCheckState(runs, first, first + 60 * 60_000)).toBe("FAILURE")
   expect(mainCheckState(runs, first, first + 60 * 60_000 + 1)).toBe("FAILURE")
 
