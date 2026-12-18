@@ -47,15 +47,15 @@
     "format:check": "uv run --offline --no-project python scripts/quality_checks.py --check oxfmt --all"
   },
   "dependencies": {
-    "@effect/ai-openrouter": "4.1.2",
-    "@effect/platform-node": "4.1.2",
+    "@effect/ai-openrouter": "4.2.1",
+    "@effect/platform-node": "4.2.1",
     "@trellage/guide-core": "workspace:*",
     "@trellage/launcher": "workspace:*",
     "@trellage/runtime": "workspace:*",
-    "effect": "4.1.2",
+    "effect": "4.2.1",
     "skills": "1.11.0",
-    "traits": "0.5.14",
-    "varlock": "1.19.0"
+    "traits": "0.5.17",
+    "varlock": "1.26.0"
   },
   "overrides": {
     "@effect/platform-node-shared": "4.1.2",
@@ -71,16 +71,16 @@
   },
   "devDependencies": {
     "@interfere/landmines": "0.4.0",
-    "@oxlint/plugins": "1.83.0",
-    "@swc/core": "1.16.22",
-    "@types/bun": "1.4.4",
-    "@types/node": "26.5.1",
+    "@oxlint/plugins": "1.97.0",
+    "@swc/core": "1.16.30",
+    "@types/bun": "1.4.5",
+    "@types/node": "26.6.12",
     "@xterm/headless": "6.0.0",
-    "dependency-cruiser": "18.7.2",
-    "knip": "6.44.1",
-    "lefthook": "^2.1.14",
-    "oxfmt": "0.68.0",
-    "oxlint": "1.83.0",
+    "dependency-cruiser": "18.9.1",
+    "knip": "6.55.0",
+    "lefthook": "^2.3.2",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
     "oxlint-plugin-jev": "workspace:*",
     "typescript": "7.0.2"
   }
