@@ -28,7 +28,7 @@ import {
 } from "./folders.ts"
 import { homeAll, homeFor, homeFile, homeWarning, readHome } from "./home.ts"
 import { cardsPrompt, coordinatorPrompt, deskPrompt, globalPrompt, researchPrompt, subPrompt } from "./prompts.ts"
-import { loadPrompt, promptFile } from "./prompt.ts"
+import { catalogNames, loadPrompt, promptFile } from "./prompt.ts"
 import { configStore, type Scalar } from "./config.ts"
 import { ScorerDb, computeOutcomeMetrics, scoreCompletedThread, scoreCompletedWorker, scorerDbPath } from "./scorers.ts"
 import {
@@ -2649,6 +2649,9 @@ const todoRoutes = makeTodoRoutes({
 /** Read one payload shape from a feed event; a payload of another shape gives None. */
 const decodeOwner = Schema.decodeUnknownOption(Schema.Struct({ owner: Schema.NullOr(Schema.String) }))
 const decodeId = Schema.decodeUnknownOption(Schema.Struct({ id: Schema.String }))
+
+/** A canned prompt's front matter `title`. */
+const decodeTitle = Schema.decodeUnknownOption(Schema.Struct({ title: Schema.String }))
 const decodeToolStart = Schema.decodeUnknownOption(
   Schema.Struct({ toolName: Schema.String, arguments: Schema.optionalKey(Schema.Unknown) }),
 )
@@ -3310,6 +3313,23 @@ const routes: [string, RegExp, Handler][] = [
         run: factory.run,
         securityReviews: [...factory.securityReviews.values()].slice(-20),
       }),
+  ],
+  [
+    // The ＋ Draft form's canned prompts: prompts/canned/<id>.md (front matter `title`; the body is the prompt).
+    "GET",
+    /^\/api\/canned-prompts$/,
+    () =>
+      json(
+        catalogNames("canned").map((id) => {
+          const f = promptFile(`canned/${id}`)
+
+          return {
+            id,
+            title: decodeTitle(f.meta).pipe(Option.match({ onNone: () => id, onSome: (m) => m.title })),
+            prompt: f.body,
+          }
+        }),
+      ),
   ],
   ["GET", /^\/api\/approvals$/, () => json(factory.approvals.list().slice(-50))],
   [

@@ -53,7 +53,11 @@ const button = (text: string, onClick: () => void, cls = "") => {
   return b
 }
 
-/** "+ Draft": a button that opens an inline form; Create posts the draft and passes its thread id on. */
+/** GET /api/canned-prompts: the user's saved prompts (prompts/canned/<id>.md). */
+const CannedPrompts = Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String, prompt: Schema.String }))
+
+/** "+ Draft": a button that opens an inline form; Create posts the draft and passes its thread id on.
+ *  A canned prompt, picked from the list, fills the prompt box; the human can edit it before Create. */
 export const draftForm = (repos: () => readonly Folder[], created: (threadId: string) => void): HTMLElement => {
   const box = el("div", "p3-newdraft")
   const form = el("form", "p3-draft-form")
@@ -63,10 +67,20 @@ export const draftForm = (repos: () => readonly Folder[], created: (threadId: st
   text.placeholder = "What should the factory do?"
   text.rows = 4
   text.setAttribute("aria-label", "Draft prompt")
+  const canned = el("select")
+  canned.setAttribute("aria-label", "Canned prompt")
+  canned.hidden = true
+  let cannedList: typeof CannedPrompts.Type = []
+  canned.onchange = () => {
+    const c = cannedList.find((x) => x.id === canned.value)
+
+    if (c) text.value = c.prompt
+    text.focus()
+  }
   const err = el("div", "p3-err p3-sub")
   const create = el("button", "primary", "Create")
   create.type = "submit"
-  form.append(folder, text, err, create)
+  form.append(folder, canned, text, err, create)
   form.hidden = true
   const open = button(
     "＋ Draft",
@@ -77,6 +91,16 @@ export const draftForm = (repos: () => readonly Folder[], created: (threadId: st
       folder.replaceChildren(...list.map((f) => Object.assign(el("option", "", f.name), { value: f.id })))
       err.textContent = list.length ? "" : "No repo folder yet: add one first."
       text.focus()
+      void Effect.runPromise(json("/api/canned-prompts", CannedPrompts).pipe(Effect.orElseSucceed(() => []))).then(
+        (items) => {
+          cannedList = items
+          canned.replaceChildren(
+            Object.assign(el("option", "", "Canned prompt…"), { value: "" }),
+            ...items.map((c) => Object.assign(el("option", "", c.title), { value: c.id })),
+          )
+          canned.hidden = !items.length
+        },
+      )
     },
     "p3-new",
   )
