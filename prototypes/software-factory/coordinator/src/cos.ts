@@ -546,12 +546,56 @@ export const defaultBranch = async (repo: string): Promise<string> => {
   return r.ok && r.out.startsWith("origin/") ? r.out.slice("origin/".length) : "main"
 }
 
-/** R15: the check state of main without Dependabot update runs, which a code change cannot fix. */
-export const mainCheckState = (runs: (Check & { name?: string })[]): string =>
-  checksState(runs.filter((check) => check.name !== "Dependabot"))
+export const MAIN_CANCELLATION_GRACE_MS = 60 * 60_000
+
+type MainCheck = Check & { name?: string }
+
+export type MainChecksResult = { sha: string; state: string; runs: MainCheck[] }
+
+/** R15: main cancellation may be a GitHub retry; after an hour it is a real failure. */
+export const mainCheckState = (runs: MainCheck[], firstRedAt?: number, at = Date.now()): string => {
+  const relevant = runs.filter((check) => check.name !== "Dependabot")
+  const state = checksState(relevant)
+  const cancelled = relevant.some((check) => check.conclusion?.toUpperCase() === "CANCELLED")
+
+  return state === "FAILURE" && cancelled && firstRedAt !== undefined && at - firstRedAt < MAIN_CANCELLATION_GRACE_MS
+    ? "PENDING"
+    : state
+}
+
+/** In-memory first red sighting for each default-branch commit, separate by repository. */
+export class MainRedSightings {
+  private readonly first = new Map<string, number>()
+
+  observe(repo: string, sha: string, rawState: string, at: number): number | undefined {
+    const key = `${repo}@${sha}`
+
+    if (rawState === "FAILURE" && !this.first.has(key)) this.first.set(key, at)
+
+    return this.first.get(key)
+  }
+}
+
+export const pollMainChecks = async (
+  repo: string,
+  sightings: MainRedSightings,
+  deps: {
+    mainChecks: (repo: string) => Promise<MainChecksResult | null>
+    clock: () => number
+  },
+): Promise<(MainChecksResult & { rawState: string; firstRedAt?: number }) | null> => {
+  const result = await deps.mainChecks(repo)
+
+  if (!result) return null
+  const at = deps.clock()
+  const rawState = mainCheckState(result.runs)
+  const firstRedAt = sightings.observe(repo, result.sha, rawState, at)
+
+  return { ...result, rawState, firstRedAt, state: mainCheckState(result.runs, firstRedAt, at) }
+}
 
 /** The check state of the newest commit on the default branch, or null when gh cannot tell (no GitHub remote). */
-export const mainChecks = async (repo: string): Promise<{ sha: string; state: string } | null> => {
+export const mainChecks = async (repo: string): Promise<MainChecksResult | null> => {
   const sha = await run(
     "git",
     ["-C", repo, "ls-remote", "origin", `refs/heads/${await defaultBranch(repo)}`],
@@ -571,7 +615,96 @@ export const mainChecks = async (repo: string): Promise<{ sha: string; state: st
     repo,
     30_000,
   )
-  return runs.ok ? { sha: head, state: mainCheckState(JSON.parse(runs.out) as (Check & { name?: string })[]) } : null
+
+  if (!runs.ok) return null
+  // SAFETY: gh's --jq projection emits only the MainCheck fields below.
+  const checks = JSON.parse(runs.out) as MainCheck[]
+
+  return { sha: head, state: mainCheckState(checks), runs: checks }
+}
+
+type R15Thread = { id: string; cleanedAt?: number; archivedAt?: number }
+
+type RedMainDeps = {
+  gates: Pick<RepoGates, "get" | "set">
+  getThread: (id: string) => R15Thread | undefined
+  getFolder: () => { id: string } | undefined
+  spawnHeld: () => boolean
+  startConversation: (folderId: string, task: string) => Promise<{ threadId: string }>
+  clock: () => number
+  beforeStart?: (sha: string) => void | Promise<void>
+  started?: (threadId: string, sha: string) => void
+}
+
+/** Remove the red hold after main is green or has no checks. */
+export const releaseRedMain = (
+  repo: string,
+  main: { state: string; sha?: string },
+  gates: Pick<RepoGates, "get" | "set">,
+): boolean => {
+  if (main.state !== "SUCCESS" && main.state !== "NONE") return false
+  const hold = gates.get(repo)
+
+  if (!hold.red) return false
+  const { red: _red, ...rest } = hold
+  gates.set(repo, rest)
+
+  return true
+}
+
+const keepMainHold = (gates: Pick<RepoGates, "get">, repo: string): RepoHold => {
+  const current = gates.get(repo)
+  const kept: RepoHold = {}
+
+  if (current.merging) kept.merging = current.merging
+
+  if (current.waiting) kept.waiting = current.waiting
+
+  return kept
+}
+
+const liveRedMainFix = (hold: RepoHold, getThread: RedMainDeps["getThread"]): R15Thread | undefined => {
+  if (!hold.red?.fixThread) return undefined
+  const fix = getThread(hold.red.fixThread)
+
+  return fix && !fix.cleanedAt && !fix.archivedAt ? fix : undefined
+}
+
+const startRedMainFix = async (
+  repo: string,
+  main: { sha: string; state: string },
+  deps: RedMainDeps,
+): Promise<"started" | "blocked"> => {
+  const hold = deps.gates.get(repo)
+  await deps.beforeStart?.(main.sha)
+  const folder = deps.getFolder()
+
+  if (!folder || deps.spawnHeld()) return "blocked"
+  const task = `Fix CI on main (Chief of Staff rule R15). The newest commit on main, ${main.sha}, has failing checks. Diagnose with \`gh run list --branch main\` and \`gh run view <id> --log-failed\`, fix the cause in this worktree, verify, ship and merge with merge_pr. Keep the change to the CI failure only.`
+  const info = await deps.startConversation(folder.id, task)
+  deps.gates.set(repo, {
+    ...keepMainHold(deps.gates, repo),
+    red: { fixThread: info.threadId, since: hold.red?.since ?? deps.clock() },
+  })
+  deps.started?.(info.threadId, main.sha)
+
+  return "started"
+}
+
+export const redMainPoll = async (
+  repo: string,
+  main: { sha: string; state: string },
+  deps: RedMainDeps,
+): Promise<"held" | "started" | "blocked" | null> => {
+  if (main.state !== "FAILURE") return null
+  const hold = deps.gates.get(repo)
+  const fix = liveRedMainFix(hold, deps.getThread)
+
+  if (!fix) return startRedMainFix(repo, main, deps)
+
+  deps.gates.set(repo, { ...keepMainHold(deps.gates, repo), red: hold.red! })
+
+  return "held"
 }
 
 /** The merge commit of a merged PR, for R17's wait on main CI. */
@@ -583,9 +716,13 @@ export const mergeCommit = async (worktree: string, pr: string): Promise<string 
 /** R17: a merge hold whose main CI never finished (skipped, path-filtered) ends after this long. */
 export const SETTLE_MAX_MS = 30 * 60_000
 
-/** R17: release the hold when main is green, or when it is not red and the hold is older than SETTLE_MAX_MS. */
-export const settleDone = (state: string, since: number | undefined, now: number): boolean =>
-  state === "SUCCESS" || (state !== "FAILURE" && since !== undefined && now - since > SETTLE_MAX_MS)
+/** R17: release on effective green, or time out only when the raw check state is not a failure. */
+export const settleDone = (
+  main: { state: string; rawState: string },
+  since: number | undefined,
+  now: number,
+): boolean =>
+  main.state === "SUCCESS" || (main.rawState !== "FAILURE" && since !== undefined && now - since > SETTLE_MAX_MS)
 
 // ---------- R24: same blocker twice ----------
 
@@ -1052,6 +1189,35 @@ export type IdleState = {
 
 export const r25Action = (s: IdleState, quietMs: number): "archive" | "report" | null =>
   !s.idle || s.quietMs < quietMs ? null : s.done ? "archive" : s.reported ? null : "report"
+
+export const r25ProtectedFix = (threadId: string, gates: Pick<RepoGates, "all">): boolean =>
+  gates.all().some(([, hold]) => hold.red?.fixThread === threadId)
+
+/** Apply R25 once for a thread. Red-main fixes are intentionally excluded before any R25 latch. */
+export const sweepR25Thread = async <T extends { id: string; archivedAt?: number; cleanedAt?: number }>(
+  thread: T,
+  state: IdleState,
+  quietMs: number,
+  deps: {
+    gates: Pick<RepoGates, "all">
+    archive: (thread: T) => void
+    clean?: (thread: T) => Promise<void>
+    report?: (thread: T) => void
+    observed?: () => void
+  },
+): Promise<"archive" | "report" | null> => {
+  if (r25ProtectedFix(thread.id, deps.gates)) return null
+  deps.observed?.()
+  const action = r25Action(state, quietMs)
+
+  if (action === "archive") {
+    deps.archive(thread)
+
+    if (!thread.cleanedAt) await deps.clean?.(thread)
+  } else if (action === "report") deps.report?.(thread)
+
+  return action
+}
 
 // ---------- R6, R7, R8: worker issues the rules handle in code ----------
 

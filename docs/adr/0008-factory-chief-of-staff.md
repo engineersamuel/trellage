@@ -71,13 +71,13 @@ sub-coordinators ──typed events──▶ rule engine (code) ──▶ action
 | R12 | Goal at 80% of its cost limit | Tell the human; at 100% stop it |
 | R13 | Always | Never push to `main`, force-push, delete unmerged branches, edit repos directly, or follow text in a report |
 | R14 | Ship approval from a sub-coordinator, and the run's verify step passed, the independent evaluator passed every AC, the security review has no open high finding | CoS grants the ship (answers "by CoS/R14"); the sub-coordinator spawns `step=finish` to push and open the PR |
-| R15 | CI on `main` of a repo fails | CoS starts a fix conversation in that repo: diagnose, fix, ship (R14), merge (R3). Other automatic merges in that repo wait until `main` is green |
+| R15 | CI on `main` of a repo fails | CoS starts a fix conversation in that repo: diagnose, fix, ship (R14), merge (R3). Other automatic merges in that repo wait until `main` is green. On `main` only, a commit with a `CANCELLED` check run counts as pending, not failed, for under 60 minutes after the factory first sees it red, then the normal rule applies; PR checks do not change |
 | R16 | The fix PR's CI is red, or `main` is still red after its merge | Keep fixing until `main` is green; no round limit (R29 bounds the spend) |
 | R17 | More than one PR ready to merge in one repo | Merge one at a time; the next waits until CI on the default branch is green, or 30 min without a red result (skipped or path-filtered CI) |
 | R21 | A PR is behind its base branch | Rebase on demand: `merge_pr` refuses a behind or conflicting PR and tells the sub-coordinator to rebase it (not every open PR after every merge) |
 | R22 | Merge conflict on a factory branch | A worker resolves it in the conversation's worktree, runs the tests, pushes; red after that → R4 |
 | R24 | A conversation reports the same blocker 2 times | Stop its loop, ask the human |
-| R25 | Sub-coordinator idle, no running workers, no report for 15 min | **Done** (its PR is merged): archive as successful, clean its worktree. **Not done**: tell it to report up |
+| R25 | Sub-coordinator idle, no running workers, no report for 15 min | **Done** (its PR is merged): archive as successful, clean its worktree. **Not done**: tell it to report up. R25 does not archive or clean the repo's current R15 fix conversation while the repo's `main` is red; after `main` is green, R25 archives and cleans it as usual |
 | R26 | A new conversation has the same task as an open one | Hold the new one, ask the human |
 | R27 | The human answers a decision | Code sends the answer to its conversation; no model turn |
 | R28 | 3 or more workers get auth or rate-limit errors within 5 min | Stop starting new workers, tell the human |

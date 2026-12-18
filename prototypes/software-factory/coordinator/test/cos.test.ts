@@ -32,7 +32,9 @@ import {
   mergeHold,
   mergePr,
   mainCheckState,
+  MainRedSightings,
   modelErrorWorkers,
+  pollMainChecks,
   pullMain,
   r14Blocker,
   r1Pick,
@@ -41,8 +43,11 @@ import {
   r33Tick,
   r34Tick,
   r25Action,
+  redMainPoll,
+  releaseRedMain,
   r3aBlocker,
   r3Blockers,
+  sweepR25Thread,
   RepoGates,
   sameTask,
   CosState,
@@ -51,6 +56,7 @@ import {
 import { retirementConfigChange, YieldStore } from "../src/yield.ts"
 import type { Evaluation } from "../src/evaluate.ts"
 import { lessonsFile, readLessons } from "../src/sdlc.ts"
+import { checksState } from "../src/run.ts"
 
 const approval = (over: Partial<Approval> = {}): Approval => ({
   id: "a1",
@@ -309,6 +315,263 @@ test("R25: idle and done archives; idle, not done and not reported reports; busy
   expect(r25Action({ ...base, quietMs: q - 1 }, q)).toBeNull()
 })
 
+const cancellationRuns = () => [
+  { name: "unit", status: "COMPLETED", conclusion: "CANCELLED" },
+  { name: "summary", status: "COMPLETED", conclusion: "FAILURE" },
+]
+
+test("AC-1: R25 retains the live red-main fix", async () => {
+  const gates = new RepoGates()
+  gates.set("/repo", { red: { fixThread: "fix", since: 1 } })
+  gates.set("/elsewhere", { red: { fixThread: "cross-repo-fix", since: 2 } })
+
+  type R25Thread = { id: string; archivedAt?: number; cleanedAt?: number }
+
+  const fix: R25Thread = { id: "fix" }
+  const crossRepoFix: R25Thread = { id: "cross-repo-fix" }
+  const other: R25Thread = { id: "other" }
+  const archived: string[] = []
+  const cleaned: string[] = []
+  let starts = 0
+  let observed = 0
+  const idle = { idle: true, quietMs: 15 * 60_000, done: true, reported: false }
+
+  const deps = {
+    gates,
+    archive: (thread: { id: string; archivedAt?: number; cleanedAt?: number }) => {
+      archived.push(thread.id)
+      thread.archivedAt = 10
+    },
+    clean: async (thread: { id: string }) => {
+      cleaned.push(thread.id)
+    },
+    observed: () => {
+      observed++
+    },
+  }
+
+  await sweepR25Thread(fix, idle, 15 * 60_000, deps)
+  await sweepR25Thread(crossRepoFix, idle, 15 * 60_000, deps)
+  const sightings = new MainRedSightings()
+
+  const main = await pollMainChecks("/repo", sightings, {
+    clock: () => 10,
+    mainChecks: async () => ({
+      sha: "abc",
+      state: "FAILURE",
+      runs: [{ name: "unit", status: "COMPLETED", conclusion: "FAILURE" }],
+    }),
+  })
+
+  await redMainPoll("/repo", main!, {
+    clock: () => 10,
+    gates,
+    getThread: (id) => (id === "fix" ? fix : undefined),
+    getFolder: () => ({ id: "folder" }),
+    spawnHeld: () => false,
+    startConversation: async () => {
+      starts++
+
+      return { threadId: "new-fix" }
+    },
+  })
+  await sweepR25Thread(other, idle, 15 * 60_000, deps)
+
+  expect(fix.archivedAt).toBeUndefined()
+  expect(fix.cleanedAt).toBeUndefined()
+  expect(crossRepoFix.archivedAt).toBeUndefined()
+  expect(observed).toBe(1)
+  expect(archived).toEqual(["other"])
+  expect(cleaned).toEqual(["other"])
+  expect(starts).toBe(0)
+  expect(gates.get("/repo").red?.fixThread).toBe("fix")
+
+  const startGates = new RepoGates()
+  let reported = 0
+  expect(
+    await redMainPoll("/new-repo", main!, {
+      clock: () => 10,
+      gates: startGates,
+      getThread: () => undefined,
+      getFolder: () => ({ id: "folder" }),
+      spawnHeld: () => false,
+      startConversation: async () => ({ threadId: "started-fix" }),
+    }),
+  ).toBe("started")
+  expect(
+    await redMainPoll("/blocked-repo", main!, {
+      clock: () => 10,
+      gates: new RepoGates(),
+      getThread: () => undefined,
+      getFolder: () => undefined,
+      spawnHeld: () => false,
+      startConversation: async () => ({ threadId: "blocked-fix" }),
+    }),
+  ).toBe("blocked")
+  await sweepR25Thread({ id: "report" }, { ...idle, done: false }, 15 * 60_000, {
+    gates: new RepoGates(),
+    archive: () => {
+      throw new Error("must not archive")
+    },
+    report: () => {
+      reported++
+    },
+  })
+  expect(reported).toBe(1)
+  expect(startGates.get("/new-repo").red?.fixThread).toBe("started-fix")
+
+  const cleanedGates = new RepoGates()
+  cleanedGates.set("/cleaned", { red: { fixThread: "cleaned-fix", since: 1 } })
+  expect(
+    await redMainPoll("/cleaned", main!, {
+      clock: () => 10,
+      gates: cleanedGates,
+      getThread: () => ({ id: "cleaned-fix", cleanedAt: 1 }),
+      getFolder: () => ({ id: "folder" }),
+      spawnHeld: () => false,
+      startConversation: async () => ({ threadId: "cleaned-replacement" }),
+    }),
+  ).toBe("started")
+  const archivedGates = new RepoGates()
+  archivedGates.set("/archived", { red: { fixThread: "archived-fix", since: 0 } })
+  expect(
+    await redMainPoll("/archived", main!, {
+      clock: () => 10,
+      gates: archivedGates,
+      getThread: () => ({ id: "archived-fix", archivedAt: 1 }),
+      getFolder: () => ({ id: "folder" }),
+      spawnHeld: () => false,
+      startConversation: async () => ({ threadId: "archived-replacement" }),
+    }),
+  ).toBe("started")
+  expect(archivedGates.get("/archived").red?.since).toBe(0)
+
+  const noRed = new RepoGates()
+  noRed.wait("/repo", "waiting")
+  await sweepR25Thread({ id: "optional-report" }, { ...idle, done: false }, 15 * 60_000, {
+    gates: noRed,
+    archive: () => {},
+  })
+  await sweepR25Thread({ id: "optional-clean" }, idle, 15 * 60_000, { gates: noRed, archive: () => {} })
+})
+
+test("AC-2: R25 archives the fix after main is green", async () => {
+  const gates = new RepoGates()
+  gates.set("/repo", { red: { fixThread: "fix", since: 1 } })
+
+  type R25Thread = { id: string; archivedAt?: number; cleanedAt?: number }
+
+  const fix: R25Thread = { id: "fix" }
+  const archived: string[] = []
+  const cleaned: string[] = []
+  const idle = { idle: true, quietMs: 15 * 60_000, done: true, reported: false }
+
+  const deps = {
+    gates,
+    archive: (thread: typeof fix) => {
+      archived.push(thread.id)
+      thread.archivedAt = 20
+    },
+    clean: async (thread: typeof fix) => {
+      cleaned.push(thread.id)
+      thread.cleanedAt = 20
+    },
+    observed: () => {},
+  }
+
+  await sweepR25Thread(fix, idle, 15 * 60_000, deps)
+  expect(releaseRedMain("/repo", { sha: "def", state: "SUCCESS" }, gates)).toBe(true)
+  await sweepR25Thread(fix, idle, 15 * 60_000, deps)
+
+  expect(gates.get("/repo").red).toBeUndefined()
+  expect(releaseRedMain("/repo", { state: "PENDING" }, gates)).toBe(false)
+  expect(releaseRedMain("/repo", { state: "SUCCESS" }, gates)).toBe(false)
+  gates.set("/none", { red: { fixThread: "none", since: 1 } })
+  expect(releaseRedMain("/none", { state: "NONE" }, gates)).toBe(true)
+  expect(archived).toEqual(["fix"])
+  expect(cleaned).toEqual(["fix"])
+  expect(fix.archivedAt).toBe(20)
+  expect(fix.cleanedAt).toBe(20)
+})
+
+test("AC-3: main cancellation grace expires at 60 minutes", async () => {
+  const runs = cancellationRuns()
+  const first = 1_000
+  expect(mainCheckState(runs, first, first)).toBe("PENDING")
+  expect(mainCheckState(runs, first, first + 60 * 60_000 - 1)).toBe("PENDING")
+  expect(mainCheckState(runs, first, first + 60 * 60_000)).toBe("FAILURE")
+  expect(mainCheckState(runs, first, first + 60 * 60_000 + 1)).toBe("FAILURE")
+
+  const sightings = new MainRedSightings()
+  let now = first
+  let repo = "/one"
+  let sha = "sha-one"
+
+  const poll = (pollRepo: string, pollSha: string, at: number) => {
+    repo = pollRepo
+    sha = pollSha
+    now = at
+
+    return pollMainChecks(repo, sightings, {
+      clock: () => now,
+      mainChecks: async () => ({ sha, state: "FAILURE", runs }),
+    })
+  }
+
+  await poll("/one", "sha-one", first)
+  const firstAgain = await poll("/one", "sha-one", first + 30 * 60_000)
+  const secondSha = await poll("/one", "sha-two", first + 30 * 60_000)
+  const secondRepo = await poll("/two", "sha-one", first + 30 * 60_000)
+  expect(firstAgain?.firstRedAt).toBe(first)
+  expect(secondSha?.firstRedAt).toBe(first + 30 * 60_000)
+  expect(secondRepo?.firstRedAt).toBe(first + 30 * 60_000)
+  expect((await poll("/one", "sha-one", first + 60 * 60_000))?.state).toBe("FAILURE")
+
+  const duringGrace = await poll("/one", "sha-one", first + SETTLE_MAX_MS + 1)
+  expect(duringGrace?.state).toBe("PENDING")
+  expect(settleDone(duringGrace!, 0, first + SETTLE_MAX_MS + 1)).toBe(false)
+})
+
+test("AC-4: preserve failure Dependabot and PR semantics", () => {
+  const success = { status: "COMPLETED", conclusion: "SUCCESS" }
+  const failure = { status: "COMPLETED", conclusion: "FAILURE" }
+  const cancelled = { status: "COMPLETED", conclusion: "CANCELLED" }
+  expect(mainCheckState([failure], 0, 1)).toBe("FAILURE")
+  expect(
+    mainCheckState(
+      [
+        { name: "Dependabot", ...failure },
+        { name: "CI", ...success },
+      ],
+      0,
+      1,
+    ),
+  ).toBe("SUCCESS")
+  expect(
+    mainCheckState(
+      [
+        { name: "Dependabot", ...cancelled },
+        { name: "CI", ...success },
+      ],
+      0,
+      1,
+    ),
+  ).toBe("SUCCESS")
+  expect(
+    mainCheckState(
+      [
+        { name: "Dependabot", ...cancelled },
+        { name: "CI", ...failure },
+      ],
+      0,
+      1,
+    ),
+  ).toBe("FAILURE")
+  expect(mainCheckState([{ name: "Dependabot", ...failure }], 0, 1)).toBe("NONE")
+  expect(checksState([cancelled])).toBe("FAILURE")
+  expect(checksState([cancelled, failure])).toBe("FAILURE")
+})
+
 test("merge holds survive a restart (saved in cos.db)", () => {
   const root = mkdtempSync(path.join(tmpdir(), "gates-"))
   const a = new RepoGates(root)
@@ -384,13 +647,16 @@ test("R6 stops only a worker that did nothing since its nudge; real work after i
   expect(stallNudges(1000, 1001 + NUDGE_ECHO_MS)).toBe(0)
 })
 
-test("R17 releases a hold on green, or after 30 min without a red main", () => {
-  expect(settleDone("SUCCESS", 0, 1)).toBe(true)
-  expect(settleDone("PENDING", 0, SETTLE_MAX_MS)).toBe(false)
-  expect(settleDone("PENDING", 0, SETTLE_MAX_MS + 1)).toBe(true)
-  expect(settleDone("NONE", 0, SETTLE_MAX_MS + 1)).toBe(true)
-  expect(settleDone("FAILURE", 0, SETTLE_MAX_MS + 1)).toBe(false)
-  expect(settleDone("PENDING", undefined, Number.MAX_SAFE_INTEGER)).toBe(false)
+test("R17 only times out non-failed raw states and always releases green main", () => {
+  expect(settleDone({ state: "SUCCESS", rawState: "SUCCESS" }, 0, 1)).toBe(true)
+  expect(settleDone({ state: "PENDING", rawState: "PENDING" }, 0, SETTLE_MAX_MS)).toBe(false)
+  expect(settleDone({ state: "PENDING", rawState: "PENDING" }, 0, SETTLE_MAX_MS + 1)).toBe(true)
+  expect(settleDone({ state: "NONE", rawState: "NONE" }, 0, SETTLE_MAX_MS + 1)).toBe(true)
+  expect(settleDone({ state: "FAILURE", rawState: "FAILURE" }, 0, SETTLE_MAX_MS + 1)).toBe(false)
+  expect(settleDone({ state: "PENDING", rawState: "PENDING" }, undefined, Number.MAX_SAFE_INTEGER)).toBe(false)
+
+  for (const state of ["PENDING", "NONE"])
+    expect(settleDone({ state, rawState: "FAILURE" }, 0, SETTLE_MAX_MS + 1)).toBe(false)
 })
 
 test("the default branch comes from origin/HEAD; R3a then checks that branch, not main", async () => {
