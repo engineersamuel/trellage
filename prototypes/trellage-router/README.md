@@ -43,6 +43,7 @@ trx
 trx run copilot hve -- --prompt "Reply exactly OK"
 trx run copilot tufte-vdqi
 trx run claude default
+trx run antigravity
 trx run --model gpt-5.6-terra
 trx list
 trx list --json
@@ -83,6 +84,21 @@ mise run trx -- guide "$(cat /tmp/large-prompt.md)" --ui-variant split
 Direct runs use the selected harness adapter. For example,
 `mise run trx -- run claude default` does not require `cpx` or `cldx` on
 `PATH`, or a valid Copilot catalog.
+
+`trx run antigravity` launches the separately installed `agy` CLI with Gemini
+4 Neon at high effort. A session-only local adapter sends model requests to
+`copilot-proxy-rs` at `127.0.0.1:8080`, without Google sign-in. The proxy must
+be running. Before launch, `trx` mirrors host Copilot MCP servers from
+`~/.copilot/mcp-config.json` into Antigravity's `~/.gemini/config/mcp_config.json`
+while preserving Antigravity-only servers. Antigravity still uses host skills,
+MCP servers, and permissions. This launcher does not apply Trellage profiles or
+isolation and is not in the Native composer or catalog. It is available on
+macOS, Linux, and native Windows. Use `--model` or `--effort` before `--` to
+change the defaults; pass other `agy` arguments after `--`. Install `agy` from
+[Google Antigravity](https://antigravity.google/download/). The launcher manages
+`--settings` and `--no-server` for the local adapter. The adapter supports text,
+images, tool calls, and common generation options. It is not a general-purpose
+Gemini API server.
 
 `trx list` prints two tables. The first table maps each harness to its built-in
 presets. The second lists config, shared, and special profiles with their

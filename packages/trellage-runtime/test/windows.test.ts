@@ -8,6 +8,7 @@ import { windowsProcessStart } from "../src/windows-process.ts"
 import { windowsRoute } from "../src/windows-router.ts"
 import { windowsUpgradePlan } from "../src/native-run/windows-upgrade-cli.ts"
 import { executableOnPath, resolveNativeBinary } from "../src/native-run/requirements.ts"
+import { parseAntigravityArguments, resolveAntigravityBinary } from "../src/native-run/antigravity-cli.ts"
 import { admitWindowsClaude } from "../src/native-run/windows-claude.ts"
 import { parseRunArguments, prepareRun } from "../src/native-run/run.ts"
 import { acquireLease, hasLiveLease } from "../src/native-run/lease.ts"
@@ -83,6 +84,21 @@ test("Windows routing preserves argument vectors and rejects unsupported routes"
     script: "packages/trellage-runtime/src/native-run/cli.ts",
     args: codex.slice(1),
   })
+  const antigravity = ["run", "antigravity", "--model", "gemini-4-neon", "--", "-p", 'spaces & "quotes"']
+  expect(windowsRoute(antigravity)).toEqual({
+    script: "packages/trellage-runtime/src/native-run/antigravity-cli.ts",
+    args: antigravity.slice(2),
+  })
+  expect(parseAntigravityArguments(["--model", "other", "--effort=low", "--", "-p", "hi"])).toEqual({
+    kind: "run",
+    model: "other",
+    effort: "low",
+    forwarded: ["-p", "hi"],
+  })
+  expect(parseAntigravityArguments(["--help"])).toEqual({ kind: "help" })
+  expect(() => parseAntigravityArguments(["clean"])).toThrow("does not support profiles")
+  expect(() => parseAntigravityArguments(["--", "--model", "other"])).toThrow("before --")
+  expect(() => parseAntigravityArguments(["--", "--settings", "{}"])).toThrow("manages")
   expect(windowsRoute(["run", "--help"])).toBeUndefined()
   expect(windowsRoute(["doctor", "claude", "default"])?.args).toEqual(["doctor"])
   expect(() => windowsRoute(["run", "copilot"])).toThrow("native Windows")
@@ -159,6 +175,23 @@ test.skipIf(process.platform !== "win32")("Codex uses the standalone install whe
   expect(resolve(environment)).toBe(onPath)
   expect(resolve({ ...environment, TRELLAGE_CODEX_BIN: installed })).toBe(installed)
 })
+
+test.skipIf(process.platform !== "win32")(
+  "Antigravity uses the Windows installer directory when PATH is stale",
+  async () => {
+    const local = fixture()
+    const installed = path.join(local, "agy", "bin", "agy.exe")
+    const onPath = path.join(local, "other bin", "agy.exe")
+    const environment = { LOCALAPPDATA: local, Path: path.dirname(onPath) }
+    mkdirSync(path.dirname(installed), { recursive: true })
+    writeFileSync(installed, "")
+    expect(await resolveAntigravityBinary(environment)).toBe(installed)
+    mkdirSync(path.dirname(onPath))
+    writeFileSync(onPath, "")
+    expect(await resolveAntigravityBinary(environment)).toBe(onPath)
+    expect(await resolveAntigravityBinary({ ...environment, TRELLAGE_ANTIGRAVITY_BIN: installed })).toBe(installed)
+  },
+)
 
 test.skipIf(process.platform !== "win32")("Windows generation leases preserve a live process identity", async () => {
   const root = fixture()
