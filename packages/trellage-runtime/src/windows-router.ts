@@ -5,13 +5,15 @@ import { bunArguments, bunExecutable, sourceEnvironment } from "./index.ts"
 const usage = `Usage:
   trx run claude [PROFILE...] [OPTIONS] [-- CLAUDE_ARGS...]
   trx run codex [PROFILE...] [OPTIONS] [-- CODEX_ARGS...]
+  trx run antigravity [--model MODEL] [--effort LEVEL] [-- AGY_ARGS...]
   trx list [--json]
   trx doctor|setup|repair claude default
   trx upgrade all [--yes | --dry-run]
   trx upgrade claude [default] [--harness-only | --skills-only]
   trx skills update [--check | --upgrade-pins]
 
-Native Windows supports composed and clean profiles for Claude and Codex.
+Native Windows supports composed and clean profiles for Claude and Codex, and
+direct host launches for Antigravity (mirroring host Copilot MCPs).
 Office plugin lifecycle, Unix-only harnesses, and Herdr handoff are not supported.`
 
 export const windowsRoute = (args: readonly string[]): { script: string; args: string[] } | undefined => {
@@ -40,6 +42,9 @@ export const windowsRoute = (args: readonly string[]): { script: string; args: s
       args: args.slice(1),
     }
   if (args[0] === "skills" && args[1] === "update") return { script: "scripts/skills-update.ts", args: args.slice(2) }
+
+  if (args[0] === "run" && args[1] === "antigravity")
+    return { script: "packages/trellage-runtime/src/native-run/antigravity-cli.ts", args: args.slice(2) }
   if (args[0] !== "run" || (args[1] !== "claude" && args[1] !== "codex"))
     throw new Error("unsupported native Windows command; run trx --help")
   return { script: "packages/trellage-runtime/src/native-run/cli.ts", args: args.slice(1) }

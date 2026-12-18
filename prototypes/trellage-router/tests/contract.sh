@@ -431,6 +431,43 @@ assert_contains 'trx upgrade all [--yes | --dry-run]' "$fixture_root/help.out"
 assert_contains 'trx upgrade HARNESS [--all | PROFILE]' "$fixture_root/help.out"
 assert_contains 'Bare trx opens the run composer.' "$fixture_root/help.out"
 
+cat >"$fixture_bin/agy" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\0' "$@" >"$TRX_AGY_ARGUMENT_LOG"
+[[ "${GEMINI_API_KEY-}" =~ ^[0-9a-f]{64}$ ]] || exit 91
+[[ "${GOOGLE_GEMINI_BASE_URL-}" == "http://127.0.0.1:"*"/$GEMINI_API_KEY" ]] || exit 92
+exit "${TRX_AGY_EXIT:-0}"
+EOF
+chmod +x "$fixture_bin/agy"
+export TRX_AGY_ARGUMENT_LOG="$fixture_root/agy-arguments"
+"$fixture_bin/trx" run antigravity -- -p 'Reply exactly OK'
+printf '%s\0' --no-server --settings '{"modelProvider":"gemini"}' --model gemini-4-neon --effort high -p 'Reply exactly OK' >"$fixture_root/agy-expected"
+cmp -s "$fixture_root/agy-expected" "$TRX_AGY_ARGUMENT_LOG" || fail 'antigravity default arguments changed'
+"$fixture_bin/trx" run antigravity --model other --effort=low -- --print 'hello'
+printf '%s\0' --no-server --settings '{"modelProvider":"gemini"}' --model other --effort low --print 'hello' >"$fixture_root/agy-expected"
+cmp -s "$fixture_root/agy-expected" "$TRX_AGY_ARGUMENT_LOG" || fail 'antigravity overrides or arguments changed'
+status=0
+TRX_AGY_EXIT=23 "$fixture_bin/trx" run antigravity || status=$?
+[[ "$status" == 23 ]] || fail "antigravity child status changed: $status"
+for invalid in clean --model --effort=; do
+  status=0
+  "$fixture_bin/trx" run antigravity "$invalid" >"$fixture_root/agy-invalid.out" 2>&1 || status=$?
+  [[ "$status" == 1 ]] || fail "antigravity accepted invalid arguments: $invalid"
+done
+status=0
+"$fixture_bin/trx" run antigravity -- --model other >"$fixture_root/agy-invalid.out" 2>&1 || status=$?
+[[ "$status" == 1 ]] || fail 'antigravity accepted a forwarded model override'
+for invalid in --settings --server --no-server; do
+  status=0
+  "$fixture_bin/trx" run antigravity -- "$invalid" >"$fixture_root/agy-invalid.out" 2>&1 || status=$?
+  [[ "$status" == 1 ]] || fail "antigravity accepted a managed option: $invalid"
+done
+rm "$fixture_bin/agy"
+status=0
+"$fixture_bin/trx" run antigravity >"$fixture_root/agy-missing.out" 2>&1 || status=$?
+[[ "$status" == 1 ]] || fail 'antigravity succeeded without agy'
+assert_contains 'Antigravity CLI (agy) not found on PATH' "$fixture_root/agy-missing.out"
+
 # Full scope only: Retired routes, guide and upgrade help text, invalid upgrade arguments.
 if ! essential; then
 for retired_args in '--profile claude' '--profile=claude'; do

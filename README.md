@@ -5,17 +5,22 @@ Native harnesses run on the host; they are not containers or security
 boundaries.
 Install the Native router and private backends from `prototypes/trellage-router`.
 
-## Native Windows (Claude and Codex)
+## Native Windows (Claude, Codex, and Antigravity)
 
-Windows runs Claude and Codex through native Bun and PowerShell, without WSL or Git Bash.
+Windows runs Claude, Codex, and Antigravity through native Bun and PowerShell, without WSL or Git Bash.
 Install Bun 1.4.4, Node.js 22 or newer, Git, and the CLI you want to run.
 For Codex, use [OpenAI's standalone installer](https://github.com/openai/codex#installing-and-running-codex-cli)
 or `winget install --id OpenAI.Codex --exact`. `trx` looks for Codex on `PATH`
 first, then in the standalone install directory, so an open terminal need not
 restart after a standalone install. Set `TRELLAGE_CODEX_BIN` to an absolute
 executable path to use a different installation.
+For Antigravity, install `agy` with `irm https://antigravity.google/cli/install.ps1 | iex`.
+`trx` looks for `agy` on `PATH` first, then in `%LOCALAPPDATA%\agy\bin`, or at `TRELLAGE_ANTIGRAVITY_BIN`.
+`trx run antigravity` mirrors host Copilot MCP servers (`%USERPROFILE%\.copilot\mcp-config.json`) into
+`%USERPROFILE%\.gemini\config\mcp_config.json` and routes `gemini-4-neon` at high effort through
+`copilot-proxy-rs` without Google sign-in.
 For Claude, install the native Claude Code `.exe`.
-Both use `copilot-proxy-rs` on `http://127.0.0.1:8080`; for Claude it must
+All three use `copilot-proxy-rs` on `http://127.0.0.1:8080`; for Claude it must
 advertise `claude-sonnet-5.5` and `claude-opus-5.5`.
 
 Use a checkout under your user profile, not a shared-writable drive directory.

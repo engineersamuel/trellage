@@ -41,6 +41,7 @@ usage() {
 Usage:
   trx
   trx run HARNESS [PROFILE...] [OPTIONS] [-- ARGS...]
+  trx run antigravity [--model MODEL] [--effort LEVEL] [-- AGY_ARGS...]
   trx list [--json]
   trx guide [INTENT]
   trx guide --intent INTENT [--model MODEL] [--effort LEVEL] [--ui-variant NAME]
@@ -79,6 +80,10 @@ Use --yes for a non-interactive update or --dry-run for a preview without update
 `trx skills status` reports the shared skill cache. `trx skills check --json`
 checks configured sources. `trx skills update` refreshes floating sources;
 --check reports changes, and --upgrade-pins rewrites config.toml pins.
+
+Antigravity is a direct host launcher, not a Native profile. It uses the host
+Antigravity configuration, mirrors host Copilot MCP servers into it, and does
+not apply Trellage profiles or isolation.
 EOF
 }
 
@@ -347,6 +352,11 @@ case "${1-}" in
         mode='compose-select'
         compose_args=("$@")
         ;;
+      antigravity)
+        shift
+        mode='antigravity'
+        antigravity_args=("$@")
+        ;;
       pi|copilot|claude|codex|grok|-h|--help|help)
         mode='compose'
         compose_args=("$@")
@@ -551,6 +561,11 @@ router_command_path="$runtime/bin/trx"
 [[ "$script_path" == "$router_command_path" && -f "$router_command_path" \
     && -x "$router_command_path" && ! -L "$router_command_path" ]] \
   || die 'current router command is missing or unsafe'
+if [[ "$mode" == antigravity ]]; then
+  require_source_runtime
+  exec "${trellage_bun[@]}" "$source_workspace/packages/trellage-runtime/src/native-run/antigravity-cli.ts" \
+    -- ${antigravity_args[@]+"${antigravity_args[@]}"}
+fi
 if [[ "$mode" == run-list || "$mode" == guide ]]; then
   if [[ "$trx_transcript_api_key_is_set" == true && -n "$trx_transcript_api_key" ]]; then
     export TRELLAGE_RUN_TRANSCRIPT_API_KEY_PRESENT=1
