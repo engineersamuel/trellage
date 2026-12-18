@@ -96,10 +96,15 @@ import {
   modelErrorWorkers,
   r14Blocker,
   r1Pick,
-  r25Action,
+  MainRedSightings,
+  pollMainChecks,
+  r25ProtectedFix,
+  redMainPoll,
+  releaseRedMain,
   relayText,
   ruleOn,
   sameTask,
+  sweepR25Thread,
   CosState,
   repoPrs,
   type BranchPr,
@@ -2008,6 +2013,8 @@ const afterMerge = (t: Thread, repo: string, m: MergeResult) => {
 
 /** R15, R16, R17: per repo, check CI on main. Red: one fix conversation, others hold; green: release the holds. */
 const lastMainPoll = new Map<string, number>()
+
+const mainRedSightings = new MainRedSightings()
 /** Repos whose main has had checks: there, no checks yet on a new commit means they have not started. */
 const reposWithChecks = cosState.map<true>("repos-with-checks")
 const watchMain = async () => {
@@ -2023,7 +2030,7 @@ const watchMain = async () => {
   for (const repo of repos) {
     if (Date.now() - (lastMainPoll.get(repo) ?? 0) < every) continue
     lastMainPoll.set(repo, Date.now())
-    const main = await mainChecks(repo)
+    const main = await pollMainChecks(repo, mainRedSightings, { mainChecks, clock: Date.now })
     if (!main) continue
     const hold = factory.repoGates.get(repo)
     if (main.state !== "NONE") reposWithChecks.set(repo, true)
@@ -2043,6 +2050,7 @@ const watchMain = async () => {
       if (!stale && hold.settling?.reservedFor) continue
       if (hold.red)
         cosLog("R15", hold.red.fixThread, `main green in ${repo}`, "done", `merges resume at ${main.sha.slice(0, 10)}`)
+      releaseRedMain(repo, main, factory.repoGates)
       // One waiting conversation at a time: it gets a reserved slot; its merge starts the next R17 hold.
       const cur = factory.repoGates.get(repo)
       const [next, ...rest] = cur.waiting ?? []
@@ -2056,68 +2064,62 @@ const watchMain = async () => {
     }
     // Red: the merge that just landed (R17) is now the cause; keep holding until a fix lands.
     if (!ruleOn("r15")) continue
-    const fix = hold.red?.fixThread ? threads.get(hold.red.fixThread) : undefined
-    // Red replaces a settling hold; waiting conversations and a running merge are kept.
-    const keep = () => {
-      const cur = factory.repoGates.get(repo)
-      return {
-        ...(cur.merging ? { merging: cur.merging } : {}),
-        ...(cur.waiting ? { waiting: cur.waiting } : {}),
-      }
-    }
-    if (fix && !fix.cleanedAt && !fix.archivedAt) {
-      factory.repoGates.set(repo, { ...keep(), red: hold.red! })
-      continue
-    }
-    // R16: no live fix conversation (none yet, or its fix merged and main is still red): start one.
-    const folder = threads.folders().find((f) => f.path === repo)
-    if (factoryConfig().escapes.enabled) {
-      if (!hasEscape(factory.root, "red-main", repo, main.sha)) {
-        const attr = resolveCommitAttribution({
-          repo,
-          targetCommit: main.sha,
-          threads: threads.list().map((t) => ({
-            id: t.id,
-            title: t.title,
-            branch: t.branch,
-            mergedSha: t.mergedSha,
-            mergedPr: t.mergedPr,
-            repoPath: threads.folder(t.folderId)?.path,
-          })),
-          scores: scorerDb.list({ limit: 500 }),
-          sdlcForThread: (tid) => factory.sdlc.get(subId(tid)),
-        })
-        recordEscape(factory.root, {
-          kind: "red-main",
-          repo,
-          commit: main.sha,
-          revertedCommit: null,
-          prUrl: attr.prUrl,
-          threadId: attr.threadId,
-          configId: attr.configId,
-          promptsId: attr.promptsId,
-          diff: captureGitDiff(repo, main.sha),
-          criteria: attr.criteria,
-          reviewFindings: [],
-          evaluatorVerdicts: [],
-          ciFailureLog: `main CI ${main.state} at ${main.sha}`,
-        })
-      }
-    }
-    if (!folder || factory.spawnHold) continue
-    const task = `Fix CI on main (Chief of Staff rule R15). The newest commit on main, ${main.sha}, has failing checks. Diagnose with \`gh run list --branch main\` and \`gh run view <id> --log-failed\`, fix the cause in this worktree, verify, ship and merge with merge_pr. Keep the change to the CI failure only.`
-    const info = await startConversation(folder.id, task, deskThread().id)
-    factory.repoGates.set(repo, {
-      ...keep(),
-      red: { fixThread: info.threadId, since: hold.red?.since ?? Date.now() },
+    await redMainPoll(repo, main, {
+      gates: factory.repoGates,
+      getThread: (id) => threads.get(id),
+      getFolder: () => threads.folders().find((f) => f.path === repo),
+      spawnHeld: () => !!factory.spawnHold,
+      startConversation: (folderId, task) => startConversation(folderId, task, deskThread().id),
+      clock: Date.now,
+      beforeStart: (sha) => {
+        if (!factoryConfig().escapes.enabled) return
+
+        if (!hasEscape(factory.root, "red-main", repo, sha)) {
+          const attr = resolveCommitAttribution({
+            repo,
+            targetCommit: sha,
+            threads: threads.list().map((t) => ({
+              id: t.id,
+              title: t.title,
+              branch: t.branch,
+              mergedSha: t.mergedSha,
+              mergedPr: t.mergedPr,
+              repoPath: threads.folder(t.folderId)?.path,
+            })),
+            scores: scorerDb.list({ limit: 500 }),
+            sdlcForThread: (tid) => factory.sdlc.get(subId(tid)),
+          })
+
+          recordEscape(factory.root, {
+            kind: "red-main",
+            repo,
+            commit: sha,
+            revertedCommit: null,
+            prUrl: attr.prUrl,
+            threadId: attr.threadId,
+            configId: attr.configId,
+            promptsId: attr.promptsId,
+            diff: captureGitDiff(repo, sha),
+            criteria: attr.criteria,
+            reviewFindings: [],
+            evaluatorVerdicts: [],
+            ciFailureLog: `main CI ${main.state} at ${sha}`,
+          })
+        }
+      },
+      started: (threadId, sha) => {
+        const folder = threads.folders().find((f) => f.path === repo)
+
+        if (folder)
+          cosLog(
+            "R15",
+            threadId,
+            `fix red main in ${folder.name}`,
+            "done",
+            `main ${sha.slice(0, 10)} checks ${main.state}`,
+          )
+      },
     })
-    cosLog(
-      "R15",
-      info.threadId,
-      `fix red main in ${folder.name}`,
-      "done",
-      `main ${main.sha.slice(0, 10)} checks ${main.state}`,
-    )
   }
   if (factoryConfig().escapes.enabled) {
     const allThreads = threads.list().map((t) => ({
@@ -2171,9 +2173,14 @@ const idleSweep = async () => {
   const quietMs = factoryConfig().cos.idle_report_minutes * 60_000
   for (const t of threads.list()) {
     if (!t.worktree || t.archivedAt || t.goalId) continue
+
+    if (r25ProtectedFix(t.id, factory.repoGates)) continue
     // Merged and cleaned up: its sub-coordinator is already stopped.
     if (t.cleanedAt) {
-      archiveDone(t)
+      await sweepR25Thread(t, { idle: true, quietMs, done: true, reported: false }, quietMs, {
+        gates: factory.repoGates,
+        archive: archiveDone,
+      })
       continue
     }
     const w = factory.workers.get(subId(t.id))
@@ -2181,8 +2188,8 @@ const idleSweep = async () => {
     const idle =
       w.status === "idle" && ![...factory.workers.values()].some((x) => x.owner === w.id && x.status === "running")
     const quiet = Date.now() - w.lastActivity
+
     if (!idle || quiet < quietMs) continue
-    r25Told.set(t.id, Date.now())
     const last = lastReportAt.get(t.id)
     const hasReported = (last?.at ?? 0) >= factory.turn(w.id).start
     // Done = its PR is merged; with no PR (research, plan only), its last report said done (gh is async).
@@ -2191,14 +2198,16 @@ const idleSweep = async () => {
       threads.update(t.id, { mergedAt: Date.now(), ...(pr.url ? { mergedPr: pr.url } : {}) })
     }
     const done = pr ? pr.state === "MERGED" : last?.status === "done"
-    const action = r25Action({ idle, quietMs: quiet, done, reported: hasReported }, quietMs)
-    if (action === "archive") {
-      archiveDone(t)
-      void cleanMergedThread(t)
-    } else if (action === "report") {
-      cosLog("R25", t.id, "tell it to report up", "done", `idle ${Math.round(quiet / 60_000)} min, PR not merged`)
-      deliverAndLog(t.id, reportNudge())
-    }
+    await sweepR25Thread(t, { idle, quietMs: quiet, done, reported: hasReported }, quietMs, {
+      gates: factory.repoGates,
+      archive: archiveDone,
+      clean: cleanMergedThread,
+      observed: () => r25Told.set(t.id, Date.now()),
+      report: () => {
+        cosLog("R25", t.id, "tell it to report up", "done", `idle ${Math.round(quiet / 60_000)} min, PR not merged`)
+        deliverAndLog(t.id, reportNudge())
+      },
+    })
   }
 }
 const archiveDone = (t: Thread) => {
