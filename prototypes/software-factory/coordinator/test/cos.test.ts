@@ -420,6 +420,32 @@ test("AC-1: R25 retains the live red-main fix", async () => {
   expect(reported).toBe(1)
   expect(startGates.get("/new-repo").red?.fixThread).toBe("started-fix")
 
+  const cleanedGates = new RepoGates()
+  cleanedGates.set("/cleaned", { red: { fixThread: "cleaned-fix", since: 1 } })
+  expect(
+    await redMainPoll("/cleaned", main!, {
+      clock: () => 10,
+      gates: cleanedGates,
+      getThread: () => ({ id: "cleaned-fix", cleanedAt: 1 }),
+      getFolder: () => ({ id: "folder" }),
+      spawnHeld: () => false,
+      startConversation: async () => ({ threadId: "cleaned-replacement" }),
+    }),
+  ).toBe("started")
+  const archivedGates = new RepoGates()
+  archivedGates.set("/archived", { red: { fixThread: "archived-fix", since: 0 } })
+  expect(
+    await redMainPoll("/archived", main!, {
+      clock: () => 10,
+      gates: archivedGates,
+      getThread: () => ({ id: "archived-fix", archivedAt: 1 }),
+      getFolder: () => ({ id: "folder" }),
+      spawnHeld: () => false,
+      startConversation: async () => ({ threadId: "archived-replacement" }),
+    }),
+  ).toBe("started")
+  expect(archivedGates.get("/archived").red?.since).toBe(0)
+
   const noRed = new RepoGates()
   noRed.wait("/repo", "waiting")
   await sweepR25Thread({ id: "optional-report" }, { ...idle, done: false }, 15 * 60_000, {

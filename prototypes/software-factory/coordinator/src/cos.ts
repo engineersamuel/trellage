@@ -625,6 +625,17 @@ export const mainChecks = async (repo: string): Promise<MainChecksResult | null>
 
 type R15Thread = { id: string; cleanedAt?: number; archivedAt?: number }
 
+type RedMainDeps = {
+  gates: Pick<RepoGates, "get" | "set">
+  getThread: (id: string) => R15Thread | undefined
+  getFolder: () => { id: string } | undefined
+  spawnHeld: () => boolean
+  startConversation: (folderId: string, task: string) => Promise<{ threadId: string }>
+  clock: () => number
+  beforeStart?: (sha: string) => void | Promise<void>
+  started?: (threadId: string, sha: string) => void
+}
+
 /** Remove the red hold after main is green or has no checks. */
 export const releaseRedMain = (
   repo: string,
@@ -641,41 +652,30 @@ export const releaseRedMain = (
   return true
 }
 
-export const redMainPoll = async (
+const keepMainHold = (gates: Pick<RepoGates, "get">, repo: string): RepoHold => {
+  const current = gates.get(repo)
+  const kept: RepoHold = {}
+
+  if (current.merging) kept.merging = current.merging
+
+  if (current.waiting) kept.waiting = current.waiting
+
+  return kept
+}
+
+const liveRedMainFix = (hold: RepoHold, getThread: RedMainDeps["getThread"]): R15Thread | undefined => {
+  if (!hold.red?.fixThread) return undefined
+  const fix = getThread(hold.red.fixThread)
+
+  return fix && !fix.cleanedAt && !fix.archivedAt ? fix : undefined
+}
+
+const startRedMainFix = async (
   repo: string,
   main: { sha: string; state: string },
-  deps: {
-    gates: Pick<RepoGates, "get" | "set">
-    getThread: (id: string) => R15Thread | undefined
-    getFolder: () => { id: string } | undefined
-    spawnHeld: () => boolean
-    startConversation: (folderId: string, task: string) => Promise<{ threadId: string }>
-    clock: () => number
-    beforeStart?: (sha: string) => void | Promise<void>
-    started?: (threadId: string, sha: string) => void
-  },
-): Promise<"held" | "started" | "blocked" | null> => {
-  if (main.state !== "FAILURE") return null
+  deps: RedMainDeps,
+): Promise<"started" | "blocked"> => {
   const hold = deps.gates.get(repo)
-  const fix = hold.red?.fixThread ? deps.getThread(hold.red.fixThread) : undefined
-
-  const keep = (): RepoHold => {
-    const current = deps.gates.get(repo)
-    const kept: RepoHold = {}
-
-    if (current.merging) kept.merging = current.merging
-
-    if (current.waiting) kept.waiting = current.waiting
-
-    return kept
-  }
-
-  if (fix && !fix.cleanedAt && !fix.archivedAt) {
-    deps.gates.set(repo, { ...keep(), red: hold.red! })
-
-    return "held"
-  }
-
   await deps.beforeStart?.(main.sha)
   const folder = deps.getFolder()
 
@@ -683,12 +683,28 @@ export const redMainPoll = async (
   const task = `Fix CI on main (Chief of Staff rule R15). The newest commit on main, ${main.sha}, has failing checks. Diagnose with \`gh run list --branch main\` and \`gh run view <id> --log-failed\`, fix the cause in this worktree, verify, ship and merge with merge_pr. Keep the change to the CI failure only.`
   const info = await deps.startConversation(folder.id, task)
   deps.gates.set(repo, {
-    ...keep(),
+    ...keepMainHold(deps.gates, repo),
     red: { fixThread: info.threadId, since: hold.red?.since ?? deps.clock() },
   })
   deps.started?.(info.threadId, main.sha)
 
   return "started"
+}
+
+export const redMainPoll = async (
+  repo: string,
+  main: { sha: string; state: string },
+  deps: RedMainDeps,
+): Promise<"held" | "started" | "blocked" | null> => {
+  if (main.state !== "FAILURE") return null
+  const hold = deps.gates.get(repo)
+  const fix = liveRedMainFix(hold, deps.getThread)
+
+  if (!fix) return startRedMainFix(repo, main, deps)
+
+  deps.gates.set(repo, { ...keepMainHold(deps.gates, repo), red: hold.red! })
+
+  return "held"
 }
 
 /** The merge commit of a merged PR, for R17's wait on main CI. */
