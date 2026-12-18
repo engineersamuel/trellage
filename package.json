@@ -53,7 +53,7 @@
     "@trellage/launcher": "workspace:*",
     "@trellage/runtime": "workspace:*",
     "effect": "4.1.2",
-    "skills": "1.5.26",
+    "skills": "1.11.0",
     "traits": "0.5.14",
     "varlock": "1.19.0"
   },
