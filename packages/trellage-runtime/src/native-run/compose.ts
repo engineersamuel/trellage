@@ -590,6 +590,8 @@ export interface PublishInput {
   readonly skillsSubdirectory: string
   /** Generation-relative file the harness reads as user-level instructions. */
   readonly instructionsFile: string
+  /** Line placed before the composed instructions, such as an import of the host instruction file. */
+  readonly hostInstructionsImport?: string | undefined
   /** Generation-relative directories that hold conversations; they live per composition so they outlast generations. */
   readonly persistentState?: ReadonlyArray<string>
 }
@@ -650,11 +652,13 @@ export const publishGeneration = async (input: PublishInput): Promise<Generation
       await rm(path.join(stage, name), { recursive: true, force: true })
       await symlink(target, path.join(stage, name), process.platform === "win32" ? "junction" : "dir")
     }
-    if (input.plan.instructions.length > 0)
-      await writeFile(
-        path.join(stage, input.instructionsFile),
-        `${input.plan.instructions.map((instruction) => stripFrontmatter(instruction.text)).join("\n\n")}\n`,
-      )
+
+    const instructionBlocks = input.plan.instructions.map((instruction) => stripFrontmatter(instruction.text))
+
+    if (input.hostInstructionsImport) instructionBlocks.unshift(input.hostInstructionsImport)
+
+    if (instructionBlocks.length > 0)
+      await writeFile(path.join(stage, input.instructionsFile), `${instructionBlocks.join("\n\n")}\n`)
     await writeFile(
       path.join(stage, "manifest.json"),
       `${JSON.stringify(

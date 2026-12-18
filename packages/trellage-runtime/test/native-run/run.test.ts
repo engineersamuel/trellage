@@ -305,6 +305,7 @@ commit = "${commits.trellage}"
   ])
   expect(prepared.plan.instructions.map(({ id }) => id)).toEqual(["claude-foldkit"])
   const instructions = await readFile(path.join(prepared.layout.generationPath, "CLAUDE.md"), "utf8")
+  expect(instructions.startsWith("@~/.claude/CLAUDE.md\n\n")).toBe(true)
   expect(instructions).toContain("do not assume OpenUI is a native Foldkit renderer")
   expect(instructions).toContain("Before reading runtime data")
   const pluginDirectory = path.join(prepared.layout.generationPath, "plugins", "foldkit-tools")
@@ -1187,6 +1188,7 @@ test("Claude clean publishes an empty generation without reading or creating the
   expect(files).toContain("manifest.json")
   expect(files).not.toContain("settings.json")
   expect(files).not.toContain("statusline.sh")
+  expect(files).not.toContain("CLAUDE.md")
 })
 
 test("clean ignores always-on profiles and loads no Pi skills, extensions or context files", async () => {

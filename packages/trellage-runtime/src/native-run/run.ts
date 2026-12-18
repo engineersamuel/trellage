@@ -744,6 +744,7 @@ const composeRun = async (
     plan,
     skillsSubdirectory: adapter.skillsSubdirectory,
     instructionsFile: adapter.instructionsFile,
+    hostInstructionsImport: adapter.hostInstructionsImport,
     persistentState: adapter.persistentState,
     writeAdapterFiles: async (stage, generationLayout) => {
       await adapter.writeAdapterFiles(stage, options.model, generationLayout, plan)
