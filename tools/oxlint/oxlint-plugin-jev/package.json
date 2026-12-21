@@ -15,9 +15,9 @@
     "dist"
   ],
   "dependencies": {
-    "@ai-sdk/typesafe-ai": "^3.0.40",
-    "ai": "^7.0.173",
-    "synckit": "^0.11.13",
+    "@ai-sdk/typesafe-ai": "^3.0.51",
+    "ai": "^7.1.5",
+    "synckit": "^0.12.3",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
